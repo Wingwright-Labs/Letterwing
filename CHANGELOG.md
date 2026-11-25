@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.19
+
+- Letterwing now lives at [github.com/Wingwright-Labs/Letterwing](https://github.com/Wingwright-Labs/Letterwing) and its website at [wingwright-labs.github.io/Letterwing](https://wingwright-labs.github.io/Letterwing/). Update checks use the new address.
+
 ## 0.1.18
 
 - Mail rules for Microsoft 365: **Settings → Rules** shows the rules on your mail server, in the order they run. Switch them on or off, change the order, edit, delete, or make new ones: from, sent to, subject or body words, attachments → move to a folder, mark as read, delete, stop. They run on the server, so they work when Letterwing is closed and on your other devices.
