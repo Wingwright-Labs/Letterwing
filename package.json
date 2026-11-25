@@ -14,7 +14,7 @@
     "dist:win": "electron-vite build && electron-builder --win --publish never",
     "dist:mac": "electron-vite build && electron-builder --mac --publish never"
   },
-  "author": "Vivian Hodgkinson",
+  "author": "Wingwright Labs",
   "license": "MIT",
   "productName": "Letterwing",
   "build": {
@@ -38,7 +38,7 @@
     },
     "publish": {
       "provider": "github",
-      "owner": "VivianHodgkinson",
+      "owner": "Wingwright-Labs",
       "repo": "Letterwing",
       "releaseType": "draft"
     },
@@ -100,8 +100,8 @@
       "category": "Office;Email;Calendar",
       "synopsis": "Mail and calendar for Microsoft 365, Gmail and IMAP",
       "description": "A customisable desktop mail and calendar client: Microsoft 365, Google and any IMAP account, conversations, offline search, editable keyboard shortcuts and themes.",
-      "maintainer": "Vivian Hodgkinson",
-      "vendor": "Vivian Hodgkinson",
+      "maintainer": "Wingwright Labs",
+      "vendor": "Wingwright Labs",
       "desktop": {
         "entry": {
           "Name": "Letterwing",
@@ -230,10 +230,10 @@
     "typescript": "^7.0.2",
     "vite": "^7.3.8"
   },
-  "homepage": "https://vivianhodgkinson.github.io/Letterwing/",
+  "homepage": "https://wingwright-labs.github.io/Letterwing/",
   "repository": {
     "type": "git",
-    "url": "https://github.com/VivianHodgkinson/Letterwing.git"
+    "url": "https://github.com/Wingwright-Labs/Letterwing.git"
   },
   "desktopName": "letterwing.desktop"
 }

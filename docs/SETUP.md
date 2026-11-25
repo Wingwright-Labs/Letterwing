@@ -44,9 +44,9 @@ secrets `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID` and `M
        don't need that:
        - *Testing*: add each person under **Test users** (up to 100). They see a "Google hasn't verified this app"
          screen once. **Sign-ins expire after 7 days** in this mode, so people re-sign weekly.
-       - *In production, unverified*: fill in **Branding** (homepage `https://vivianhodgkinson.github.io/Letterwing/`,
-         privacy policy `https://vivianhodgkinson.github.io/Letterwing/privacy.html`, authorised domain
-         `vivianhodgkinson.github.io`), then click **Publish app** and skip verification. Same warning screen, up to 100
+       - *In production, unverified*: fill in **Branding** (homepage `https://wingwright-labs.github.io/Letterwing/`,
+         privacy policy `https://wingwright-labs.github.io/Letterwing/privacy.html`, authorised domain
+         `wingwright-labs.github.io`), then click **Publish app** and skip verification. Same warning screen, up to 100
          users, but sign-ins don't expire. This is the practical choice for a small team.
 4. **Data access → Add scopes**: `https://mail.google.com/`, `https://www.googleapis.com/auth/calendar`, `openid`,
    `email`.

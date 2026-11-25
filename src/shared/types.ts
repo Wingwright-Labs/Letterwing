@@ -16,7 +16,7 @@ export interface ServerSettings {
 export interface Account {
   id: string
   kind: AccountKind
-  /** Shown in the sidebar, e.g. "Issue Software" */
+  /** Shown in the sidebar, e.g. "Work" */
   name: string
   email: string
   /** Short badge text (2-4 chars) and colour, like the Teams launchers */
@@ -31,7 +31,7 @@ export interface Account {
   clientId?: string
   /** Microsoft tenant: 'common', 'organizations' or a tenant GUID/domain */
   tenant?: string
-  /** Name shown to recipients, e.g. "Vivian Hodgkinson". The account `name` is only a label in Letterwing. */
+  /** Name shown to recipients, e.g. "Sam Smith". The account `name` is only a label in Letterwing. */
   senderName?: string
   /** HTML signature for new messages */
   signature?: string

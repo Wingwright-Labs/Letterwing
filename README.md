@@ -3,13 +3,13 @@
 <img src="docs/img/icon.png" width="96" align="right" alt="">
 
 A customisable desktop mail and calendar app for **Microsoft 365, Google and any IMAP account**. Windows, macOS
-and Linux. Website: https://vivianhodgkinson.github.io/Letterwing/
+and Linux. Website: https://wingwright-labs.github.io/Letterwing/
 
 ![Letterwing](docs/img/mail.webp)
 
 ## Install
 
-Download from the [Releases page](https://github.com/VivianHodgkinson/Letterwing/releases/latest), then **+ Add account**:
+Download from the [Releases page](https://github.com/Wingwright-Labs/Letterwing/releases/latest), then **+ Add account**:
 type your address and sign in with Microsoft or Google in your browser.
 
 | Platform | File | Install |
