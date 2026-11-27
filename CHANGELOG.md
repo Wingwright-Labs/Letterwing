@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.21
+
+- A brief drop in your connection (mobile data, switching Wi-Fi) no longer shows an error: Letterwing quietly tries again a couple of times first. Sending and moving mail aren't repeated, so nothing gets sent twice.
+- When Microsoft 365 really can't be reached, the message says why in plain words, for example "Couldn't reach Microsoft 365 (the connection timed out). Check your internet connection", instead of "fetch failed".
+
 ## 0.1.20
 
 - When Letterwing can't unlock your saved sign-in (the system keyring isn't running or isn't unlocked yet), it now says so and tells you your account is fine. Before, it said "not signed in, remove and re-add the account", which would have thrown away a sign-in that was still good.

@@ -45,12 +45,30 @@ export class GraphConnector implements MailConnector {
     private token: () => Promise<string>
   ) {}
 
-  async request(url: string, init: RequestInit = {}): Promise<Response> {
-    for (let attempt = 0; ; attempt++) {
-      const res = await fetch(url.startsWith('http') ? url : GRAPH + url, {
-        ...init,
-        headers: { Authorization: `Bearer ${await this.token()}`, 'Content-Type': 'application/json', ...init.headers }
-      })
+  /**
+   * `safe`: the request may be sent twice (a POST that only reads, like a $batch of GETs). Other POSTs
+   * (send, move, reply) aren't repeated after a network drop: the first may have reached the server.
+   */
+  async request(url: string, init: RequestInit = {}, opts: { safe?: boolean } = {}): Promise<Response> {
+    const repeatable = opts.safe || (init.method ?? 'GET').toUpperCase() !== 'POST'
+    for (let attempt = 0, drops = 0; ; attempt++) {
+      const token = await this.token()
+      let res: Response
+      try {
+        res = await fetch(url.startsWith('http') ? url : GRAPH + url, {
+          ...init,
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...init.headers }
+        })
+      } catch (e) {
+        if ((e as Error).name === 'AbortError') throw e
+        // The connection dropped (mobile data, Wi-Fi hand-over): try again a couple of times before saying so
+        if (repeatable && ++drops < 3) {
+          await new Promise((r) => setTimeout(r, 1000 * drops))
+          attempt--
+          continue
+        }
+        throw networkError(e)
+      }
       // Graph throttles with 429/503 and says how long to wait
       if ((res.status === 429 || res.status === 503) && attempt < 3) {
         await new Promise((r) => setTimeout(r, Number(res.headers.get('Retry-After') ?? 2) * 1000))
@@ -64,8 +82,8 @@ export class GraphConnector implements MailConnector {
     }
   }
 
-  async call<T>(url: string, init: RequestInit = {}): Promise<T> {
-    const res = await this.request(url, init)
+  async call<T>(url: string, init: RequestInit = {}, opts: { safe?: boolean } = {}): Promise<T> {
+    const res = await this.request(url, init, opts)
     return res.status === 204 || res.status === 202 ? (undefined as T) : ((await res.json()) as T)
   }
 
@@ -170,7 +188,7 @@ export class GraphConnector implements MailConnector {
         const out = await this.call<{ responses: { id: string; status: number; body?: GMessage }[] }>('/$batch', {
           method: 'POST',
           body: JSON.stringify({ requests: pending.map((id) => ({ id, method: 'GET', url: `/me/messages/${id}?$select=${SELECT}` })) })
-        })
+        }, { safe: true }) // only GETs inside: fine to send again
         const retry: string[] = []
         for (const r of out.responses) {
           if (r.status === 200 && r.body) found.push(summarise(r.body))
@@ -496,6 +514,26 @@ export class GraphConnector implements MailConnector {
   }
 
   async close(): Promise<void> {}
+}
+
+/** Why a request never got an answer, in plain words. Node's fetch only says "fetch failed"; the reason is in error.cause. */
+const NET_REASONS: Record<string, string> = {
+  ENOTFOUND: 'no internet, or the name lookup failed',
+  EAI_AGAIN: 'no internet, or the name lookup failed',
+  ENETUNREACH: 'no network',
+  EHOSTUNREACH: 'no network',
+  ETIMEDOUT: 'the connection timed out',
+  UND_ERR_CONNECT_TIMEOUT: 'the connection timed out',
+  UND_ERR_HEADERS_TIMEOUT: 'the server took too long to answer',
+  ECONNRESET: 'the connection dropped',
+  UND_ERR_SOCKET: 'the connection dropped',
+  ECONNREFUSED: 'the connection was refused'
+}
+
+export function networkError(e: unknown, service = 'Microsoft 365'): Error {
+  const cause = (e as { cause?: { code?: string; message?: string } }).cause
+  const why = NET_REASONS[cause?.code ?? ''] ?? cause?.message ?? (e as Error).message
+  return new Error(`Couldn't reach ${service} (${why}). Check your internet connection; Letterwing tries again on the next check.`)
 }
 
 export class GraphError extends Error {
