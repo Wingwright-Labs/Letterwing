@@ -178,7 +178,7 @@ const scoped = new Map<string, { token: string; expiresAt: number }>()
  * otherwise a NeedsApprovalError.
  */
 export async function accessToken(account: Account, extraScopes: string[] = []): Promise<string> {
-  const raw = getSecret(account.id)
+  const raw = getSecret(account.id, account.name)
   if (!raw) throw new Error(`${account.name}: not signed in. Remove and re-add the account.`)
   const tokens = JSON.parse(raw) as TokenSet
   if (extraScopes.length) {

@@ -18,7 +18,7 @@ export function connectorFor(account: Account): MailConnector {
       return new ImapConnector({ ...account, imap: account.imap ?? { ...GOOGLE_IMAP }, smtp: account.smtp ?? { ...GOOGLE_SMTP } }, async () => ({ accessToken: await accessToken(account) }))
     case 'imap':
       return new ImapConnector(account, async () => {
-        const pass = getSecret(account.id)
+        const pass = getSecret(account.id, account.name)
         if (pass === null) throw new Error(`${account.name}: no password saved. Edit the account to enter it.`)
         return account.auth === 'oauth' ? { accessToken: await accessToken(account) } : { pass }
       })

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.20
+
+- When Letterwing can't unlock your saved sign-in (the system keyring isn't running or isn't unlocked yet), it now says so and tells you your account is fine. Before, it said "not signed in, remove and re-add the account", which would have thrown away a sign-in that was still good.
+- Inbox, Sent, Drafts, Deleted and Junk on Microsoft 365 no longer turn into ordinary folders when Microsoft is busy. If they had, they're recognised again after the update.
+- Marking mail read, unread, flagged or unflagged now goes back if the server doesn't accept it. Before, a change that didn't reach the server could leave an unread count that no message in the list matched.
+
 ## 0.1.19
 
 - Letterwing now lives at [github.com/Wingwright-Labs/Letterwing](https://github.com/Wingwright-Labs/Letterwing) and its website at [wingwright-labs.github.io/Letterwing](https://wingwright-labs.github.io/Letterwing/). Update checks use the new address.

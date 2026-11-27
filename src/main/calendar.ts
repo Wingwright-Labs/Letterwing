@@ -39,7 +39,7 @@ export function connectorFor(account: Account): CalendarConnector | null {
     c = new CalDavCalendar(account, account.caldavUrl, async () => {
       if (account.auth === 'oauth') return { Authorization: `Bearer ${await accessToken(account)}` }
       const user = account.username || account.email
-      return { Authorization: `Basic ${Buffer.from(`${user}:${getSecret(account.id) ?? ''}`).toString('base64')}` }
+      return { Authorization: `Basic ${Buffer.from(`${user}:${getSecret(account.id, account.name) ?? ''}`).toString('base64')}` }
     })
   if (c) connectors.set(account.id, c)
   return c

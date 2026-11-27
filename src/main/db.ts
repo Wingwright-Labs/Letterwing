@@ -117,8 +117,11 @@ export function saveFolders(accountId: string, folders: Omit<Folder, 'accountId'
   const keep = new Set(folders.map((f) => f.id))
   const existing = db.prepare('SELECT id FROM folders WHERE account_id = ?').all(accountId) as Row[]
   const upsert = db.prepare(`INSERT INTO folders (account_id, id, name, parent_id, role, unread, total) VALUES (?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT (account_id, id) DO UPDATE SET name = excluded.name, parent_id = excluded.parent_id, role = excluded.role,
+    ON CONFLICT (account_id, id) DO UPDATE SET name = excluded.name, parent_id = excluded.parent_id,
+    role = CASE WHEN excluded.role = 'other' THEN folders.role ELSE excluded.role END,
     unread = excluded.unread, total = excluded.total`)
+  // 'other' never overwrites a known role: it can mean "the lookup failed this time" (Graph), and a folder
+  // doesn't stop being the Inbox
   tx(() => {
     for (const f of folders) upsert.run(accountId, f.id, f.name, f.parentId, f.role, f.unread, f.total)
     for (const r of existing) if (!keep.has(r.id as string)) dropFolder(accountId, r.id as string)

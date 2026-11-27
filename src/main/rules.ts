@@ -46,7 +46,7 @@ export async function listRules(account: Account): Promise<RulesResult> {
 /** Sign in again in the browser asking for the rules permission: works where users may approve it themselves */
 export async function allowRules(account: Account): Promise<void> {
   const fresh = await signIn(account, MICROSOFT_RULES_SCOPES)
-  const raw = getSecret(account.id)
+  const raw = getSecret(account.id, account.name)
   setSecret(account.id, JSON.stringify(raw ? { ...JSON.parse(raw), refreshToken: fresh.refreshToken } : fresh))
 }
 

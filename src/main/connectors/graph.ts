@@ -79,12 +79,13 @@ export class GraphConnector implements MailConnector {
     // Well-known folders, so we can tag roles (Graph doesn't put the role on the folder itself)
     const roles = new Map<string, FolderRole>()
     const known = [['inbox', 'inbox'], ['sentitems', 'sent'], ['drafts', 'drafts'], ['deleteditems', 'trash'], ['junkemail', 'junk'], ['archive', 'archive']] as const
-    await Promise.all(
-      known.map(async ([wk, role]) => {
-        const f = await this.call<{ id: string }>(`/me/mailFolders/${wk}?$select=id`).catch(() => null)
-        if (f) roles.set(f.id, role)
-      })
-    )
+    // One at a time: Graph allows only a few requests per mailbox at once, and six together (on top of a
+    // sync) made most of them fail, so Inbox/Sent/... came back as plain folders. A failed lookup leaves the
+    // folder untagged here; saveFolders keeps the role it already had.
+    for (const [wk, role] of known) {
+      const f = await this.call<{ id: string }>(`/me/mailFolders/${wk}?$select=id`).catch(() => null)
+      if (f) roles.set(f.id, role)
+    }
     const walk = async (url: string, parentId: string | null): Promise<void> => {
       let next: string | undefined = url
       while (next) {

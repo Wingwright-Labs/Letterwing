@@ -164,10 +164,30 @@ function account(id: string): Account {
 }
 
 async function withFlags(keys: string[], flags: { read?: boolean; flagged?: boolean }): Promise<void> {
+  // Show it straight away; put it back if the server says no. (A later sync can't fix it: the delta only
+  // brings messages that changed on the server, and this one didn't, so a failed "read" stayed read here
+  // while the server kept counting it unread.)
+  const before = new Map(keys.map((k) => [k, db.getMessage(k)] as const))
   db.setLocalFlags(keys, flags)
   send('mail:changed', {})
-  // Push to the server; on failure the next sync restores the server's view
-  await Promise.all(groupByFolder(keys).map((g) => sync.connector(account(g.accountId)).setFlags(g.folderId, g.remoteIds, flags)))
+  const failed: unknown[] = []
+  await Promise.all(
+    groupByFolder(keys).map(async (g) => {
+      try {
+        await sync.connector(account(g.accountId)).setFlags(g.folderId, g.remoteIds, flags)
+      } catch (e) {
+        failed.push(e)
+        for (const k of g.keys) {
+          const was = before.get(k)
+          if (was) db.setLocalFlags([k], { read: flags.read === undefined ? undefined : !was.unread, flagged: flags.flagged === undefined ? undefined : was.flagged })
+        }
+      }
+    })
+  )
+  if (failed.length) {
+    send('mail:changed', {})
+    throw failed[0]
+  }
 }
 
 function groupByFolder(keys: string[]): { accountId: string; folderId: string; keys: string[]; remoteIds: string[] }[] {

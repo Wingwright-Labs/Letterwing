@@ -111,6 +111,16 @@ assert.ok(db.listMessages(A, 'INBOX', 10).length > 0)
 db.saveFolders(A, [{ id: 'INBOX', name: 'Inbox', parentId: null, role: 'inbox', unread: 0, total: 1 }])
 assert.equal(db.search('re invoice', 10).length, 0)
 
+// a folder list where the role lookup failed ('other') keeps the known role; a real role still updates it
+const inboxRole = (role: 'inbox' | 'other' | 'archive') => {
+  db.saveFolders(A, [{ id: 'INBOX', name: 'Inbox', parentId: null, role, unread: 1, total: 838 }])
+  return db.getFolder(A, 'INBOX')!.role
+}
+assert.equal(inboxRole('other'), 'inbox')
+assert.equal(db.getFolder(A, 'INBOX')!.unread, 1)
+assert.equal(inboxRole('archive'), 'archive')
+assert.equal(inboxRole('inbox'), 'inbox')
+
 db.removeAccountData(A)
 assert.equal(db.listFolders(A).length, 0)
 console.log('db tests passed')

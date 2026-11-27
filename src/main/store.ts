@@ -85,21 +85,31 @@ export function saveAccounts(accounts: Account[]): void {
  */
 type SecretMap = Record<string, string>
 
-function readSecrets(): SecretMap {
-  const raw = readJson<SecretMap>('secrets.json', {})
-  const out: SecretMap = {}
-  for (const [k, v] of Object.entries(raw)) {
-    try {
-      out[k] = safeStorage.decryptString(Buffer.from(v, 'base64'))
-    } catch {
-      // Encrypted under a different keyring (e.g. profile copied between machines): treat as missing.
-    }
+/**
+ * A secret IS saved but the keyring can't decrypt it right now: the keyring is locked, isn't running yet, or a
+ * different one answered (on Linux an app can ask before KWallet is up and get an empty GNOME Keyring). The saved
+ * sign-in is fine, so this must never read as "not signed in": removing the account would throw it away.
+ */
+export class KeyringError extends Error {
+  constructor(who?: string) {
+    const backend = safeStorage.getSelectedStorageBackend?.()
+    super(
+      `${who ? `${who}: ` : ''}Letterwing can't unlock your saved sign-in, because the system keyring isn't available or isn't unlocked${backend ? ` (tried "${backend}")` : ''}. ` +
+        `Your account is fine: don't remove it. Unlock KWallet or GNOME Keyring (logging out and back in usually does it), then restart Letterwing.`
+    )
+    this.name = 'KeyringError'
   }
-  return out
 }
 
-export function getSecret(accountId: string): string | null {
-  return readSecrets()[accountId] ?? null
+/** The saved secret, null if none is saved; throws KeyringError if one is saved but can't be decrypted */
+export function getSecret(accountId: string, who?: string): string | null {
+  const v = readJson<SecretMap>('secrets.json', {})[accountId]
+  if (v === undefined) return null
+  try {
+    return safeStorage.decryptString(Buffer.from(v, 'base64'))
+  } catch {
+    throw new KeyringError(who)
+  }
 }
 
 export function setSecret(accountId: string, value: string | null): void {
