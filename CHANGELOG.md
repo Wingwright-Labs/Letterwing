@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.23
+
+- The tabs at the top of Settings (General, Theme, Keyboard, Accounts, Rules, Calendars) were squeezed into a thin line when the window wasn't tall enough, so you couldn't switch tabs. They always show now.
+
 ## 0.1.22
 
 - Pressing Enter while writing a mail starts a new line straight below, instead of leaving a blank line in between. Press Enter twice for a gap between paragraphs. Recipients see the same spacing you do.

@@ -471,7 +471,7 @@ kbd { font: 11.5px ui-monospace, monospace; background: var(--bg-3); border: 1px
 :root[data-layout='narrow'] .card-head .from { overflow-wrap: anywhere; }
 :root[data-layout='narrow'] .card-head .meta.right { flex-basis: 100%; padding-left: 56px; text-align: left; display: flex; gap: 8px; align-items: center; flex-direction: row-reverse; justify-content: flex-end; }
 :root[data-layout='narrow'] .card-actions { padding-left: 14px; flex-wrap: wrap; }
-.dialog > .tabs { overflow-x: auto; }
+.dialog > .tabs { overflow-x: auto; flex-shrink: 0; }
 
 /* Dragging events in the calendar */
 .ev.movable { cursor: grab; touch-action: none; }
