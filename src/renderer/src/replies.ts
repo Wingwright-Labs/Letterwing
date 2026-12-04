@@ -14,7 +14,7 @@ export function newMessage(account: Account, to: Address[] = []): Outgoing {
     cc: [],
     bcc: [],
     subject: '',
-    html: `<p><br></p>${account.signature ? SIGNATURE(account.signature) : ''}`,
+    html: `<div><br></div>${account.signature ? SIGNATURE(account.signature) : ''}`,
     attachments: []
   }
 }
@@ -25,9 +25,9 @@ export function messageFromLink(account: Account, link: MailtoRequest): Outgoing
   const text = link.body
     ? link.body
         .split(/\r?\n/)
-        .map((line) => `<p>${line ? esc(line) : '<br>'}</p>`)
+        .map((line) => `<div>${line ? esc(line) : '<br>'}</div>`)
         .join('')
-    : '<p><br></p>'
+    : '<div><br></div>'
   return { ...newMessage(account, link.to), cc: link.cc, bcc: link.bcc, subject: link.subject, html: text + (account.signature ? SIGNATURE(account.signature) : '') }
 }
 
@@ -68,7 +68,7 @@ export function buildReply(kind: ReplyKind, m: MessageSummary, body: MessageBody
     cc,
     bcc: [],
     subject,
-    html: `<p><br></p>${signature}${header}<div class="ink-quoted">${quoteHtml(body)}</div>`,
+    html: `<div><br></div>${signature}${header}<div class="ink-quoted">${quoteHtml(body)}</div>`,
     attachments:
       kind === 'forward'
         ? body.attachments

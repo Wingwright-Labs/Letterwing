@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.22
+
+- Pressing Enter while writing a mail starts a new line straight below, instead of leaving a blank line in between. Press Enter twice for a gap between paragraphs. Recipients see the same spacing you do.
+
 ## 0.1.21
 
 - A brief drop in your connection (mobile data, switching Wi-Fi) no longer shows an error: Letterwing quietly tries again a couple of times first. Sending and moving mail aren't repeated, so nothing gets sent twice.
