@@ -25,6 +25,7 @@ import { detectProvider } from './signin'
 import { assessMessage } from './security'
 import { blockEntry, isBlocked } from '@shared/blocking'
 import { createTray, hasTray, iconPath, setTrayUnread } from './tray'
+import * as sounds from './sounds'
 import { checkForUpdates, getUpdateStatus, initUpdater, installUpdate, openReleasePage, showUpdateFile } from './updater'
 import { captureMode, devServerUrl, runCapture, useProfileOverride } from './devcapture'
 
@@ -387,6 +388,7 @@ function flushOutbox(force = false, only?: string): Promise<void> {
       if (!force && !net.isOnline()) break
       try {
         await deliver(message)
+        sounds.playFor('sent', message.accountId, playSound)
         outbox.remove(id)
         outbox.cleanUp(id)
         sentCount++
@@ -820,6 +822,10 @@ const api: Api = {
     const type = detectMimeType(path) || 'image/png'
     return `data:${type};base64,${(await readFile(path)).toString('base64')}`
   },
+  addSound: () => sounds.addSound(here() ?? undefined),
+  listSounds: () => sounds.listSounds(),
+  removeSound: (sound) => sounds.removeSound(sound),
+  soundData: (sound) => sounds.soundData(sound),
   async attachPaths(paths) {
     return Promise.all(paths.map(fromPath))
   },
@@ -841,6 +847,7 @@ const api: Api = {
     }
     try {
       await deliver(message)
+      sounds.playFor('sent', message.accountId, playSound)
       return 'sent'
     } catch (e) {
       if (!outbox.isConnectionError(e)) throw e
@@ -903,13 +910,19 @@ const api: Api = {
   }
 }
 
+/** Letterwing's own sounds play in the main window's page */
+function playSound(sound: string, volume: number): void {
+  send('sound:play', { sound, volume })
+}
+
 function notifyNewMail(acc: Account, messages: MessageSummary[]): void {
-  if (!store.getSettings().notifications || !Notification.isSupported()) return
   const newest = messages.sort((a, b) => b.date - a.date)[0]
+  const systemSound = sounds.playFor('newMail', acc, playSound, newest.from?.address)
+  if (!store.getSettings().notifications || !Notification.isSupported()) return
   const n = new Notification({
     title: messages.length === 1 ? `${newest.from?.name || newest.from?.address || 'New mail'}` : `${messages.length} new messages · ${acc.name}`,
     body: messages.length === 1 ? newest.subject : messages.slice(0, 3).map((m) => `${m.from?.name || m.from?.address}: ${m.subject}`).join('\n'),
-    silent: false
+    silent: !systemSound
   })
   n.on('click', () => {
     showWindow()

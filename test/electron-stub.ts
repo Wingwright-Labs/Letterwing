@@ -8,3 +8,5 @@ const dir = mkdtempSync(join(tmpdir(), 'letterwing-test-'))
 export const app = { getPath: () => dir }
 export const safeStorage = {}
 export const shell = { openExternal: async () => {} }
+export const BrowserWindow = { getFocusedWindow: () => null }
+export const dialog = {}

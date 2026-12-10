@@ -7,6 +7,7 @@ import { compileInviteReply } from './compose'
 import * as db from './db'
 import { buildInviteReply } from './ical'
 import { accessToken, NeedsSignInError } from './oauth'
+import { playFor } from './sounds'
 import { getAccounts, getSecret, getSettings } from './store'
 import * as sync from './sync'
 
@@ -16,7 +17,7 @@ export const ICS_ACCOUNT = 'ics'
 const BACK = 60 * 86_400_000
 const AHEAD = 400 * 86_400_000
 
-type Notify = (channel: 'calendar:changed' | 'sync:status' | 'open:event', payload: unknown) => void
+type Notify = (channel: 'calendar:changed' | 'sync:status' | 'open:event' | 'sound:play', payload: unknown) => void
 let notify: Notify = () => {}
 let focusWindow: () => void = () => {}
 const connectors = new Map<string, CalendarConnector>()
@@ -202,7 +203,9 @@ function checkReminders(): void {
     if (e.allDay || e.cancelled || e.myStatus === 'declined' || reminded.has(e.key) || hidden.has(`${e.accountId}\u0000${e.calendarId}`)) continue
     reminded.add(e.key)
     const mins = Math.round((e.start - now) / 60_000)
+    const systemSound = playFor('reminder', e.accountId, (sound, volume) => notify('sound:play', { sound, volume }))
     const n = new Notification({
+      silent: !systemSound,
       title: e.title,
       body: `${mins <= 0 ? 'Now' : `In ${mins} min`} · ${new Date(e.start).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}${e.location ? ` · ${e.location}` : ''}`
     })

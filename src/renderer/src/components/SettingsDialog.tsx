@@ -6,6 +6,8 @@ import { api } from '../api'
 import { blockEntry } from '@shared/blocking'
 import { RulesSettings, type RuleDraft } from './RulesSettings'
 import { installedFonts } from '../fonts'
+import { SoundSettings } from './SoundSettings'
+import { COLOURS } from './AccountDialog'
 
 interface Props {
   settings: Settings
@@ -20,7 +22,7 @@ interface Props {
   ruleDraft?: RuleDraft
 }
 
-export type SettingsTab = 'general' | 'theme' | 'keyboard' | 'accounts' | 'rules' | 'calendars'
+export type SettingsTab = 'general' | 'theme' | 'sounds' | 'keyboard' | 'accounts' | 'rules' | 'calendars'
 
 /** Variables exposed in the theme editor. Anything in styles.css :root can also be set via the raw JSON box. */
 const THEME_VARS: [string, string][] = [
@@ -85,6 +87,7 @@ export function SettingsDialog({ settings, accounts, onChange, onAccountChange, 
             [
               ['general', 'General'],
               ['theme', 'Theme'],
+              ['sounds', 'Sounds'],
               ['keyboard', 'Keyboard'],
               ['accounts', 'Accounts'],
               ['rules', 'Rules'],
@@ -171,7 +174,7 @@ export function SettingsDialog({ settings, accounts, onChange, onAccountChange, 
             </label>
             <label className="check">
               <input type="checkbox" checked={settings.notifications} onChange={(e) => void onChange({ notifications: e.target.checked })} />
-              Desktop notification for new mail
+              Desktop notification for new mail <small className="hint">(sounds: Settings → Sounds)</small>
             </label>
             <label className="check">
               <input type="checkbox" checked={settings.closeToTray} onChange={(e) => void onChange({ closeToTray: e.target.checked })} />
@@ -240,6 +243,7 @@ export function SettingsDialog({ settings, accounts, onChange, onAccountChange, 
 
         {tab === 'rules' && <RulesSettings accounts={accounts} draft={ruleDraft} />}
         {tab === 'calendars' && <CalendarSettings settings={settings} onChange={onChange} />}
+        {tab === 'sounds' && <SoundSettings settings={settings} accounts={accounts} onChange={onChange} onAccountChange={onAccountChange} />}
 
         {tab === 'accounts' && (
           <>
@@ -283,6 +287,8 @@ export function SettingsDialog({ settings, accounts, onChange, onAccountChange, 
 function AccountSettings({ account: a, onChange, onRemove }: { account: Account; onChange(patch: Partial<Account>): Promise<void>; onRemove(): void }) {
   const [open, setOpen] = useState(false)
   const [senderName, setSenderName] = useState(a.senderName ?? '')
+  const [name, setName] = useState(a.name)
+  const [badge, setBadge] = useState(a.label)
   const sig = useRef<HTMLDivElement>(null)
   const [sigError, setSigError] = useState<string | null>(null)
   const [signIn, setSignIn] = useState<{ busy: boolean; text: string; error?: boolean } | null>(null)
@@ -326,7 +332,7 @@ function AccountSettings({ account: a, onChange, onRemove }: { account: Account;
           {a.name} <small>{a.email}</small>
         </span>
         <button className="ghost small" onClick={() => setOpen(!open)}>
-          {open ? 'Close' : 'Name & signature'}
+          {open ? 'Close' : 'Edit'}
         </button>
         {a.kind !== 'imap' && (
           <button
@@ -356,6 +362,32 @@ function AccountSettings({ account: a, onChange, onRemove }: { account: Account;
       {signIn && <div className={signIn.error ? 'error' : 'hint'}>{signIn.text}</div>}
       {open && (
         <div className="account-detail">
+          <div className="row">
+            <label className="grow">
+              Account name (only shown in Letterwing)
+              <input value={name} onChange={(e) => setName(e.target.value)} onBlur={() => name.trim() && name.trim() !== a.name && void onChange({ name: name.trim() })} />
+            </label>
+            <label>
+              Badge
+              <input
+                className="badge-input"
+                maxLength={4}
+                value={badge}
+                onChange={(e) => setBadge(e.target.value.toUpperCase())}
+                onBlur={() => {
+                  const v = badge.trim().toUpperCase().slice(0, 4)
+                  if (v && v !== a.label) void onChange({ label: v })
+                  else setBadge(a.label)
+                }}
+              />
+            </label>
+          </div>
+          <div className="swatches">
+            {COLOURS.map((c) => (
+              <button type="button" key={c} title="Badge colour" className={`swatch ${c.toLowerCase() === a.color.toLowerCase() ? 'on' : ''}`} style={{ background: c }} onClick={() => void onChange({ color: c })} />
+            ))}
+            <input type="color" value={a.color} onChange={(e) => void onChange({ color: e.target.value })} title="Custom colour" />
+          </div>
           <label>
             Your name (what recipients see)
             <input value={senderName} placeholder="e.g. Jo Bloggs" onChange={(e) => setSenderName(e.target.value)} onBlur={() => void onChange({ senderName: senderName.trim() })} />

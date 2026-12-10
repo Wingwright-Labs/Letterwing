@@ -52,6 +52,11 @@ export const DEFAULT_SETTINGS: Settings = {
   autoUpdate: true,
   closeToTray: true,
   notifications: true,
+  sounds: { newMail: 'system', reminder: 'system', sent: 'none' },
+  senderSounds: [],
+  soundVolume: 70,
+  quietHours: { on: false, start: 22, end: 7 },
+  soundWhenFocused: true,
   keymapPreset: 'classic',
   keybindings: {},
   syncInterval: 5,
@@ -64,6 +69,8 @@ export function getSettings(): Settings {
   const s = { ...DEFAULT_SETTINGS, ...readJson<Partial<Settings>>('settings.json', {}) }
   // A scheme name from an older version falls back to the default
   if (!(s.keymapPreset in PRESETS)) s.keymapPreset = 'classic'
+  s.sounds = { ...DEFAULT_SETTINGS.sounds, ...s.sounds }
+  s.quietHours = { ...DEFAULT_SETTINGS.quietHours, ...s.quietHours }
   return s
 }
 

@@ -34,6 +34,7 @@ import { isBlocked } from '@shared/blocking'
 import { printMessages } from './print'
 import { buildReply, messageFromLink, newMessage, type ReplyKind } from './replies'
 import { applyFonts } from './fonts'
+import { playSound } from './sounds'
 
 export interface View {
   accountId: string | null
@@ -211,6 +212,10 @@ export function App() {
       void api.getMessage(key).then((m) => m && replyFromWindow.current(kind, m))
     })
     // Clicking a new-mail notification
+    const offSound = on('sound:play', (p) => {
+      const { sound, volume } = p as { sound: string; volume: number }
+      void playSound(sound, volume).catch(() => {})
+    })
     const offOpen = on('open:message', (p) => {
       setMode('mail')
       const { key } = p as { key: string }
@@ -223,6 +228,7 @@ export function App() {
       offChanged()
       offStatus()
       offFrom()
+      offSound()
       offOpen()
       offEvent()
       offCompose()

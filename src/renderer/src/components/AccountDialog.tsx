@@ -7,7 +7,7 @@ interface Props {
   onAdded(): void
 }
 
-const COLOURS = ['#1E88E5', '#8E24AA', '#2E7D32', '#E65100', '#C62828', '#00838F', '#6D4C41', '#546E7A']
+export const COLOURS = ['#1E88E5', '#8E24AA', '#2E7D32', '#E65100', '#C62828', '#00838F', '#6D4C41', '#546E7A']
 
 type Detected = Awaited<ReturnType<typeof api.detectProvider>>
 

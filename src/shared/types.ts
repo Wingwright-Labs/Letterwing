@@ -39,6 +39,8 @@ export interface Account {
   signatureOnReplies?: boolean
   /** CalDAV server for IMAP accounts (Fastmail, iCloud, Nextcloud...). Microsoft and Google accounts don't need it. */
   caldavUrl?: string
+  /** This account's own sounds; a missing or '' entry uses Settings → Sounds */
+  sounds?: Partial<Record<'newMail' | 'reminder' | 'sent', string>>
 }
 
 /** What the renderer sends to create an account. The secret goes to the keyring, never to disk in plain text. */
@@ -282,6 +284,16 @@ export interface Settings {
   conversations: boolean
   /** Desktop notification for new mail in an inbox */
   notifications: boolean
+  /** What plays for each event (see shared/sounds.ts for the format) */
+  sounds: Record<'newMail' | 'reminder' | 'sent', string>
+  /** Sounds for particular senders or domains, first match wins */
+  senderSounds: { match: string; sound: string }[]
+  /** 0 to 100, for Letterwing's own sounds (the system sound follows the desktop's volume) */
+  soundVolume: number
+  /** No sounds between these hours (0 to 24); notifications still show */
+  quietHours: { on: boolean; start: number; end: number }
+  /** Play sounds while Letterwing is the window in front */
+  soundWhenFocused: boolean
   /** Load remote images without asking (privacy: off by default) */
   loadRemoteImages: boolean
   /** Base keyboard scheme; Classic unless the user picks another */

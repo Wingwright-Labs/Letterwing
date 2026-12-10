@@ -107,6 +107,13 @@ export interface Api {
   pickFiles(): Promise<OutgoingAttachment[]>
   /** Choose a picture (for a signature): returned as a data: URL, or null if cancelled */
   pickImage(): Promise<string | null>
+  /** Add a sound file: copied into Letterwing's sounds folder; returns its sound name, or null if cancelled */
+  addSound(): Promise<string | null>
+  /** Sound files added so far, as sound names */
+  listSounds(): Promise<string[]>
+  removeSound(sound: string): Promise<void>
+  /** An added sound file's bytes, for playing */
+  soundData(sound: string): Promise<Uint8Array>
   attachPaths(paths: string[]): Promise<OutgoingAttachment[]>
   /** Saves to the server's Drafts folder; returns the message with its new server copy recorded */
   saveDraft(message: Outgoing): Promise<Outgoing>
@@ -152,5 +159,5 @@ export type ApiMethod = keyof Api
 export type IpcResult<T> = { ok: true; value: T } | { ok: false; error: string }
 
 /** Push events from main to renderer */
-export type EventChannel = 'outbox:changed' | 'compose:mailto' | 'sync:status' | 'mail:changed' | 'key:forward' | 'open:message' | 'calendar:changed' | 'open:event' | 'update:status' | 'compose:new' | 'compose:from'
+export type EventChannel = 'outbox:changed' | 'compose:mailto' | 'sync:status' | 'mail:changed' | 'key:forward' | 'open:message' | 'calendar:changed' | 'open:event' | 'update:status' | 'compose:new' | 'compose:from' | 'sound:play'
 export type SyncEvent = SyncStatus
