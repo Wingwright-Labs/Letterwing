@@ -11,7 +11,7 @@ import { prefKey, type Account, type MessageBody, type MessageSummary, type Outg
 import { attachablePath, isRunnable, markFromInternet } from './attachments'
 import { compile } from './compose'
 import { connectorFor } from './connectors'
-import type { AttachmentData } from './connectors/types'
+import type { AttachmentData, RemoteSummary } from './connectors/types'
 import * as db from './db'
 import { adminConsentUrl, cancelSignIn, signIn, signInAgain } from './oauth'
 import * as rules from './rules'
@@ -24,6 +24,7 @@ import { mailtoFromArgs, parseMailto, type MailtoRequest } from './mailto'
 import { detectProvider } from './signin'
 import { assessMessage } from './security'
 import { blockEntry, isBlocked } from '@shared/blocking'
+import { parseQuery, type SearchQuery } from '@shared/search'
 import { createTray, hasTray, iconPath, setTrayUnread } from './tray'
 import * as sounds from './sounds'
 import { resetBadge, setUnreadBadge } from './badge'
@@ -647,8 +648,34 @@ const api: Api = {
     showWindow()
     send('compose:from', { kind, key })
   },
-  async search(query, limit) {
-    return db.search(query, limit)
+  async search(query, limit, scope) {
+    const where = searchWhere(parseQuery(query), scope ?? null)
+    return where ? db.search(where.q, limit, where) : []
+  },
+  async searchServer(query, limit, scope) {
+    const where = searchWhere(parseQuery(query), scope ?? null)
+    if (!where) return { messages: [], failed: [] }
+    const failed: string[] = []
+    const accounts = store.getAccounts().filter((a) => !where.accountIds || where.accountIds.includes(a.id))
+    await Promise.all(
+      accounts.map(async (acc) => {
+        const c = sync.connector(acc)
+        if (!c.search) return
+        // Folders by account, when the search is limited to some
+        const folderIds = where.folders ? where.folders.filter((k) => k.startsWith(acc.id + '\u0000')).map((k) => k.slice(acc.id.length + 1)) : null
+        if (folderIds && !folderIds.length) return
+        try {
+          const found = await c.search(where.q, folderIds, Math.min(limit, 100))
+          const byFolder = new Map<string, RemoteSummary[]>()
+          for (const f of found) byFolder.set(f.folderId, [...(byFolder.get(f.folderId) ?? []), f.message])
+          for (const [folderId, list] of byFolder) db.saveFound(acc.id, folderId, list)
+        } catch (e) {
+          console.warn(`[search] ${acc.name}:`, (e as Error).message)
+          failed.push(acc.name)
+        }
+      })
+    )
+    return { messages: db.search(where.q, limit, where), failed }
   },
   async getBody(key) {
     const m = db.getMessage(key)
@@ -912,6 +939,36 @@ const api: Api = {
       serverDraft: { folderId: m.folderId, remoteId: m.remoteId }
     }
   }
+}
+
+/**
+ * Where a search looks: the folder it was started in (scope), and the mailbox: / in: words, turned into account ids
+ * and folders. Null when they match nothing.
+ */
+function searchWhere(q: SearchQuery, scope: { accountId: string; folderId: string } | null): { q: SearchQuery; accountIds: string[] | null; folders: string[] | null } | null {
+  let accountIds: string[] | null = null
+  if (q.mailbox) {
+    const m = q.mailbox.toLowerCase()
+    accountIds = store
+      .getAccounts()
+      .filter((a) => a.label.toLowerCase() === m || a.name.toLowerCase().includes(m) || a.email.toLowerCase().includes(m))
+      .map((a) => a.id)
+    if (!accountIds.length) return null
+  }
+  let folders: string[] | null = null
+  if (scope) {
+    if (accountIds && !accountIds.includes(scope.accountId)) return null
+    accountIds = [scope.accountId]
+    folders = [`${scope.accountId}\u0000${scope.folderId}`]
+  } else if (q.folder) {
+    const f = q.folder.toLowerCase()
+    folders = store
+      .getAccounts()
+      .filter((a) => !accountIds || accountIds.includes(a.id))
+      .flatMap((a) => db.listFolders(a.id).filter((x) => x.name.toLowerCase() === f || x.role === f || x.name.toLowerCase().includes(f)).map((x) => `${a.id}\u0000${x.id}`))
+    if (!folders.length) return null
+  }
+  return { q, accountIds, folders }
 }
 
 /** Letterwing's own sounds play in the main window's page */

@@ -38,6 +38,7 @@ import { applyFonts } from './fonts'
 import { playSound } from './sounds'
 import { folderKey, parentsOf, setCollapsed } from './folderTree'
 import { Splitter } from './components/Splitter'
+import { SearchBox, type SearchScope } from './components/SearchBox'
 
 export interface View {
   accountId: string | null
@@ -62,6 +63,9 @@ export function App() {
   const [hasMore, setHasMore] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
   const [query, setQuery] = useState('')
+  const [searchScope, setSearchScope] = useState<SearchScope>('all')
+  /** The server part of a search: running, or done (with accounts whose servers couldn't be searched) */
+  const [serverSearch, setServerSearch] = useState<{ busy: boolean; failed: string[] } | null>(null)
   const [status, setStatus] = useState<Record<string, SyncStatus>>({})
   const [dialog, setDialog] = useState<'account' | 'settings' | 'move' | null>(null)
   const [settingsTab, setSettingsTab] = useState<SettingsTab | undefined>(undefined)
@@ -135,10 +139,32 @@ export function App() {
   const loadMessages = useCallback(async () => {
     if (view.folderId === '*outbox') return setMessages([])
     const limit = Math.max(PAGE, shown.current)
-    const list = query.trim() ? await api.search(query, 200) : await api.listMessages(view.accountId, view.folderId, limit)
+    const list = query.trim() ? await api.search(query, 200, searchIn()) : await api.listMessages(view.accountId, view.folderId, limit)
     setMessages(list)
     if (query.trim()) setHasMore(false)
-  }, [view, query])
+  }, [view, query, searchScope])
+
+  /** "This folder" searches the folder being shown; All inboxes and the like have no single folder */
+  const searchIn = () => (searchScope === 'folder' && view.accountId && !view.folderId.startsWith('*') ? { accountId: view.accountId, folderId: view.folderId } : null)
+
+  // A pause in typing also asks the servers, for mail that was never downloaded to this computer
+  const searchSeq = useRef(0)
+  useEffect(() => {
+    const seq = ++searchSeq.current
+    if (!query.trim()) return setServerSearch(null)
+    const t = setTimeout(() => {
+      setServerSearch({ busy: true, failed: [] })
+      void api
+        .searchServer(query, 200, searchIn())
+        .then((r) => {
+          if (seq !== searchSeq.current) return
+          setMessages(r.messages)
+          setServerSearch({ busy: false, failed: r.failed })
+        })
+        .catch(() => seq === searchSeq.current && setServerSearch({ busy: false, failed: ['the servers'] }))
+    }, 700)
+    return () => clearTimeout(t)
+  }, [query, searchScope, view])
 
   useEffect(() => {
     const load = () => void api.listOutbox().then(setOutbox)
@@ -157,7 +183,7 @@ export function App() {
     shown.current = 0
     setHasMore(true)
     void loadMessages().catch(fail)
-  }, [view, query, settings?.conversations])
+  }, [view, query, searchScope, settings?.conversations])
 
   const loadMore = useCallback(async () => {
     if (loadingMore || !hasMore || query.trim() || !messages.length) return
@@ -1119,7 +1145,15 @@ export function App() {
             >
               ✎ <span className="label">New mail</span>
             </button>
-            <input ref={searchRef} className="search" placeholder="Search all mail" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <SearchBox
+              ref={searchRef}
+              query={query}
+              onQuery={setQuery}
+              scope={searchScope}
+              onScope={setSearchScope}
+              folderName={view.accountId && !view.folderId.startsWith('*') ? (folders[view.accountId]?.find((f) => f.id === view.folderId)?.name ?? null) : null}
+              accounts={accounts}
+            />
           </>
         )}
         <div className="topbar-right">
@@ -1269,6 +1303,15 @@ export function App() {
               selected={selected}
               accounts={accountById}
               showAccount={view.accountId === null || !!query}
+              notice={
+                !query.trim() || !serverSearch
+                  ? null
+                  : serverSearch.busy
+                    ? 'Searching the server too, for older mail…'
+                    : serverSearch.failed.length
+                      ? `Couldn't search ${serverSearch.failed.join(', ')} on the server: showing mail on this computer.`
+                      : null
+              }
               loadingMore={loadingMore}
               onSelect={(m, how) => {
                 parkCompose()

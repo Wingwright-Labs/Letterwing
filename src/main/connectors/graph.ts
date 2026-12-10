@@ -1,3 +1,4 @@
+import type { SearchQuery } from '@shared/search'
 import type { Account, Address, FolderRole, Invite } from '@shared/types'
 import { poll } from '../pace'
 import { unfold } from '../security'
@@ -25,7 +26,35 @@ type GMessage = {
   hasAttachments?: boolean
   internetMessageId?: string
   conversationId?: string
+  parentFolderId?: string
   '@removed'?: unknown
+}
+
+const day = (ms: number) => new Date(ms).toISOString().slice(0, 10)
+
+/**
+ * Microsoft's search language (KQL) for the words and people in a query, or null when there are none (then a filter
+ * does the job: Microsoft's $search can't be combined with $filter, and needs at least one search term).
+ */
+export function graphSearch(q: SearchQuery): string | null {
+  const quote = (s: string) => `"${s.replace(/["\\]/g, ' ').trim()}"`
+  const text = [...q.words.map(quote), ...q.from.map((f) => `from:${quote(f)}`), ...q.to.map((t) => `to:${quote(t)}`), ...q.subject.map((s) => `subject:${quote(s)}`)]
+  if (!text.length) return null
+  if (q.attachment) text.push('hasattachments:true')
+  if (q.after !== undefined) text.push(`received>=${day(q.after)}`)
+  if (q.before !== undefined) text.push(`received<${day(q.before)}`)
+  return text.join(' AND ')
+}
+
+/** The same query as an OData filter, for queries with no words or people */
+export function graphFilter(q: SearchQuery): string {
+  const parts: string[] = []
+  if (q.attachment) parts.push('hasAttachments eq true')
+  if (q.unread !== undefined) parts.push(`isRead eq ${!q.unread}`)
+  if (q.flagged) parts.push("flag/flagStatus eq 'flagged'")
+  if (q.after !== undefined) parts.push(`receivedDateTime ge ${new Date(q.after).toISOString()}`)
+  if (q.before !== undefined) parts.push(`receivedDateTime lt ${new Date(q.before).toISOString()}`)
+  return parts.join(' and ')
 }
 
 /** Folder state: the delta link (or the next page of an unfinished delta), and how far back we've fetched */
@@ -145,6 +174,25 @@ export class GraphConnector implements MailConnector {
       if (e instanceof GraphError && (e.status === 410 || /SyncState|resync/i.test(e.code))) return this.syncFolder(folderId, null, limit)
       throw e
     }
+  }
+
+  async search(q: SearchQuery, folderIds: string[] | null, limit: number) {
+    const kql = graphSearch(q)
+    const where = folderIds?.length === 1 ? `/me/mailFolders/${encodeURIComponent(folderIds[0])}/messages` : '/me/messages'
+    const select = `$select=${SELECT},parentFolderId&$top=${Math.min(limit, 250)}`
+    let url: string
+    if (kql) url = `${where}?$search=${encodeURIComponent(`"${kql.replace(/"/g, '\\"')}"`)}&${select}`
+    else {
+      const filter = graphFilter(q)
+      if (!filter) return []
+      url = `${where}?$filter=${encodeURIComponent(filter)}&$orderby=receivedDateTime desc&${select}`
+    }
+    const page = await this.call<{ value: GMessage[] }>(url)
+    const inFolders = folderIds ? new Set(folderIds) : null
+    return page.value
+      .filter((m) => m.parentFolderId && (!inFolders || inFolders.has(m.parentFolderId)))
+      .map((m) => ({ folderId: m.parentFolderId!, message: summarise(m) }))
+      .filter(({ message: m }) => (q.unread === undefined || m.unread === q.unread) && (!q.flagged || m.flagged))
   }
 
   private deltaStart(folderId: string, oldest: number): string {

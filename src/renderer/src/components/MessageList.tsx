@@ -19,6 +19,8 @@ interface Props {
   onFlag(m: MessageSummary): void
   onMenu(e: React.MouseEvent, m: MessageSummary): void
   onEndReached(): void
+  /** A line above the list (search progress) */
+  notice?: string | null
 }
 
 /** Date groups the user collapsed ("Today", "This week", "March 2026"...), remembered on this computer */
@@ -31,7 +33,7 @@ const loadGroups = (): Set<string> => {
   }
 }
 
-export function MessageList({ messages, primary, selected, accounts, showAccount, loadingMore, onSelect, onOpen, onFlag, onMenu, onEndReached }: Props) {
+export function MessageList({ messages, primary, selected, accounts, showAccount, loadingMore, onSelect, onOpen, onFlag, onMenu, onEndReached, notice }: Props) {
   const listRef = useRef<HTMLDivElement>(null)
   const [shut, setShut] = useState(loadGroups)
   const saveShut = (next: Set<string>) => {
@@ -61,7 +63,13 @@ export function MessageList({ messages, primary, selected, accounts, showAccount
     if (el && messages.length && el.scrollHeight <= el.clientHeight) onEndReached()
   }, [messages.length])
 
-  if (!messages.length) return <div className="message-list empty">{loadingMore ? 'Loading…' : 'Nothing here.'}</div>
+  if (!messages.length)
+    return (
+      <div className="message-list empty">
+        {notice ? <div className="list-notice">{notice}</div> : null}
+        {loadingMore ? 'Loading…' : notice?.startsWith('Searching') ? '' : 'Nothing here.'}
+      </div>
+    )
 
   return (
     <div
@@ -72,6 +80,7 @@ export function MessageList({ messages, primary, selected, accounts, showAccount
         if (el.scrollTop + el.clientHeight > el.scrollHeight - 400) onEndReached()
       }}
     >
+      {notice && <div className="list-notice">{notice}</div>}
       {groups.map(([label, group]) => {
         const closed = shut.has(label)
         const unreadHere = group.filter((m) => (m.threadUnread !== undefined ? m.threadUnread > 0 : m.unread)).length

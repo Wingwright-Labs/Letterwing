@@ -66,7 +66,13 @@ export interface Api {
   popOut(key: string): Promise<void>
   /** From a message window: reply, forward or resend in the main window, where writing happens */
   composeFrom(kind: 'reply' | 'replyAll' | 'forward' | 'resend', key: string): Promise<void>
-  search(query: string, limit: number): Promise<MessageSummary[]>
+  /** Search mail stored on this computer (fast). `scope`: one folder, or everywhere when null. */
+  search(query: string, limit: number, scope?: { accountId: string; folderId: string } | null): Promise<MessageSummary[]>
+  /**
+   * Search the servers too, for mail never downloaded: what they find is stored, then the local search runs again.
+   * `failed` names accounts whose server search didn't work (offline, or no search there).
+   */
+  searchServer(query: string, limit: number, scope?: { accountId: string; folderId: string } | null): Promise<{ messages: MessageSummary[]; failed: string[] }>
   getBody(key: string): Promise<MessageBody>
   setRead(keys: string[], read: boolean): Promise<void>
   setFlagged(keys: string[], flagged: boolean): Promise<void>

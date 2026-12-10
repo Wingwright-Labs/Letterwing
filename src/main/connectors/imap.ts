@@ -1,5 +1,6 @@
 import { checkSecurity } from '../plaintext'
-import { ImapFlow, type FetchMessageObject, type ListResponse, type MessageStructureObject } from 'imapflow'
+import { ImapFlow, type FetchMessageObject, type ListResponse, type MessageStructureObject, type SearchObject } from 'imapflow'
+import type { SearchQuery } from '@shared/search'
 import { simpleParser, type AddressObject, type ParsedMail } from 'mailparser'
 import nodemailer from 'nodemailer'
 import type { Account, Address, FolderRole, Invite } from '@shared/types'
@@ -135,6 +136,32 @@ export class ImapConnector implements MailConnector {
     } finally {
       lock.release()
     }
+  }
+
+  async search(q: SearchQuery, folderIds: string[] | null, limit: number) {
+    const c = await this.conn()
+    const gmail = c.capabilities.has('X-GM-EXT-1')
+    let folders = folderIds
+    if (!folders) {
+      const all = await this.listFolders()
+      // Gmail keeps every message in All Mail; elsewhere look in every folder except Junk and Deleted
+      const allMail = gmail ? all.find((f) => /all mail/i.test(f.id) || f.role === 'archive') : undefined
+      folders = (allMail ? [allMail] : all.filter((f) => f.role !== 'junk' && f.role !== 'trash')).map((f) => f.id).slice(0, 30)
+    }
+    const criteria = gmail ? { gmraw: gmailSearch(q) } : imapSearch(q)
+    const found: { folderId: string; message: RemoteSummary }[] = []
+    for (const folderId of folders) {
+      const lock = await c.getMailboxLock(folderId, { readOnly: true }).catch(() => null)
+      if (!lock) continue
+      try {
+        const uids = ((await c.search(criteria, { uid: true })) || []).slice(-limit)
+        if (uids.length) for await (const m of c.fetch(uids.join(','), SUMMARY, { uid: true })) found.push({ folderId, message: summarise(m) })
+      } finally {
+        lock.release()
+      }
+    }
+    // IMAP can't search for attachments: check what came back
+    return found.filter(({ message }) => !q.attachment || message.hasAttachments).sort((a, b) => b.message.date - a.message.date).slice(0, limit)
   }
 
   async fetchOlder(folderId: string, state: string, limit: number) {
@@ -372,6 +399,44 @@ export class ImapConnector implements MailConnector {
     await this.client?.logout().catch(() => {})
     this.client = null
   }
+}
+
+/** Standard IMAP search. Each condition holds (several of the same kind are chained with NOT NOT, which IMAP reads as AND). */
+export function imapSearch(q: SearchQuery): SearchObject {
+  const parts: SearchObject[] = [
+    ...q.words.map((w) => ({ text: w })),
+    ...q.from.map((f) => ({ from: f })),
+    ...q.to.map((t) => ({ or: [{ to: t }, { cc: t }] })),
+    ...q.subject.map((s) => ({ subject: s }))
+  ]
+  if (q.unread !== undefined) parts.push({ seen: !q.unread })
+  if (q.flagged) parts.push({ flagged: true })
+  if (q.after !== undefined) parts.push({ since: new Date(q.after) })
+  if (q.before !== undefined) parts.push({ before: new Date(q.before) })
+  if (!parts.length) return { all: true }
+  return parts.reduceRight<SearchObject | null>((rest, p) => (rest ? { ...p, not: { not: rest } } : p), null)!
+}
+
+/** Gmail's own search words, which its IMAP server understands */
+export function gmailSearch(q: SearchQuery): string {
+  const quote = (s: string) => (/\s/.test(s) ? `"${s.replace(/"/g, '')}"` : s)
+  const day = (ms: number) => {
+    const d = new Date(ms)
+    return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`
+  }
+  return [
+    ...q.words.map(quote),
+    ...q.from.map((f) => `from:${quote(f)}`),
+    ...q.to.map((t) => `to:${quote(t)}`),
+    ...q.subject.map((s) => `subject:${quote(s)}`),
+    q.attachment ? 'has:attachment' : '',
+    q.unread === true ? 'is:unread' : q.unread === false ? 'is:read' : '',
+    q.flagged ? 'is:starred' : '',
+    q.after !== undefined ? `after:${day(q.after)}` : '',
+    q.before !== undefined ? `before:${day(q.before)}` : ''
+  ]
+    .filter(Boolean)
+    .join(' ')
 }
 
 const SUMMARY = { uid: true, envelope: true, flags: true, bodyStructure: true, internalDate: true, threadId: true, headers: ['references'] }

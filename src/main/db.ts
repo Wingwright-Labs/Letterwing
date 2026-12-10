@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
 import type { Address, CalendarEvent, CalendarInfo, Contact, Folder, FolderRole, MessageBody, MessageSummary } from '@shared/types'
+import type { SearchQuery } from '@shared/search'
 import type { RemoteEvent } from './ical'
 import type { FolderSync, RemoteSummary } from './connectors/types'
 import { dataDir } from './store'
@@ -288,13 +289,58 @@ export function thread(key: string): MessageSummary[] {
   return [...byId.values()].sort((a, b) => a.date - b.date)
 }
 
-/** Full-text search. Each word becomes a prefix match, so "inv acme" finds "Invoice from ACME Ltd". */
-export function search(query: string, limit: number): MessageSummary[] {
-  const terms = query.match(/[\p{L}\p{N}@._-]+/gu) ?? []
-  if (!terms.length) return []
-  const match = terms.map((t) => `"${t.replace(/"/g, '""')}"*`).join(' ')
-  const rows = db.prepare(`SELECT m.* FROM search s JOIN messages m ON m.key = s.key WHERE search MATCH ? ORDER BY m.date DESC LIMIT ?`).all(match, limit) as Row[]
+/**
+ * Search what's stored on this computer. Words become prefix matches, so "inv acme" finds "Invoice from ACME Ltd";
+ * from:, to:, has:attachment, is:unread, dates, folders and mailboxes narrow it down (see shared/search.ts).
+ * `accountIds` / `folders` ("accountId\u0000folderId") limit where to look; null means anywhere.
+ */
+export function search(q: SearchQuery, limit: number, where: { accountIds: string[] | null; folders: string[] | null } = { accountIds: null, folders: null }): MessageSummary[] {
+  const fts = (w: string) => {
+    // Single words match as prefixes; phrases match as written
+    const parts = w.match(/[\p{L}\p{N}@._-]+/gu) ?? []
+    if (!parts.length) return null
+    const text = parts.join(' ').replace(/"/g, '""')
+    return parts.length > 1 ? `"${text}"` : `"${text}"*`
+  }
+  const match = [...q.words.map(fts), ...q.subject.map((s) => (fts(s) ? `subject : ${fts(s)}` : null))].filter((x): x is string => !!x)
+  const conds: string[] = []
+  const args: (string | number)[] = []
+  if (match.length) {
+    conds.push('m.key IN (SELECT key FROM search WHERE search MATCH ?)')
+    args.push(match.join(' AND '))
+  } else if (q.words.length || q.subject.length) return [] // only punctuation typed
+  for (const f of q.from) {
+    conds.push('lower(m.from_json) LIKE ?')
+    args.push(`%${f.toLowerCase()}%`)
+  }
+  for (const t of q.to) {
+    conds.push('lower(m.to_json) LIKE ?')
+    args.push(`%${t.toLowerCase()}%`)
+  }
+  if (q.attachment) conds.push('m.has_attachments = 1')
+  if (q.unread !== undefined) conds.push(`m.unread = ${q.unread ? 1 : 0}`)
+  if (q.flagged) conds.push('m.flagged = 1')
+  if (q.after !== undefined) (conds.push('m.date >= ?'), args.push(q.after))
+  if (q.before !== undefined) (conds.push('m.date < ?'), args.push(q.before))
+  if (where.accountIds) {
+    if (!where.accountIds.length) return []
+    conds.push(`m.account_id IN (${where.accountIds.map(() => '?').join(',')})`)
+    args.push(...where.accountIds)
+  }
+  if (where.folders) {
+    if (!where.folders.length) return []
+    conds.push(`(m.account_id || char(0) || m.folder_id) IN (${where.folders.map(() => '?').join(',')})`)
+    args.push(...where.folders)
+  }
+  if (!conds.length) return []
+  const rows = db.prepare(`SELECT m.* FROM messages m WHERE ${conds.join(' AND ')} ORDER BY m.date DESC LIMIT ?`).all(...args, limit) as Row[]
   return rows.map(toSummary)
+}
+
+/** Add messages found by searching the server (older than what's been synced), so they can be opened */
+export function saveFound(accountId: string, folderId: string, found: RemoteSummary[]): void {
+  if (!found.length || !getFolder(accountId, folderId)) return
+  tx(() => writeSummaries(accountId, folderId, found))
 }
 
 export function getMessage(key: string): MessageSummary | null {

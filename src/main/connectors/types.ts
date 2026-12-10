@@ -1,3 +1,4 @@
+import type { SearchQuery } from '@shared/search'
 import type { Folder, MessageBody, MessageSummary } from '@shared/types'
 
 /**
@@ -46,6 +47,11 @@ export interface MailConnector {
    * servers without push). Returns a function that stops watching.
    */
   watch(inboxId: string, onChange: () => void): () => void
+  /**
+   * Search the server, including mail never downloaded. `folderIds` limits it to those folders (null: everywhere).
+   * Optional: without it, search only covers what's stored on this computer.
+   */
+  search?(q: SearchQuery, folderIds: string[] | null, limit: number): Promise<{ folderId: string; message: RemoteSummary }[]>
   close(): Promise<void>
 }
 

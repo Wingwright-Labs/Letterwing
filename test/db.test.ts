@@ -1,3 +1,4 @@
+import { parseQuery } from '../src/shared/search'
 import assert from 'node:assert/strict'
 import * as db from '../src/main/db'
 
@@ -25,8 +26,15 @@ const first = db.listMessages(A, 'INBOX', 1)[0]
 assert.deepEqual(ids(db.listMessages(A, 'INBOX', 10, { date: first.date, key: first.key })), ['1', '3'], 'cursor paging')
 
 // prefix search across subject + sender
-assert.deepEqual(ids(db.search('inv acme', 10)), ['1'])
-assert.equal(db.search('bloggs', 10).length, 3)
+assert.deepEqual(ids(db.search(parseQuery('inv acme'), 10)), ['1'])
+assert.equal(db.search(parseQuery('bloggs'), 10).length, 3)
+// filters: sender, unread, dates, folders; and filters alone (no words)
+assert.equal(db.search(parseQuery('from:bloggs inv'), 10).length, 1)
+assert.equal(db.search(parseQuery('from:nobody@else.com'), 10).length, 0)
+assert.deepEqual(ids(db.search(parseQuery('after:1970-01-01'), 10)), ['2', '1', '3'])
+assert.deepEqual(ids(db.search(parseQuery('lunch'), 10, { accountIds: [A], folders: [`${A}\u0000INBOX`] })), ['2'])
+assert.equal(db.search(parseQuery('lunch'), 10, { accountIds: [A], folders: [`${A}\u0000Sent`] }).length, 0)
+assert.equal(db.search(parseQuery('!!!'), 10).length, 0, 'only punctuation')
 
 // marking read adjusts server unread count by the change, not a recount; repeat is a no-op
 const k1 = db.messageKey(A, 'INBOX', '1')
@@ -40,7 +48,7 @@ const two = db.getMessage(db.messageKey(A, 'INBOX', '2'))!
 assert.equal(two.unread, false)
 assert.equal(two.flagged, true)
 assert.equal(db.getMessage(db.messageKey(A, 'INBOX', '3')), null)
-assert.equal(db.search('old', 10).length, 0, 'deleted message leaves search index')
+assert.equal(db.search(parseQuery('old'), 10).length, 0, 'deleted message leaves search index')
 
 // "existing" list: anything not in it is gone from the server
 sync('INBOX', { upserts: [msg('4', 'New', 3000)], existing: ['1', '4'] })
@@ -48,7 +56,7 @@ assert.deepEqual(ids(db.listMessages(A, 'INBOX', 10)), ['4', '1'])
 
 // body caching indexes full text
 db.cacheBody({ key: k1, html: '<p>Payment due <b>Friday</b></p>', text: null, cc: [], attachments: [], hasRemoteContent: false, messageId: '<1@x>', references: [], replyTo: [] })
-assert.deepEqual(ids(db.search('friday', 10)), ['1'])
+assert.deepEqual(ids(db.search(parseQuery('friday'), 10)), ['1'])
 
 // optimistic move: removed now, restored (with body) if the server refuses
 const removed = db.removeLocal([k1])
@@ -109,7 +117,7 @@ assert.ok(db.listMessages(A, 'INBOX', 10).length > 0)
 
 // folder removed on server -> its messages go too
 db.saveFolders(A, [{ id: 'INBOX', name: 'Inbox', parentId: null, role: 'inbox', unread: 0, total: 1 }])
-assert.equal(db.search('re invoice', 10).length, 0)
+assert.equal(db.search(parseQuery('re invoice'), 10).length, 0)
 
 // a folder list where the role lookup failed ('other') keeps the known role; a real role still updates it
 const inboxRole = (role: 'inbox' | 'other' | 'archive') => {
