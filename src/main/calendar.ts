@@ -6,7 +6,7 @@ import type { GraphConnector } from './connectors/graph'
 import { compileInviteReply } from './compose'
 import * as db from './db'
 import { buildInviteReply } from './ical'
-import { accessToken } from './oauth'
+import { accessToken, NeedsSignInError } from './oauth'
 import { getAccounts, getSecret, getSettings } from './store'
 import * as sync from './sync'
 
@@ -76,7 +76,8 @@ async function syncOne(accountId: string, name: string, c: CalendarConnector, on
         db.saveEvents(accountId, cal.id, from, to, await c.listEvents(cal.id, from, to))
       notify('calendar:changed', { accountId })
     } catch (e) {
-      notify('sync:status', { accountId, state: 'error', message: `${name} calendar: ${(e as Error).message}`, at: Date.now() })
+      // Mail and calendar share the account's status: carry "sign in again" so the button shows whichever reported last
+      notify('sync:status', { accountId, state: 'error', message: `${name} calendar: ${(e as Error).message}`, needsSignIn: e instanceof NeedsSignInError, at: Date.now() })
     } finally {
       running.delete(key)
     }
