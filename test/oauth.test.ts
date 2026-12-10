@@ -10,7 +10,7 @@ assert.equal(url.origin + url.pathname, 'https://login.microsoftonline.com/acme.
 assert.equal(url.searchParams.get('client_id'), 'test-client')
 assert.equal(url.searchParams.get('prompt'), null)
 assert.equal(url.searchParams.get('redirect_uri'), 'http://localhost/callback', "someone's own app registration: localhost")
-saveSettings({ microsoftClientId: 'built-in-client' })
+saveSettings({ microsoftClientId: 'a7adea7d-e36a-4311-980a-efcea295ec90' })
 assert.equal(new URL(adminConsentUrl({ kind: 'microsoft', email: 'jo@acme.co.za' })!).searchParams.get('redirect_uri'), 'https://wingwright-labs.github.io/Letterwing/approved.html', "Letterwing's own app: a page that says it worked")
 assert.equal(url.searchParams.get('scope'), 'https://graph.microsoft.com/.default', "every permission on the app registration, the optional rules one included")
 assert.equal(adminConsentUrl({ kind: 'google', email: 'jo@gmail.com', clientId: 'x' }), null, 'Google needs no admin approval')

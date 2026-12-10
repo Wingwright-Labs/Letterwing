@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.1.25
+
+**Microsoft sign-in has moved to Letterwing's own app**
+- Letterwing now signs in to Microsoft 365 through its own app registration (Wingwright Labs), which any organisation can use. Before, it only worked for one organisation.
+- After updating, each Microsoft 365 account asks you to **sign in again** once: click **Sign in again** in the red bar. Your mail, folders and settings stay as they are.
+- An organisation that hasn't approved the new app yet: an administrator signs in once and ticks *Consent on behalf of your organization*, or uses the approval link Letterwing shows. After approving, the browser shows a page that says whether it worked, instead of "can't connect".
+- When a saved sign-in stops working (expired, revoked or changed), Letterwing now says so with a **Sign in again** button, instead of a token error. It checks you sign in to the same mailbox.
+- Fixed: the admin approval link stopped working because Microsoft no longer accepts the way it was built.
+
+**Reading**
+- **Double-click a message** (or press Enter, or right-click → *Open in new window*) to open it in its own window. Replying, forwarding and resending from there open in the main window.
+- **Light / Dark** button on the reader toolbar: show the email body on a light background as it was sent, or in dark colours, whatever your theme.
+- **Actions ▾** on the reader toolbar: *Resend this message*, *Open in new window*, *Copy sender address*, *Copy subject*.
+- **Resend**: sends a message again as a new one, with the same recipients, subject, text and attachments, ready to change first. Also in the right-click menu.
+
+**Writing**
+- **❗ Important** marks a mail as high importance.
+- **Reports ▾**: ask for a **delivery report** and/or a **read report**. Recipients' mail programs decide whether to send read reports.
+- **Fonts** (Settings → General): choose the app's font, and the font and size new mails are written in (recipients see it too). Any installed font.
+
+**Security**
+- Electron updated to 44.12.2, with its security fixes (certificate checks, Node and Chromium fixes). Mail and sanitising libraries updated too.
+- Attachments that are programs or scripts (.exe, .js, .lnk, .hta, .sh, .desktop and others) are no longer opened with one click: Letterwing explains why and offers to save them instead. On Windows, saved and opened attachments are marked as downloaded, so SmartScreen and Office's Protected View apply.
+- Replying to or forwarding a message no longer loads its remote pictures or backgrounds (which would tell the sender you opened it). Reopened drafts and signatures are cleaned the same way. Recipients still get the pictures.
+- Downloaded updates (.deb, .rpm, .pacman, .tar.gz, portable .exe) are checked against the release's checksums before they're opened.
+- Security "None" for mail servers now only works for a server on this computer, so passwords are never sent unencrypted over a network. CalDAV addresses must use https, and calendar subscriptions are always fetched over https.
+- The Microsoft 365 sign-in is only ever sent to Microsoft Graph.
+- Installed copies ignore developer options, and the app's internal connection only accepts its own window; Letterwing's own data files can't be attached to a mail.
+- The privacy policy now mentions that the spelling checker downloads its dictionary (on Linux and Windows) the first time.
+
 ## 0.1.24
 
 - The Linux packages (.deb, .rpm, Arch) now carry Letterwing's app details, so package installers and software centres show its name, author (Wingwright Labs) and licence (MIT) instead of "Letterwing-0", "Unknown author" and "Unknown".
