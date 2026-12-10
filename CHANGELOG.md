@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.1.32
+
+**Search**
+- **Search now looks on the server too**, so it finds older mail that was never downloaded to this computer (Microsoft 365, Gmail and other mail servers). Mail already on this computer shows straight away; older mail found on the server follows a moment later.
+- **Filters ▾** next to the search box: from, to or cc, subject, words, has attachments, unread, flagged, a date range, mailbox and folder.
+- Or type them: `from:` `to:` `subject:` `has:attachment` `is:unread` `is:flagged` `after:2026-01-31` `before:` `in:Sent` `mailbox:`.
+- Choose **All mail** or **This folder** next to the search box.
+
+**Message list**
+- **Replied and forwarded arrows** (↩ ↪) next to the date, including replies and forwards sent from Outlook or your phone. Replying or forwarding in Letterwing marks the original on the server too, so Outlook shows it as well.
+- **Collapse Today, Yesterday, This week** and the other date groups: click the heading (right-click to collapse or expand them all). A collapsed group shows how many messages and unread are inside.
+- **Drag to resize** the folder pane and the message list (double-click the edge to go back to the default). Sizes are remembered.
+
+**Rules from the right-click menu** (Microsoft 365)
+- Right-click a message → **Rules**: *Always move mail from … to* a folder, *Always mark … as read*, *Always delete …*. Made on the server straight away, and applied to the messages you selected.
+- Or start a rule pre-filled from the sender, their whole domain, the subject or the recipient, and finish it in the rule editor. Also in the reader's **Actions ▾** menu, and on a folder: *New rule to move mail into this folder*.
+
+**Writing**
+- **☾ Dark / ☀ Light** button in the compose bar: the writing area only, on a dark or light background. Recipients get the mail as written.
+- **Two signatures**: one for new mails and one for replies and forwards (or none, or the same). Settings → Accounts → Edit.
+
+**Window and notifications**
+- **What the close button does**: keep running in the tray, minimise, quit, or ask each time (Settings → General).
+- **Unread count on Letterwing's icon** in the taskbar or dock (Settings → General, on by default).
+- **Pin folders to Favourites** straight from the folder pane: point at a folder and click ☆.
+- Colour Mail icon, matching Calendar's.
+
+After updating, each folder reloads its newest mail once, so existing messages get their replied and forwarded arrows.
+
 ## 0.1.31
 
 **Sounds** (new **Settings → Sounds** tab)
