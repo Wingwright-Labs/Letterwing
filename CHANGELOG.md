@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.27
+
+- When the calendar finds that an account needs you to sign in again, the bar now shows the **Sign in again** button too, and says "*Account*: needs you to sign in again" like mail does. Mail and calendar share one sign-in, so signing in once fixes both.
+
 ## 0.1.26
 
 **Microsoft sign-in has moved to Letterwing's own app**

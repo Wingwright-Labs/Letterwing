@@ -76,8 +76,11 @@ async function syncOne(accountId: string, name: string, c: CalendarConnector, on
         db.saveEvents(accountId, cal.id, from, to, await c.listEvents(cal.id, from, to))
       notify('calendar:changed', { accountId })
     } catch (e) {
-      // Mail and calendar share the account's status: carry "sign in again" so the button shows whichever reported last
-      notify('sync:status', { accountId, state: 'error', message: `${name} calendar: ${(e as Error).message}`, needsSignIn: e instanceof NeedsSignInError, at: Date.now() })
+      // Mail and calendar share the account's one sign-in and one status line, so a sign-in problem reads the same
+      // whichever of them found it (and keeps its button); only calendar-only problems say "calendar"
+      const needsSignIn = e instanceof NeedsSignInError
+      const message = needsSignIn ? (e as Error).message : `${name} calendar: ${(e as Error).message}`
+      notify('sync:status', { accountId, state: 'error', message, needsSignIn, at: Date.now() })
     } finally {
       running.delete(key)
     }
