@@ -1,12 +1,14 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, net, Notification, powerMonitor, shell, type MenuItemConstructorOptions } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, type IpcMainInvokeEvent, nativeTheme, net, Notification, powerMonitor, shell, type MenuItemConstructorOptions } from 'electron'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
 import { rmSync } from 'node:fs'
 import { mkdtemp, readFile, stat, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { detectMimeType } from 'nodemailer/lib/mime-funcs'
 import type { Api, ApiMethod, IpcResult, MenuItem } from '@shared/api'
 import { prefKey, type Account, type MessageBody, type MessageSummary, type Outgoing, type OutgoingAttachment } from '@shared/types'
+import { attachablePath, isRunnable, markFromInternet } from './attachments'
 import { compile } from './compose'
 import { connectorFor } from './connectors'
 import type { AttachmentData } from './connectors/types'
@@ -24,7 +26,7 @@ import { assessMessage } from './security'
 import { blockEntry, isBlocked } from '@shared/blocking'
 import { createTray, hasTray, iconPath, setTrayUnread } from './tray'
 import { checkForUpdates, getUpdateStatus, initUpdater, installUpdate, openReleasePage, showUpdateFile } from './updater'
-import { captureMode, runCapture, useProfileOverride } from './devcapture'
+import { captureMode, devServerUrl, runCapture, useProfileOverride } from './devcapture'
 
 useProfileOverride()
 
@@ -59,14 +61,14 @@ function createWindow(): void {
     title: 'Letterwing',
     autoHideMenuBar: true,
     ...(process.platform === 'linux' && iconPath(256) ? { icon: iconPath(256) } : {}),
-    webPreferences: { preload: join(__dirname, '../preload/index.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, offscreen: captureMode }
+    webPreferences: { preload: join(__dirname, '../preload/index.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, offscreen: captureMode, devTools: !app.isPackaged }
   })
   if (captureMode) win.webContents.once('did-finish-load', () => void runCapture(win!))
   else win.once('ready-to-show', () => win?.show())
   guardWindow(win)
   win.webContents.on('before-input-event', (_e, input) => {
     if (input.type !== 'keyDown') return
-    if (input.key === 'F12') win?.webContents.toggleDevTools()
+    if (input.key === 'F12' && !app.isPackaged) win?.webContents.toggleDevTools()
     // Keys typed while focus is inside the sandboxed mail frame never reach the app's own document.
     // Forward them; the renderer only acts on these when the mail frame actually has focus.
     else send('key:forward', { key: input.key, code: input.code, ctrlKey: input.control, altKey: input.alt, shiftKey: input.shift, metaKey: input.meta })
@@ -90,7 +92,7 @@ function createWindow(): void {
     win = null
     pace.setVisible(false)
   })
-  if (process.env.ELECTRON_RENDERER_URL) win.loadURL(process.env.ELECTRON_RENDERER_URL)
+  if (devServerUrl) win.loadURL(devServerUrl)
   else win.loadFile(join(__dirname, '../renderer/index.html'))
 }
 
@@ -167,16 +169,16 @@ function openMessageWindow(key: string): void {
     title: m?.subject || 'Letterwing',
     autoHideMenuBar: true,
     ...(process.platform === 'linux' && iconPath(256) ? { icon: iconPath(256) } : {}),
-    webPreferences: { preload: join(__dirname, '../preload/index.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, offscreen: captureMode }
+    webPreferences: { preload: join(__dirname, '../preload/index.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, offscreen: captureMode, devTools: !app.isPackaged }
   })
   popouts.set(key, w)
   if (!captureMode) w.once('ready-to-show', () => w.show())
   w.on('closed', () => popouts.delete(key))
   guardWindow(w)
   w.webContents.on('before-input-event', (_e, input) => {
-    if (input.type === 'keyDown' && input.key === 'F12') w.webContents.toggleDevTools()
+    if (input.type === 'keyDown' && input.key === 'F12' && !app.isPackaged) w.webContents.toggleDevTools()
   })
-  if (process.env.ELECTRON_RENDERER_URL) void w.loadURL(`${process.env.ELECTRON_RENDERER_URL}?popout=${encodeURIComponent(key)}`)
+  if (devServerUrl) void w.loadURL(`${devServerUrl}?popout=${encodeURIComponent(key)}`)
   else void w.loadFile(join(__dirname, '../renderer/index.html'), { query: { popout: key } })
 }
 
@@ -315,9 +317,9 @@ async function fetchAttachment(key: string, attachmentId: string): Promise<Attac
 }
 
 async function fromPath(path: string): Promise<OutgoingAttachment> {
-  const st = await stat(path)
-  if (!st.isFile()) throw new Error(`${basename(path)} is not a file`)
-  return { id: randomUUID(), filename: basename(path), contentType: detectMimeType(path) || 'application/octet-stream', size: st.size, source: { kind: 'file', path } }
+  const real = await attachablePath(path, app.getPath('userData'))
+  const st = await stat(real)
+  return { id: randomUUID(), filename: basename(path), contentType: detectMimeType(path) || 'application/octet-stream', size: st.size, source: { kind: 'file', path: real } }
 }
 
 /**
@@ -344,7 +346,8 @@ async function compiled(out: Outgoing, forDraft: boolean) {
       out,
       async (a) => {
         if (a.source.kind !== 'file') throw new Error('Attachment was not prepared')
-        return { filename: a.filename, contentType: a.contentType, content: await readFile(a.source.path) }
+        // Temp copies of forwarded attachments live outside Letterwing's data; anything else is checked like a new attachment
+        return { filename: a.filename, contentType: a.contentType, content: await readFile(await attachablePath(a.source.path, app.getPath('userData'))) }
       },
       { forDraft }
     )
@@ -756,7 +759,26 @@ const api: Api = {
   },
   async openAttachment(key, attachmentId) {
     const a = await fetchAttachment(key, attachmentId)
-    const err = await shell.openPath(await tempFile(a.filename, a.content))
+    // Programs, scripts and shortcuts would run, not open: never with one click
+    if (isRunnable(a.filename)) {
+      const over = here()
+      const r = over
+        ? await dialog.showMessageBox(over, {
+            type: 'warning',
+            message: `"${a.filename}" is a program or script.`,
+            detail: "Opening it would run it, and it could harm your computer, so Letterwing won't open it. Save it only if you know the sender and expected this file.",
+            buttons: ['Save as…', 'Cancel'],
+            defaultId: 1,
+            cancelId: 1,
+            noLink: true
+          })
+        : { response: 1 }
+      if (r.response === 0) await api.saveAttachment(key, attachmentId)
+      return
+    }
+    const path = await tempFile(a.filename, a.content)
+    await markFromInternet(path)
+    const err = await shell.openPath(path)
     if (err) throw new Error(err)
   },
   async saveAttachment(key, attachmentId) {
@@ -764,6 +786,7 @@ const api: Api = {
     const r = await dialog.showSaveDialog(here()!, { defaultPath: join(app.getPath('downloads'), safeName(a.filename)) })
     if (r.canceled || !r.filePath) return false
     await writeFile(r.filePath, a.content)
+    await markFromInternet(r.filePath)
     return true
   },
   getUpdateStatus: async () => getUpdateStatus(),
@@ -895,7 +918,17 @@ function notifyNewMail(acc: Account, messages: MessageSummary[]): void {
   n.show()
 }
 
+/** Only Letterwing's own page, in a window's top frame, may call the API (not an email frame, not some other page) */
+const APP_PAGE = pathToFileURL(join(__dirname, '../renderer/index.html')).href
+function trusted(e: IpcMainInvokeEvent): boolean {
+  const frame = e.senderFrame
+  if (!frame || frame !== e.sender.mainFrame) return false
+  const url = frame.url.split(/[?#]/)[0]
+  return url === APP_PAGE || (!!devServerUrl && frame.url.startsWith(devServerUrl))
+}
+
 ipcMain.handle('api', async (_e, method: ApiMethod, args: unknown[]): Promise<IpcResult<unknown>> => {
+  if (!trusted(_e)) return { ok: false, error: 'Not allowed' }
   try {
     const fn = api[method] as (...a: unknown[]) => Promise<unknown>
     if (typeof fn !== 'function') throw new Error(`Unknown method ${method}`)

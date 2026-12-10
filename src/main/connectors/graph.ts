@@ -4,6 +4,7 @@ import { unfold } from '../security'
 import type { AttachmentData, CompiledMessage, FolderSync, MailConnector, RemoteSummary } from './types'
 
 const GRAPH = 'https://graph.microsoft.com/v1.0'
+const GRAPH_ORIGIN = 'https://graph.microsoft.com'
 /** Graph rejects request bodies over 4 MB; MIME is base64'd on top, so stay well under */
 const MAX_INLINE_MIME = 2.8 * 1024 * 1024
 /** Attachments up to 3 MB can be posted directly; bigger ones need an upload session */
@@ -51,11 +52,14 @@ export class GraphConnector implements MailConnector {
    */
   async request(url: string, init: RequestInit = {}, opts: { safe?: boolean } = {}): Promise<Response> {
     const repeatable = opts.safe || (init.method ?? 'GET').toUpperCase() !== 'POST'
+    const target = url.startsWith('http') ? url : GRAPH + url
+    // Paging and delta links come from the server's answers: the sign-in token only ever goes to Microsoft Graph
+    if (new URL(target).origin !== GRAPH_ORIGIN) throw new Error(`Refusing to send the Microsoft 365 sign-in to ${new URL(target).host}`)
     for (let attempt = 0, drops = 0; ; attempt++) {
       const token = await this.token()
       let res: Response
       try {
-        res = await fetch(url.startsWith('http') ? url : GRAPH + url, {
+        res = await fetch(target, {
           ...init,
           headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...init.headers }
         })

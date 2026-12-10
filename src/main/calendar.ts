@@ -1,3 +1,4 @@
+import { checkCalendarUrl } from './plaintext'
 import { Notification } from 'electron'
 import type { Account, CalendarEvent, CalendarInfo, EventInput } from '@shared/types'
 import { CalDavCalendar, GraphCalendar, IcsCalendars, type Answer, type CalendarConnector } from './connectors/calendar'
@@ -37,6 +38,7 @@ export function connectorFor(account: Account): CalendarConnector | null {
     c = new CalDavCalendar(account, 'https://apidata.googleusercontent.com/caldav/v2/', async () => ({ Authorization: `Bearer ${await accessToken(account)}` }))
   else if (account.caldavUrl)
     c = new CalDavCalendar(account, account.caldavUrl, async () => {
+      checkCalendarUrl(account.caldavUrl!)
       if (account.auth === 'oauth') return { Authorization: `Bearer ${await accessToken(account)}` }
       const user = account.username || account.email
       return { Authorization: `Basic ${Buffer.from(`${user}:${getSecret(account.id, account.name) ?? ''}`).toString('base64')}` }

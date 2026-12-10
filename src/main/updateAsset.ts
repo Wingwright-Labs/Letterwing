@@ -36,3 +36,12 @@ export function installCommand(kind: InstallKind, file: string, opts: { zypper?:
       return null
   }
 }
+
+/** A file's SHA-512 (hex) from a sha512sum listing ("<hex>  <name>", or "<hex> *<name>" in binary mode) */
+export function expectedSum(listing: string, name: string): string | null {
+  for (const line of listing.split(/\r?\n/)) {
+    const m = /^([0-9a-f]{128}) [ *](.+)$/i.exec(line.trim())
+    if (m && m[2] === name) return m[1].toLowerCase()
+  }
+  return null
+}

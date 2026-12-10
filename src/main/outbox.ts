@@ -1,3 +1,4 @@
+import { attachablePath } from './attachments'
 import { app } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -67,7 +68,7 @@ export async function add(message: Outgoing, error: string): Promise<OutboxItem>
     message.attachments.map(async (a, i) => {
       if (a.source.kind !== 'file') return a
       const copy = join(own, `${i}-${basename(a.filename) || 'attachment'}`)
-      await copyFile(a.source.path, copy)
+      await copyFile(await attachablePath(a.source.path, app.getPath('userData')), copy)
       return { ...a, source: { kind: 'file' as const, path: copy } }
     })
   )

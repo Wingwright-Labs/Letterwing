@@ -1,12 +1,13 @@
 import { app, shell } from 'electron'
 import { autoUpdater } from 'electron-updater'
+import { createHash } from 'node:crypto'
 import { createWriteStream, existsSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { UpdateStatus } from '@shared/types'
-import { assetName, installCommand, type InstallKind } from './updateAsset'
+import { assetName, expectedSum, installCommand, type InstallKind } from './updateAsset'
 
 /**
  * Updates come from published GitHub Releases (drafts are ignored).
@@ -153,6 +154,26 @@ function downloadsDir(): string {
   return dir === homedir() && existsSync(fallback) ? fallback : dir
 }
 
+/**
+ * Check a downloaded package against the release's SHA512SUMS.txt before anyone opens it: a damaged or swapped
+ * file is deleted, never offered. (The sums come from the same GitHub release, so this catches corruption and
+ * tampering on the way, not a compromised release.)
+ */
+async function verifyDownload(path: string, name: string, url: string): Promise<void> {
+  const sumsUrl = url.slice(0, url.lastIndexOf('/') + 1) + 'SHA512SUMS.txt'
+  const res = await fetch(sumsUrl)
+  if (!res.ok) {
+    rmSync(path, { force: true })
+    throw new Error("this release has no checksums to check the file against. Download it from the release page instead.")
+  }
+  const expected = expectedSum(await res.text(), name)
+  const actual = createHash('sha512').update(readFileSync(path)).digest('hex')
+  if (!expected || expected !== actual) {
+    rmSync(path, { force: true })
+    throw new Error(expected ? "the file didn't match its checksum, so it was deleted. Try again." : `${name} isn't in the release's checksums.`)
+  }
+}
+
 /** Download the matching release file into the Downloads folder. */
 async function downloadAsset(): Promise<void> {
   if (!assetUrl || !status.assetName) return
@@ -176,9 +197,11 @@ async function downloadAsset(): Promise<void> {
         }
       })
       await pipeline(body, createWriteStream(partial))
+      await verifyDownload(partial, status.assetName, assetUrl)
       renameSync(partial, file)
     } else {
       await res.body.cancel()
+      await verifyDownload(file, status.assetName, assetUrl)
     }
     const zypper = existsSync('/usr/bin/zypper')
     set({ state: 'downloaded', file, progress: 100, installCommand: installKind ? installCommand(installKind, file, { zypper }) ?? undefined : undefined })

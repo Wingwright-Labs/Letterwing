@@ -21,6 +21,15 @@
     "appId": "za.co.issuesoftware.letterwing",
     "productName": "Letterwing",
     "executableName": "letterwing",
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "onlyLoadAppFromAsar": true,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "enableCookieEncryption": true,
+      "resetAdHocDarwinSignature": true
+    },
     "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
     "files": [
       "out/**/*",
@@ -211,13 +220,13 @@
     ]
   },
   "dependencies": {
-    "dompurify": "^3.4.17",
+    "dompurify": "^3.5.1",
     "electron-updater": "^6.8.11",
     "ical.js": "^2.2.1",
-    "imapflow": "^2.11.0",
-    "mailparser": "^3.14.3",
-    "nodemailer": "^10.5.0",
-    "tsdav": "^2.5.0"
+    "imapflow": "^2.12.2",
+    "mailparser": "^3.15.4",
+    "nodemailer": "^10.6.6",
+    "tsdav": "^2.5.2"
   },
   "devDependencies": {
     "@types/mailparser": "^3.9.0",
@@ -226,7 +235,7 @@
     "@types/react-dom": "^19.3.0",
     "@types/smtp-server": "^3.5.13",
     "@vitejs/plugin-react": "^5.2.0",
-    "electron": "^44.4.5",
+    "electron": "44.12.2",
     "electron-builder": "^26.18.0",
     "electron-vite": "^5.0.0",
     "esbuild": "^0.25.12",

@@ -17,7 +17,7 @@ globalThis.fetch = (async (url: string, init?: RequestInit) => {
   const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
   if (url.includes('/messages/delta') || url.includes('deltatoken')) {
     // A new message arrives as only its read state, another one in full, one deleted
-    return json({ value: [{ id: 'new1', isRead: false }, full('ok1', 'Complete'), { id: 'del1', '@removed': { reason: 'deleted' } }, { id: 'gone1', isRead: true }], '@odata.deltaLink': 'https://graph.test/delta?deltatoken=2' })
+    return json({ value: [{ id: 'new1', isRead: false }, full('ok1', 'Complete'), { id: 'del1', '@removed': { reason: 'deleted' } }, { id: 'gone1', isRead: true }], '@odata.deltaLink': 'https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta?deltatoken=2' })
   }
   if (url.endsWith('/$batch')) {
     const { requests } = JSON.parse(String(init!.body)) as { requests: { id: string; url: string }[] }
@@ -28,7 +28,7 @@ globalThis.fetch = (async (url: string, init?: RequestInit) => {
 
 const account = { id: 'm', kind: 'microsoft', name: 'Work', email: 'me@work.test', label: 'W', color: '#000', auth: 'oauth' } as Account
 const c = new GraphConnector(account, async () => 'token')
-const state = JSON.stringify({ delta: 'https://graph.test/delta?deltatoken=1', oldest: 0, done: false })
+const state = JSON.stringify({ delta: 'https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta?deltatoken=1', oldest: 0, done: false })
 const r = await c.syncFolder('inbox', state, 50)
 
 const byId = new Map(r.upserts.map((u) => [u.remoteId, u]))
@@ -40,7 +40,7 @@ assert.ok(!byId.has('gone1'), 'a message deleted before we could fetch it is not
 assert.deepEqual(r.deletes.sort(), ['del1', 'gone1'])
 assert.ok(r.upserts.every((u) => u.subject !== '(no subject)' && u.from), 'nothing blank')
 assert.equal(calls.filter((x) => x.includes('$batch')).length, 1, 'one batch for the partial entries')
-assert.equal(JSON.parse(r.state).delta, 'https://graph.test/delta?deltatoken=2')
+assert.equal(JSON.parse(r.state).delta, 'https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta?deltatoken=2')
 // Report junk: v1.0 lacks reportMessage here, beta has it -> reported through beta, no plain move needed
 {
   const seen: string[] = []
@@ -72,4 +72,8 @@ assert.equal(JSON.parse(r.state).delta, 'https://graph.test/delta?deltatoken=2')
   globalThis.fetch = (async () => new Response(JSON.stringify({ error: { message: 'nope' } }), { status: 404 })) as unknown as typeof fetch
   assert.equal(await new GraphConnector(account, async () => 'token').report('inbox', ['m1'], 'phish'), false)
 }
+// A link in a server answer pointing anywhere but Microsoft Graph never gets the sign-in token
+const before = calls.length
+await assert.rejects(c.call('https://evil.test/steal'), /Refusing to send the Microsoft 365 sign-in to evil\.test/)
+assert.equal(calls.length, before, 'no request was made')
 console.log('graph tests passed')

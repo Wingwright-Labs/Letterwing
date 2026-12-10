@@ -1,3 +1,4 @@
+import { checkSecurity } from '../plaintext'
 import { ImapFlow, type FetchMessageObject, type ListResponse, type MessageStructureObject } from 'imapflow'
 import { simpleParser, type AddressObject, type ParsedMail } from 'mailparser'
 import nodemailer from 'nodemailer'
@@ -32,6 +33,7 @@ export class ImapConnector implements MailConnector {
   private async makeClient(extra: { autoIdleDelay?: number } = {}): Promise<ImapFlow> {
     const s = this.account.imap
     if (!s) throw new Error('No IMAP server configured')
+    checkSecurity(s, 'Incoming (IMAP)')
     const client = new ImapFlow({
       host: s.host,
       port: s.port,
@@ -297,6 +299,7 @@ export class ImapConnector implements MailConnector {
   async send(message: CompiledMessage, sentFolderId: string | null): Promise<void> {
     const s = this.account.smtp
     if (!s) throw new Error('No SMTP server configured for this account')
+    checkSecurity(s, 'Outgoing (SMTP)')
     const auth = await this.auth()
     const user = this.account.username || this.account.email
     const transport = nodemailer.createTransport({

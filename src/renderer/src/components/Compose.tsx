@@ -3,6 +3,7 @@ import type { Account, Address, Contact, Outgoing, OutgoingAttachment } from '@s
 import { api } from '../api'
 import { bytes, whoFull } from '../format'
 import { swapSignature } from '../replies'
+import { inertHtml, restoreRemote } from '../inert'
 
 export interface ComposeHandle {
   /** Save as a draft if anything changed, then let the caller close the view */
@@ -42,14 +43,15 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
 
   // The editor is uncontrolled: set its HTML once, read it back on change
   useEffect(() => {
-    if (editor.current) editor.current.innerHTML = initial.html
+    // Drafts come back from the server as they are: made inert like quoted mail before they go into the window
+    if (editor.current) editor.current.innerHTML = inertHtml(initial.html)
     const subjectEmpty = !initial.subject && initial.to.length > 0
     if (initial.to.length === 0) document.querySelector<HTMLInputElement>('.compose .recipients input')?.focus()
     else if (subjectEmpty) document.querySelector<HTMLInputElement>('.compose .subject-input')?.focus()
     else focusEditorStart()
   }, [])
 
-  const current = (): Outgoing => ({ ...latest.current, html: editor.current?.innerHTML ?? latest.current.html })
+  const current = (): Outgoing => ({ ...latest.current, html: editor.current ? restoreRemote(editor.current.innerHTML) : latest.current.html })
 
   const change = (patch: Partial<Outgoing> = {}) => {
     dirty.current = true
@@ -227,7 +229,7 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
             value={out.accountId}
             onChange={(e) => {
               const next = accounts.find((a) => a.id === e.target.value)!
-              if (editor.current) editor.current.innerHTML = swapSignature(editor.current.innerHTML, out.inReplyTo && !next.signatureOnReplies ? undefined : next.signature)
+              if (editor.current) editor.current.innerHTML = inertHtml(swapSignature(editor.current.innerHTML, out.inReplyTo && !next.signatureOnReplies ? undefined : next.signature))
               // The draft lives in the old account's Drafts folder; drop it there and save fresh in the new one
               if (out.serverDraft) void api.discardDraft(out).catch(() => {})
               change({ accountId: next.id, serverDraft: null })

@@ -102,7 +102,7 @@ export function AccountDialog({ onClose, onAdded }: Props) {
         <select value={srv[which].security} onChange={(e) => setServers({ ...srv, [which]: { ...srv[which], security: e.target.value as ServerSettings['security'] } })}>
           <option value="tls">SSL/TLS</option>
           <option value="starttls">STARTTLS</option>
-          <option value="none">None</option>
+          <option value="none">None (only for a server on this computer)</option>
         </select>
       </div>
     </fieldset>

@@ -26,7 +26,7 @@
       </header>
 
       <h1>Privacy policy</h1>
-      <p class="dim">Last updated 13 November 2026</p>
+      <p class="dim">Last updated 10 December 2026</p>
 
       <p>
         Letterwing is a desktop email and calendar app. It runs entirely on your own computer. There is no Letterwing server, no Letterwing account and no
@@ -51,7 +51,7 @@
           Sign-in tokens and passwords are encrypted by your operating system's keychain (Windows Credential protection, macOS Keychain, or KWallet / GNOME
           Keyring on Linux). Letterwing never sees your Google or Microsoft password; you sign in in your own web browser.
         </li>
-        <li>Nothing is sent anywhere except to your own email and calendar providers, with three small exceptions you can see below.</li>
+        <li>Nothing is sent anywhere except to your own email and calendar providers, with the few small exceptions listed below.</li>
       </ul>
 
       <h2>Other connections the app makes</h2>
@@ -59,6 +59,10 @@
         <li>When you add an account, Letterwing looks up your email domain's mail (MX) records in DNS to tell whether it's hosted by Google or Microsoft.</li>
         <li>Images inside an email that are hosted elsewhere load only when you click "Load images" (or turn that on in Settings), as in any mail app.</li>
         <li>Calendar subscriptions you add (for example public holidays) are downloaded from the link you gave.</li>
+        <li>
+          The spelling checker (part of Electron, the framework Letterwing is built on) downloads the dictionary for your language from Google's
+          servers the first time it's needed, on Linux and Windows. Only the dictionary is downloaded: nothing you write is sent.
+        </li>
       </ul>
 
       <h2>Sharing</h2>

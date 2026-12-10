@@ -7,10 +7,15 @@ import { writeFileSync } from 'node:fs'
  *   LETTERWING_PROFILE=/tmp/p  LETTERWING_CAPTURE=/tmp/shots  LETTERWING_STEPS='[["js", "..."], ["shot", "name"], ["wait", 500]]'
  *   ["window", "other"] points later steps at another window the app opened (a message window); ["window", "main"] back.
  */
-export const captureMode = !!process.env.LETTERWING_CAPTURE
+/** Developer aids work only in development builds, never in an installed copy */
+const dev = !app.isPackaged
+export const captureMode = dev && !!process.env.LETTERWING_CAPTURE
+
+/** The page to load from the development server (electron-vite); never in an installed copy */
+export const devServerUrl = dev ? process.env.ELECTRON_RENDERER_URL : undefined
 
 export function useProfileOverride(): void {
-  if (process.env.LETTERWING_PROFILE) app.setPath('userData', process.env.LETTERWING_PROFILE)
+  if (dev && process.env.LETTERWING_PROFILE) app.setPath('userData', process.env.LETTERWING_PROFILE)
 }
 
 export async function runCapture(main: BrowserWindow): Promise<void> {

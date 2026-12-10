@@ -317,7 +317,8 @@ export class IcsCalendars implements CalendarConnector {
   private async data(sub: IcsSubscription): Promise<string> {
     const hit = this.cache.get(sub.id)
     if (hit && Date.now() - hit.at < 30 * 60_000) return hit.data
-    const res = await fetch(sub.url.replace(/^webcals?:/i, 'https:'), { headers: { Accept: 'text/calendar' } })
+    // Always over https (webcal:// and plain http:// links included), so nobody on the network can change what you see
+    const res = await fetch(sub.url.trim().replace(/^(webcals?|http):/i, 'https:'), { headers: { Accept: 'text/calendar' } })
     if (!res.ok) throw new Error(`${sub.name}: download failed (${res.status})`)
     const data = await res.text()
     if (!/BEGIN:VCALENDAR/i.test(data)) throw new Error(`${sub.name}: that link isn't an iCalendar (.ics) feed`)

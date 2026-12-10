@@ -1,4 +1,4 @@
-import DOMPurify from 'dompurify'
+import { inertHtml } from './inert'
 import type { Account, Address, MailtoRequest, MessageBody, MessageSummary, Outgoing } from '@shared/types'
 import { whoFull } from './format'
 
@@ -100,13 +100,10 @@ export function buildResend(m: MessageSummary, body: MessageBody, account: Accou
 
 /**
  * The original message, safe to put in the editor: no scripts or <style> blocks (they'd restyle
- * the whole app), and remote images parked in data-ink-src so they don't load while you type.
- * compose.ts puts them back on send.
+ * the whole app), and nothing that loads from the network while you type (see inert.ts).
  */
 export function quoteHtml(body: MessageBody): string {
-  const html = body.html ?? `<p>${esc(body.text ?? '').replace(/\n/g, '<br>')}</p>`
-  const clean = DOMPurify.sanitize(html, { FORBID_TAGS: ['style', 'form', 'input', 'button', 'textarea', 'select'], FORBID_ATTR: ['contenteditable'] })
-  return clean.replace(/(<img\b[^>]*?\s)src=(["'])(https?:)/gi, '$1data-ink-src=$2$3')
+  return inertHtml(body.html ?? `<p>${esc(body.text ?? '').replace(/\n/g, '<br>')}</p>`)
 }
 
 export function esc(s: string): string {
