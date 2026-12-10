@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { join } from 'node:path'
 import { chooseSound, inQuietHours, senderMatches, soundLabel, TONES } from '../src/shared/sounds'
 import { copyName, soundFilePath } from '../src/main/sounds'
 import { getSettings } from '../src/main/store'
@@ -39,7 +40,7 @@ assert.deepEqual(getSettings().sounds, { newMail: 'system', reminder: 'system', 
 // Added sound files: safe names, and nothing outside the sounds folder
 assert.match(copyName('/home/me/My Sounds/Ding!! (v2).MP3'), /^Ding \(v2\)-[0-9a-f]{6}\.mp3$/)
 assert.match(copyName('/x/.wav'), /^sound-[0-9a-f]{6}\.wav$/)
-assert.equal(soundFilePath('file:Ding-abc123.mp3', '/s'), '/s/Ding-abc123.mp3')
+assert.equal(soundFilePath('file:Ding-abc123.mp3', '/s'), join('/s', 'Ding-abc123.mp3'))
 for (const bad of ['file:../secrets.json', 'file:..', 'file:a/b.mp3', 'file:.hidden.mp3', 'file:x.exe', 'tone:chime', 'system'])
   assert.equal(soundFilePath(bad, '/s'), null, bad)
 assert.equal(soundLabel('file:Ding-abc123.mp3'), 'Ding.mp3')

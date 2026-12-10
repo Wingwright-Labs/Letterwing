@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.30
+## 0.1.31
 
 **Sounds** (new **Settings → Sounds** tab)
 - Choose a sound for **new mail**, **calendar reminders** and **mail sent**: 12 built-in Letterwing tones (Chime, Droplet, Wingbeat, Soft bell, Pop, Marimba, Retro, Ripple, Knock, Sparkle, Swoosh, Gentle alarm), your desktop's system sound, no sound, or **your own sound file** (.wav, .mp3, .ogg, .flac, .m4a and more). Press ▶ to hear any of them.
