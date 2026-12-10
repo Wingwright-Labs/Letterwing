@@ -37,6 +37,16 @@ const MICROSOFT_OPTIONAL_SCOPES = [...MICROSOFT_RULES_SCOPES]
 /** The organisation (or the user) hasn't approved a permission a feature needs */
 export class NeedsApprovalError extends Error {}
 
+/**
+ * The saved sign-in no longer works (expired, revoked, or it belongs to an earlier Letterwing app ID): the
+ * user signs in again in the browser. `detail` keeps the provider's own words for logs and checks.
+ */
+export class NeedsSignInError extends Error {
+  constructor(public detail = '') {
+    super('needs you to sign in again.')
+  }
+}
+
 function provider(account: Pick<Account, 'kind' | 'clientId' | 'tenant'>, extraScopes: string[] = []): Provider {
   const built = oauthClients()
   if (account.kind === 'microsoft') {
@@ -160,7 +170,15 @@ async function exchange(p: Provider, body: Record<string, string>, previousRefre
   if (p.token.includes('microsoftonline')) form.set('scope', p.scopes.join(' '))
   const res = await post(p.token, form)
   const json = (await res.json()) as Record<string, unknown>
-  if (!res.ok) throw new Error(`Token request failed: ${json.error_description ?? json.error ?? res.status}`)
+  if (!res.ok) {
+    const detail = String(json.error_description ?? json.error ?? res.status)
+    // A refresh the provider won't honour any more: only a fresh sign-in fixes it
+    if (body.grant_type === 'refresh_token' && /^(invalid_grant|interaction_required|unauthorized_client)$/.test(String(json.error))) {
+      console.warn('[oauth] saved sign-in refused:', detail)
+      throw new NeedsSignInError(detail)
+    }
+    throw new Error(`Token request failed: ${detail}`)
+  }
   return {
     accessToken: json.access_token as string,
     // Google omits the refresh token on refresh; keep the one we had.
@@ -179,7 +197,7 @@ const scoped = new Map<string, { token: string; expiresAt: number }>()
  */
 export async function accessToken(account: Account, extraScopes: string[] = []): Promise<string> {
   const raw = getSecret(account.id, account.name)
-  if (!raw) throw new Error(`${account.name}: not signed in. Remove and re-add the account.`)
+  if (!raw) throw new NeedsSignInError('no saved sign-in')
   const tokens = JSON.parse(raw) as TokenSet
   if (extraScopes.length) {
     const key = `${account.id} ${extraScopes.join(' ')}`
@@ -189,7 +207,8 @@ export async function accessToken(account: Account, extraScopes: string[] = []):
     try {
       fresh = await exchange(provider(account, extraScopes), { grant_type: 'refresh_token', refresh_token: tokens.refreshToken }, tokens.refreshToken)
     } catch (e) {
-      if (/AADSTS(65001|65004|90094|90008|900941)|consent_required|interaction_required/i.test((e as Error).message)) throw new NeedsApprovalError((e as Error).message)
+      const why = e instanceof NeedsSignInError ? e.detail : (e as Error).message
+      if (/AADSTS(65001|65004|90094|90008|900941)|consent_required/i.test(why)) throw new NeedsApprovalError(why)
       throw e
     }
     // Microsoft refresh tokens aren't tied to permissions: keep the newest for the everyday token too
@@ -219,5 +238,33 @@ async function post(url: string, body: URLSearchParams): Promise<Response> {
       if (attempt >= 3) throw new Error(`Couldn't reach ${host} (${why}). Check your internet connection and try again.`)
       await new Promise((r) => setTimeout(r, 800 * attempt))
     }
+  }
+}
+
+/**
+ * Sign an existing account in again (its saved sign-in stopped working). Checks the browser sign-in is the
+ * same mailbox before replacing anything, so picking the wrong account can't mix two mailboxes.
+ */
+export async function signInAgain(account: Account): Promise<void> {
+  const fresh = await signIn(account)
+  const who = await signedInAs(account, fresh.accessToken)
+  const email = account.email.toLowerCase()
+  if (who.length && !who.includes(email)) {
+    throw new Error(`You signed in as ${who[0]}, but this account is ${account.email}. Click Sign in again and choose ${account.email}.`)
+  }
+  setSecret(account.id, JSON.stringify(fresh))
+  for (const key of [...scoped.keys()]) if (key.startsWith(`${account.id} `)) scoped.delete(key)
+}
+
+/** The addresses the token belongs to; empty when the provider doesn't say (then there's nothing to compare) */
+async function signedInAs(account: Account, token: string): Promise<string[]> {
+  const url = account.kind === 'microsoft' ? 'https://graph.microsoft.com/v1.0/me?$select=mail,userPrincipalName' : 'https://openidconnect.googleapis.com/v1/userinfo'
+  try {
+    const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } })
+    if (!res.ok) return []
+    const me = (await res.json()) as { mail?: string; userPrincipalName?: string; email?: string }
+    return [me.mail, me.userPrincipalName, me.email].filter((x): x is string => !!x).map((x) => x.toLowerCase())
+  } catch {
+    return []
   }
 }

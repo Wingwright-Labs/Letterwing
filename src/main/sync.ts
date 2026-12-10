@@ -2,6 +2,7 @@ import type { Account, MessageSummary, SyncStatus } from '@shared/types'
 import { connectorFor } from './connectors'
 import type { MailConnector } from './connectors/types'
 import * as db from './db'
+import { NeedsSignInError } from './oauth'
 import { isBlocked } from '@shared/blocking'
 import { getAccounts, getSettings } from './store'
 
@@ -126,7 +127,7 @@ export function syncAccount(account: Account, onlyFolder?: string, quiet = false
     } catch (e) {
       // A broken connection gets rebuilt on the next attempt
       await dropConnector(account.id)
-      status({ accountId: account.id, state: 'error', message: (e as Error).message })
+      status({ accountId: account.id, state: 'error', message: (e as Error).message, needsSignIn: e instanceof NeedsSignInError })
     } finally {
       running.delete(key)
     }

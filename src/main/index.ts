@@ -10,7 +10,7 @@ import { compile } from './compose'
 import { connectorFor } from './connectors'
 import type { AttachmentData } from './connectors/types'
 import * as db from './db'
-import { adminConsentUrl, cancelSignIn, signIn } from './oauth'
+import { adminConsentUrl, cancelSignIn, signIn, signInAgain } from './oauth'
 import * as rules from './rules'
 import * as store from './store'
 import * as sync from './sync'
@@ -537,6 +537,11 @@ const api: Api = {
   },
   listRules: (accountId) => rules.listRules(account(accountId)),
   allowRules: (accountId) => rules.allowRules(account(accountId)),
+  async signInAgain(accountId) {
+    const acc = account(accountId)
+    await signInAgain(acc)
+    void sync.syncAccount(acc).then(() => calendar.syncAll())
+  },
   saveRule: (accountId, rule) => rules.saveRule(account(accountId), rule),
   setRuleEnabled: (accountId, id, enabled) => rules.setRuleEnabled(account(accountId), id, enabled),
   deleteRule: (accountId, id) => rules.deleteRule(account(accountId), id),

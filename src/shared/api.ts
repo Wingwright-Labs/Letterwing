@@ -131,6 +131,8 @@ export interface Api {
   listRules(accountId: string): Promise<RulesResult>
   /** Browser sign-in asking for the rules permission (where people may approve it themselves) */
   allowRules(accountId: string): Promise<void>
+  /** Sign an account in again in the browser, when its saved sign-in stopped working */
+  signInAgain(accountId: string): Promise<void>
   /** Create (id '') or update a rule */
   saveRule(accountId: string, rule: MailRule): Promise<void>
   setRuleEnabled(accountId: string, id: string, enabled: boolean): Promise<void>

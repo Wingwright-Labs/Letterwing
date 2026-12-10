@@ -224,6 +224,7 @@ kbd { font: 11.5px ui-monospace, monospace; background: var(--bg-3); border: 1px
 .thread-count { font-size: 10.5px; font-weight: 700; color: var(--text-dim); background: var(--bg-3); border-radius: 999px; padding: 0 6px; }
 .folder.drop { background: var(--accent-soft); outline: 1px dashed var(--accent); }
 .new-mail { padding: 6px 14px; white-space: nowrap; }
+.banner .banner-action { margin-left: 10px; padding: 2px 10px; font-size: 12px; }
 .banner.info { background: color-mix(in srgb, var(--ok) 14%, var(--bg-1)); }
 
 /* Compose */

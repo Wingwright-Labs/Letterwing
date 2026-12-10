@@ -308,6 +308,8 @@ export interface SyncStatus {
   accountId: string
   state: 'idle' | 'syncing' | 'error'
   message?: string
+  /** The saved sign-in stopped working: offer "Sign in again" */
+  needsSignIn?: boolean
   at: number
 }
 

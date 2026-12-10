@@ -1012,6 +1012,25 @@ export function App() {
                 return s.message?.startsWith(name) ? s.message : `${name}: ${s.message}`
               })
               .join(' · ')}
+          {!notice &&
+            errors
+              .filter((s) => s.needsSignIn && accountById[s.accountId])
+              .map((s) => (
+                <button
+                  key={s.accountId}
+                  className="banner-action"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    say(`Finish signing in to ${accountById[s.accountId].email} in your browser…`)
+                    api.signInAgain(s.accountId).then(
+                      () => say(`${accountById[s.accountId].name} is signed in again.`),
+                      (err: Error) => say(err.message, true)
+                    )
+                  }}
+                >
+                  Sign in again{errors.filter((x) => x.needsSignIn).length > 1 ? `: ${accountById[s.accountId].name}` : ''}
+                </button>
+              ))}
         </div>
       )}
 
