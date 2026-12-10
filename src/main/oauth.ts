@@ -32,7 +32,6 @@ export interface TokenSet {
  * hasn't approved them can still use mail and calendar; the feature asks when it's first used.
  */
 export const MICROSOFT_RULES_SCOPES = ['MailboxSettings.ReadWrite']
-const MICROSOFT_OPTIONAL_SCOPES = [...MICROSOFT_RULES_SCOPES]
 
 /** The organisation (or the user) hasn't approved a permission a feature needs */
 export class NeedsApprovalError extends Error {}
@@ -92,16 +91,15 @@ export function cancelSignIn(): void {
  */
 export function adminConsentUrl(account: Pick<Account, 'kind' | 'clientId' | 'tenant' | 'email'>): string | null {
   if (account.kind !== 'microsoft') return null
-  // Includes the optional permissions, so one approval covers every feature
-  const p = provider(account, MICROSOFT_OPTIONAL_SCOPES)
+  const p = provider(account)
   const domain = account.email.split('@')[1]
   if (!domain) return null
-  const url = new URL(`https://login.microsoftonline.com/${encodeURIComponent(domain)}/oauth2/v2.0/authorize`)
+  // Microsoft's admin approval page (the sign-in page no longer takes prompt=admin_consent). ".default" is every
+  // permission on the app registration, the optional rules one included, so one approval covers every feature.
+  const url = new URL(`https://login.microsoftonline.com/${encodeURIComponent(domain)}/v2.0/adminconsent`)
   url.searchParams.set('client_id', p.clientId)
-  url.searchParams.set('response_type', 'code')
+  url.searchParams.set('scope', 'https://graph.microsoft.com/.default')
   url.searchParams.set('redirect_uri', 'http://localhost/callback')
-  url.searchParams.set('scope', p.scopes.join(' '))
-  url.searchParams.set('prompt', 'admin_consent')
   return url.toString()
 }
 
