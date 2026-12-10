@@ -375,8 +375,19 @@ async function deliver(message: Outgoing): Promise<void> {
   await sync.connector(acc).send(msg, db.folderByRole(acc.id, 'sent')?.id ?? null)
   db.addContacts([...out.to, ...out.cc, ...out.bcc])
   await dropServerDraft(out)
+  if (out.answering) void markAnswered(out.answering.key, out.answering.kind)
   const sent = db.folderByRole(acc.id, 'sent')
   if (sent) setTimeout(() => void sync.syncAccount(acc, sent.id), 2000)
+}
+
+/** After a reply or forward goes out: the arrow on the original, here at once and on the server for other apps */
+async function markAnswered(key: string, kind: 'reply' | 'forward'): Promise<void> {
+  const m = db.getMessage(key)
+  if (!m) return
+  db.setAnswered(key, kind)
+  send('mail:changed', { accountId: m.accountId, folderId: m.folderId })
+  const acc = store.getAccounts().find((a) => a.id === m.accountId)
+  await (acc && sync.connector(acc).markAnswered?.(m.folderId, m.remoteId, kind))?.catch((e: Error) => console.warn('[answered]', e.message))
 }
 
 /**

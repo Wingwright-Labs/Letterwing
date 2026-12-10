@@ -83,6 +83,8 @@ export interface MessageSummary {
   unread: boolean
   flagged: boolean
   hasAttachments: boolean
+  /** Replied to, forwarded, or both (the arrows in the list). Absent: neither, or not known. */
+  answered?: 'reply' | 'forward' | 'both'
   /** RFC 5322 Message-ID, used for threading and to de-duplicate copies across folders */
   messageId: string
   /** Conversation: Graph conversationId, Gmail thread ID, or the root of the References chain */
@@ -241,6 +243,8 @@ export interface Outgoing {
   attachments: OutgoingAttachment[]
   /** Set on replies so the message threads correctly */
   inReplyTo?: { key: string; messageId: string; references: string[] }
+  /** The message this replies to or forwards: marked replied / forwarded once this is sent */
+  answering?: { key: string; kind: 'reply' | 'forward' }
   /** The server copy of this draft: replaced on every save, deleted when the message is sent */
   serverDraft?: { folderId: string; remoteId: string } | null
   /** Marked as important (high importance) */

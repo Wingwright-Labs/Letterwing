@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { formatQuery, isEmpty, parseQuery } from '../src/shared/search'
 import { graphFilter, graphSearch } from '../src/main/connectors/graph'
-import { gmailSearch, imapSearch } from '../src/main/connectors/imap'
+import { answeredOf, gmailSearch, imapSearch } from '../src/main/connectors/imap'
 
 // Search words
 const q = parseQuery('from:jo@firm.com to:"Sales Team" subject:invoice has:attachment is:unread after:2026-01-31 before:1/3/2026 in:"Sent Items" mailbox:ISS budget "quarter two"')
@@ -33,5 +33,11 @@ assert.equal(gmailSearch(parseQuery('from:jo has:attachment is:flagged after:202
 // IMAP: conditions chained so the server ANDs them all
 assert.deepEqual(imapSearch(parseQuery('budget from:jo')), { text: 'budget', not: { not: { from: 'jo' } } })
 assert.deepEqual(imapSearch(parseQuery('')), { all: true })
+
+// IMAP replied / forwarded flags
+assert.equal(answeredOf(new Set(['\\Seen', '\\Answered'])), 'reply')
+assert.equal(answeredOf(new Set(['$Forwarded'])), 'forward')
+assert.equal(answeredOf(new Set(['\\Answered', '$forwarded'])), 'both')
+assert.equal(answeredOf(new Set(['\\Seen'])), undefined)
 
 console.log('search tests passed')

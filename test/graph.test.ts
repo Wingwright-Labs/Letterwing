@@ -21,7 +21,14 @@ globalThis.fetch = (async (url: string, init?: RequestInit) => {
   }
   if (url.endsWith('/$batch')) {
     const { requests } = JSON.parse(String(init!.body)) as { requests: { id: string; url: string }[] }
-    return json({ responses: requests.map((r) => (r.id === 'gone1' ? { id: r.id, status: 404 } : { id: r.id, status: 200, body: full(r.id, 'Hello from Gmail') })) })
+    // ok1 came complete, but is read again for Outlook's replied / forwarded marker (delta can't include it)
+    return json({
+      responses: requests.map((r) =>
+        r.id === 'gone1'
+          ? { id: r.id, status: 404 }
+          : { id: r.id, status: 200, body: r.id === 'ok1' ? { ...full(r.id, 'Complete'), singleValueExtendedProperties: [{ id: 'Integer 0x1081', value: '102' }] } : full(r.id, 'Hello from Gmail') }
+      )
+    })
   }
   return json({ value: [] })
 }) as typeof fetch
@@ -36,6 +43,9 @@ assert.equal(byId.get('new1')?.subject, 'Hello from Gmail', 'partial entry fetch
 assert.equal(byId.get('new1')?.from?.name, 'MrVeee')
 assert.equal(byId.get('new1')?.date, Date.parse('2026-11-16T09:09:00Z'), 'real received time, not "now"')
 assert.equal(byId.get('ok1')?.subject, 'Complete')
+assert.equal(byId.get('ok1')?.answered, 'reply', "Outlook's replied marker")
+assert.equal(byId.get('new1')?.answered, undefined)
+assert.ok(calls.some((x) => x.includes('$batch')), 'changed messages read with the marker')
 assert.ok(!byId.has('gone1'), 'a message deleted before we could fetch it is not stored')
 assert.deepEqual(r.deletes.sort(), ['del1', 'gone1'])
 assert.ok(r.upserts.every((u) => u.subject !== '(no subject)' && u.from), 'nothing blank')

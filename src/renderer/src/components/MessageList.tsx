@@ -140,6 +140,11 @@ export function MessageList({ messages, primary, selected, accounts, showAccount
                         {m.threadCount}
                       </span>
                     )}
+                    {m.answered && (
+                      <span className={`answered ${m.answered}`} title={m.answered === 'both' ? 'You replied and forwarded this' : m.answered === 'reply' ? 'You replied to this' : 'You forwarded this'}>
+                        {m.answered === 'both' ? '↩↪' : m.answered === 'reply' ? '↩' : '↪'}
+                      </span>
+                    )}
                     {m.hasAttachments && <span title="Has attachments">📎</span>}
                     <span className="date">{shortDate(m.date)}</span>
                   </div>

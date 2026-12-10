@@ -123,7 +123,7 @@ export class ImapConnector implements MailConnector {
       const recent = existing.slice(-FLAG_WINDOW)
       if (recent.length) {
         for await (const m of c.fetch(recent.join(','), { uid: true, flags: true }, { uid: true }))
-          flagUpdates.push({ remoteId: String(m.uid), unread: !m.flags?.has('\\Seen'), flagged: !!m.flags?.has('\\Flagged') })
+          flagUpdates.push({ remoteId: String(m.uid), unread: !m.flags?.has('\\Seen'), flagged: !!m.flags?.has('\\Flagged'), ...(answeredOf(m.flags) ? { answered: answeredOf(m.flags) } : {}) })
       }
       return {
         upserts,
@@ -133,6 +133,16 @@ export class ImapConnector implements MailConnector {
         reset: false,
         state: formatState(validity, high, prev.low, prev.done)
       }
+    } finally {
+      lock.release()
+    }
+  }
+
+  async markAnswered(folderId: string, remoteId: string, kind: 'reply' | 'forward') {
+    const c = await this.conn()
+    const lock = await c.getMailboxLock(folderId)
+    try {
+      await c.messageFlagsAdd(remoteId, [kind === 'reply' ? '\\Answered' : '$Forwarded'], { uid: true })
     } finally {
       lock.release()
     }
@@ -401,6 +411,13 @@ export class ImapConnector implements MailConnector {
   }
 }
 
+/** \\Answered is standard; $Forwarded is the keyword most mail apps set (Thunderbird, Apple Mail, Dovecot setups) */
+export function answeredOf(flags: Set<string> | undefined): 'reply' | 'forward' | 'both' | undefined {
+  const replied = !!flags?.has('\\Answered')
+  const forwarded = !!flags && [...flags].some((f) => f.toLowerCase() === '$forwarded')
+  return replied && forwarded ? 'both' : replied ? 'reply' : forwarded ? 'forward' : undefined
+}
+
 /** Standard IMAP search. Each condition holds (several of the same kind are chained with NOT NOT, which IMAP reads as AND). */
 export function imapSearch(q: SearchQuery): SearchObject {
   const parts: SearchObject[] = [
@@ -454,6 +471,7 @@ function summarise(m: FetchMessageObject): RemoteSummary {
     preview: '',
     unread: !m.flags?.has('\\Seen'),
     flagged: !!m.flags?.has('\\Flagged'),
+    ...(answeredOf(m.flags) ? { answered: answeredOf(m.flags) } : {}),
     hasAttachments: m.bodyStructure ? hasAttachment(m.bodyStructure) : false,
     messageId,
     // Gmail gives a real thread ID; elsewhere the first message in the References chain identifies the conversation

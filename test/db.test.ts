@@ -54,6 +54,13 @@ assert.equal(db.search(parseQuery('old'), 10).length, 0, 'deleted message leaves
 sync('INBOX', { upserts: [msg('4', 'New', 3000)], existing: ['1', '4'] })
 assert.deepEqual(ids(db.listMessages(A, 'INBOX', 10)), ['4', '1'])
 
+// replied / forwarded: added up, and kept when a later sync doesn't say
+const k4 = db.messageKey(A, 'INBOX', '4')
+assert.equal(db.setAnswered(k4, 'reply'), 'reply')
+assert.equal(db.setAnswered(k4, 'forward'), 'both')
+sync('INBOX', { flagUpdates: [{ remoteId: '4', unread: false, flagged: false }] })
+assert.equal(db.getMessage(k4)!.answered, 'both')
+
 // body caching indexes full text
 db.cacheBody({ key: k1, html: '<p>Payment due <b>Friday</b></p>', text: null, cc: [], attachments: [], hasRemoteContent: false, messageId: '<1@x>', references: [], replyTo: [] })
 assert.deepEqual(ids(db.search(parseQuery('friday'), 10)), ['1'])

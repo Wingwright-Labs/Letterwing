@@ -13,7 +13,7 @@ import { dataDir } from './store'
  */
 let db: DatabaseSync
 
-const SCHEMA_VERSION = 4
+const SCHEMA_VERSION = 5
 
 export function openDb(path = join(dataDir(), 'mail.db')): void {
   db = new DatabaseSync(path)
@@ -73,6 +73,12 @@ function migrate(): void {
       CREATE INDEX IF NOT EXISTS events_uid ON events (account_id, uid);
     `)
   }
+  if (version < 5) {
+    // v5: replied / forwarded markers. Folders sync again from the top so the newest mail gets them.
+    const cols = (db.prepare('PRAGMA table_info(messages)').all() as Row[]).map((c) => c.name)
+    if (!cols.includes('answered')) db.exec('ALTER TABLE messages ADD COLUMN answered TEXT')
+    db.exec('UPDATE folders SET sync_state = NULL')
+  }
   db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`)
 }
 
@@ -94,6 +100,7 @@ function toSummary(r: Row): MessageSummary {
     unread: !!r.unread,
     flagged: !!r.flagged,
     hasAttachments: !!r.has_attachments,
+    ...(r.answered ? { answered: r.answered as MessageSummary['answered'] } : {}),
     messageId: r.message_id as string,
     threadId: (r.thread_id as string) || (r.key as string),
     ...(r.thread_count !== undefined ? { threadCount: r.thread_count as number, threadUnread: (r.thread_unread as number) ?? 0 } : {})
@@ -184,18 +191,19 @@ export function getFolderState(accountId: string, folderId: string): string | nu
 // ---------------------------------------------------------------- sync
 
 function writeSummaries(accountId: string, folderId: string, upserts: RemoteSummary[]): void {
-  const upsert = db.prepare(`INSERT INTO messages (key, account_id, folder_id, remote_id, subject, from_json, to_json, date, preview, unread, flagged, has_attachments, message_id, thread_id)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  // A summary that doesn't say whether it was answered (null) keeps what's known
+  const upsert = db.prepare(`INSERT INTO messages (key, account_id, folder_id, remote_id, subject, from_json, to_json, date, preview, unread, flagged, has_attachments, message_id, thread_id, answered)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (key) DO UPDATE SET subject = excluded.subject, from_json = excluded.from_json, to_json = excluded.to_json,
     date = excluded.date, preview = excluded.preview, unread = excluded.unread, flagged = excluded.flagged, has_attachments = excluded.has_attachments,
-    message_id = excluded.message_id, thread_id = excluded.thread_id`)
+    message_id = excluded.message_id, thread_id = excluded.thread_id, answered = COALESCE(excluded.answered, messages.answered)`)
   const delSearch = db.prepare('DELETE FROM search WHERE key = ?')
   const addSearch = db.prepare('INSERT INTO search (key, subject, people, body) VALUES (?, ?, ?, ?)')
   const sent = getFolder(accountId, folderId)?.role === 'sent'
   for (const m of upserts) {
     const key = messageKey(accountId, folderId, m.remoteId)
     upsert.run(key, accountId, folderId, m.remoteId, m.subject, m.from ? JSON.stringify(m.from) : null, JSON.stringify(m.to), m.date,
-      m.preview, m.unread ? 1 : 0, m.flagged ? 1 : 0, m.hasAttachments ? 1 : 0, m.messageId, m.threadId)
+      m.preview, m.unread ? 1 : 0, m.flagged ? 1 : 0, m.hasAttachments ? 1 : 0, m.messageId, m.threadId, m.answered ?? null)
     const people = [m.from, ...m.to].filter(Boolean).map((a) => `${a!.name} ${a!.address}`).join(' ')
     delSearch.run(key)
     addSearch.run(key, m.subject, people, m.preview)
@@ -216,8 +224,8 @@ export function applySync(accountId: string, folderId: string, sync: FolderSync)
       deleteKeys(local.filter((r) => !keep.has(r.remote_id as string)).map((r) => r.key as string))
     }
     writeSummaries(accountId, folderId, sync.upserts)
-    const flags = db.prepare('UPDATE messages SET unread = ?, flagged = ? WHERE key = ?')
-    for (const u of sync.flagUpdates) flags.run(u.unread ? 1 : 0, u.flagged ? 1 : 0, messageKey(accountId, folderId, u.remoteId))
+    const flags = db.prepare('UPDATE messages SET unread = ?, flagged = ?, answered = COALESCE(?, answered) WHERE key = ?')
+    for (const u of sync.flagUpdates) flags.run(u.unread ? 1 : 0, u.flagged ? 1 : 0, u.answered ?? null, messageKey(accountId, folderId, u.remoteId))
     db.prepare('UPDATE folders SET sync_state = ? WHERE account_id = ? AND id = ?').run(sync.state, accountId, folderId)
   })
 }
@@ -546,4 +554,14 @@ export function suggestContacts(prefix: string, limit: number): Contact[] {
     )
     .all(`${p}%`, `${p}%`, `% ${p}%`, limit) as Row[]
   return rows.map((r) => ({ address: r.address as string, name: r.name as string }))
+}
+
+/** Mark a message replied to or forwarded (after sending from Letterwing), adding to what it already shows */
+export function setAnswered(key: string, kind: 'reply' | 'forward'): MessageSummary['answered'] {
+  const row = db.prepare('SELECT answered FROM messages WHERE key = ?').get(key) as Row | undefined
+  if (!row) return undefined
+  const was = row.answered as string | null
+  const next = !was || was === kind ? kind : 'both'
+  db.prepare('UPDATE messages SET answered = ? WHERE key = ?').run(next, key)
+  return next as MessageSummary['answered']
 }

@@ -51,6 +51,8 @@ export interface MailConnector {
    * Search the server, including mail never downloaded. `folderIds` limits it to those folders (null: everywhere).
    * Optional: without it, search only covers what's stored on this computer.
    */
+  /** Record on the server that a message was replied to or forwarded (so other mail apps show it too). Optional. */
+  markAnswered?(folderId: string, remoteId: string, kind: 'reply' | 'forward'): Promise<void>
   search?(q: SearchQuery, folderIds: string[] | null, limit: number): Promise<{ folderId: string; message: RemoteSummary }[]>
   close(): Promise<void>
 }
@@ -79,7 +81,7 @@ export interface FolderSync {
   /** Messages to insert or update */
   upserts: RemoteSummary[]
   /** Flag changes for messages we already have */
-  flagUpdates: { remoteId: string; unread: boolean; flagged: boolean }[]
+  flagUpdates: { remoteId: string; unread: boolean; flagged: boolean; answered?: MessageSummary['answered'] }[]
   /** Remote IDs that no longer exist on the server */
   deletes: string[]
   /** When set: the complete list of remote IDs still on the server; any other cached message in the folder is gone */

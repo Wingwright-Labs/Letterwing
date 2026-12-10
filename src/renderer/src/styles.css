@@ -621,3 +621,9 @@ body.resizing-x iframe, body.resizing-y iframe { pointer-events: none; }
 .search-panel code { font-size: 11px; }
 .list-notice { padding: 6px 14px; font-size: 12px; color: var(--text-dim); border-bottom: 1px solid var(--border); }
 :root[data-layout='narrow'] .search-scope, :root[data-layout='narrow'] .search-filters-btn { display: none; }
+
+/* Message list: replied / forwarded */
+.answered { font-size: 13px; font-weight: 700; line-height: 1; }
+.answered.reply { color: #a78bfa; }
+.answered.forward { color: #60a5fa; }
+.answered.both { color: #a78bfa; letter-spacing: -1px; }

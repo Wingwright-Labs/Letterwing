@@ -77,7 +77,8 @@ export function buildReply(kind: ReplyKind, m: MessageSummary, body: MessageBody
             .filter((a) => !a.inline)
             .map((a) => ({ id: crypto.randomUUID(), filename: a.filename, contentType: a.contentType, size: a.size, source: { kind: 'message' as const, key: m.key, attachmentId: a.id } }))
         : [],
-    inReplyTo: kind === 'forward' ? undefined : { key: m.key, messageId: body.messageId, references: body.references }
+    inReplyTo: kind === 'forward' ? undefined : { key: m.key, messageId: body.messageId, references: body.references },
+    answering: { key: m.key, kind: kind === 'forward' ? 'forward' : 'reply' }
   }
 }
 

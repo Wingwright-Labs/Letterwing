@@ -13,6 +13,12 @@ const MAX_SIMPLE_ATTACHMENT = 3 * 1024 * 1024
 const CHUNK = 3_932_160 // multiple of 320 KiB, as upload sessions require
 
 const SELECT = 'subject,from,toRecipients,receivedDateTime,bodyPreview,isRead,flag,hasAttachments,internetMessageId,conversationId'
+/**
+ * Outlook's hidden "last action" on a message (PidTagLastVerbExecuted): 102 reply, 103 reply all, 104 forward.
+ * It's what draws Outlook's replied / forwarded arrows; Graph only gives it when asked for by name.
+ */
+const VERB_ID = 'Integer 0x1081'
+const VERB = `$expand=singleValueExtendedProperties($filter=id eq '${VERB_ID}')`
 
 type GMessage = {
   id: string
@@ -27,6 +33,7 @@ type GMessage = {
   internetMessageId?: string
   conversationId?: string
   parentFolderId?: string
+  singleValueExtendedProperties?: { id: string; value: string }[]
   '@removed'?: unknown
 }
 
@@ -157,11 +164,11 @@ export class GraphConnector implements MailConnector {
     if (!prev) {
       // First sync: newest `limit` messages, then open a delta over that window to track changes from here on
       const page = await this.call<{ value: GMessage[]; '@odata.nextLink'?: string }>(
-        `/me/mailFolders/${folderId}/messages?$select=${SELECT}&$orderby=receivedDateTime desc&$top=${limit}`
+        `/me/mailFolders/${folderId}/messages?$select=${SELECT}&${VERB}&$orderby=receivedDateTime desc&$top=${limit}`
       )
       const upserts = page.value.map(summarise)
       const oldest = upserts.length ? Math.min(...upserts.map((u) => u.date)) : Date.now()
-      const delta = await this.finishDelta(this.deltaStart(folderId, oldest), [], [])
+      const delta = await this.finishDelta(this.deltaStart(folderId, oldest), [], [], false)
       return { upserts, flagUpdates: [], deletes: [], reset: true, state: JSON.stringify({ delta: delta.link, oldest, done: !page['@odata.nextLink'] }) }
     }
     const upserts: RemoteSummary[] = []
@@ -176,10 +183,26 @@ export class GraphConnector implements MailConnector {
     }
   }
 
+  /** Set Outlook's "last action" so Outlook (and Letterwing on other computers) show the arrow too */
+  async markAnswered(_folderId: string, remoteId: string, kind: 'reply' | 'forward') {
+    await this.call(`/me/messages/${remoteId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        singleValueExtendedProperties: [
+          { id: VERB_ID, value: kind === 'reply' ? '102' : '104' },
+          // PidTagLastVerbExecutionTime, and PidTagIconIndex (261 replied, 262 forwarded) for the icon in Outlook's list
+          { id: 'SystemTime 0x1082', value: new Date().toISOString() },
+          { id: 'Integer 0x1080', value: kind === 'reply' ? '261' : '262' }
+        ]
+      })
+    })
+  }
+
   async search(q: SearchQuery, folderIds: string[] | null, limit: number) {
     const kql = graphSearch(q)
     const where = folderIds?.length === 1 ? `/me/mailFolders/${encodeURIComponent(folderIds[0])}/messages` : '/me/messages'
-    const select = `$select=${SELECT},parentFolderId&$top=${Math.min(limit, 250)}`
+    const select = `$select=${SELECT},parentFolderId&${VERB}&$top=${Math.min(limit, 250)}`
     let url: string
     if (kql) url = `${where}?$search=${encodeURIComponent(`"${kql.replace(/"/g, '\\"')}"`)}&${select}`
     else {
@@ -204,7 +227,7 @@ export class GraphConnector implements MailConnector {
    * the properties that changed (a new message may arrive as just its read state; reading it on a phone
    * sends just isRead). Those are fetched in full, so a partial entry never blanks out a subject or sender.
    */
-  private async finishDelta(url: string, upserts: RemoteSummary[], deletes: string[]): Promise<{ link: string }> {
+  private async finishDelta(url: string, upserts: RemoteSummary[], deletes: string[], withVerbs = true): Promise<{ link: string }> {
     let next: string | undefined = url
     const partial: string[] = []
     let link: string | undefined
@@ -214,7 +237,8 @@ export class GraphConnector implements MailConnector {
       })
       for (const m of page.value) {
         if (m['@removed']) deletes.push(m.id)
-        else if (isComplete(m)) upserts.push(summarise(m))
+        // Delta can't include the replied / forwarded property, so changed messages are read again with it
+        else if (isComplete(m) && !withVerbs) upserts.push(summarise(m))
         else partial.push(m.id)
       }
       link = page['@odata.deltaLink']
@@ -239,7 +263,7 @@ export class GraphConnector implements MailConnector {
       for (let attempt = 0; pending.length && attempt < 4; attempt++) {
         const out = await this.call<{ responses: { id: string; status: number; body?: GMessage }[] }>('/$batch', {
           method: 'POST',
-          body: JSON.stringify({ requests: pending.map((id) => ({ id, method: 'GET', url: `/me/messages/${id}?$select=${SELECT}` })) })
+          body: JSON.stringify({ requests: pending.map((id) => ({ id, method: 'GET', url: `/me/messages/${id}?$select=${SELECT}&${VERB}` })) })
         }, { safe: true }) // only GETs inside: fine to send again
         const retry: string[] = []
         for (const r of out.responses) {
@@ -260,7 +284,7 @@ export class GraphConnector implements MailConnector {
     const prev = parseState(state)
     if (!prev || prev.done) return { upserts: [], state, done: true }
     const page = await this.call<{ value: GMessage[]; '@odata.nextLink'?: string }>(
-      `/me/mailFolders/${folderId}/messages?$select=${SELECT}&$filter=receivedDateTime lt ${new Date(prev.oldest).toISOString()}&$orderby=receivedDateTime desc&$top=${limit}`
+      `/me/mailFolders/${folderId}/messages?$select=${SELECT}&${VERB}&$filter=receivedDateTime lt ${new Date(prev.oldest).toISOString()}&$orderby=receivedDateTime desc&$top=${limit}`
     )
     const upserts = page.value.map(summarise)
     const oldest = upserts.length ? Math.min(...upserts.map((u) => u.date)) : prev.oldest
@@ -622,8 +646,14 @@ function isComplete(m: GMessage): boolean {
   return typeof m.receivedDateTime === 'string'
 }
 
+function answeredOf(m: GMessage): RemoteSummary['answered'] {
+  const verb = m.singleValueExtendedProperties?.find((p) => p.id.toLowerCase() === VERB_ID.toLowerCase())?.value
+  return verb === '102' || verb === '103' ? 'reply' : verb === '104' ? 'forward' : undefined
+}
+
 function summarise(m: GMessage): RemoteSummary {
   return {
+    ...(answeredOf(m) ? { answered: answeredOf(m) } : {}),
     remoteId: m.id,
     subject: m.subject || '(no subject)',
     from: m.from ? toAddr(m.from) : null,
