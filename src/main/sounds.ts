@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog } from 'electron'
 import { randomBytes } from 'node:crypto'
 import { copyFile, mkdir, readdir, readFile, stat, unlink } from 'node:fs/promises'
-import { basename, extname, join } from 'node:path'
+import { basename, join } from 'node:path'
 import type { Account } from '@shared/types'
 import { chooseSound, SOUND_FILE, type Sound, type SoundEvent } from '@shared/sounds'
 import { getAccounts, getSettings } from './store'
@@ -21,8 +21,11 @@ export function soundFilePath(sound: Sound, dir: string): string | null {
 
 /** A short name for the copy: the original's name (made safe) plus a few random characters */
 export function copyName(original: string): string {
-  const ext = extname(original).toLowerCase()
-  const base = basename(original, extname(original))
+  // Worked out by hand: Node's extname says a file called ".wav" has no extension
+  const name = basename(original)
+  const ext = (name.match(/\.[A-Za-z0-9]{1,5}$/)?.[0] ?? '').toLowerCase()
+  const base = name
+    .slice(0, name.length - ext.length)
     .replace(/[^A-Za-z0-9 _()-]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()

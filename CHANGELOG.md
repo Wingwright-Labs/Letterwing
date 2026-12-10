@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.29
+## 0.1.30
 
 **Sounds** (new **Settings → Sounds** tab)
 - Choose a sound for **new mail**, **calendar reminders** and **mail sent**: 12 built-in Letterwing tones (Chime, Droplet, Wingbeat, Soft bell, Pop, Marimba, Retro, Ripple, Knock, Sparkle, Swoosh, Gentle alarm), your desktop's system sound, no sound, or **your own sound file** (.wav, .mp3, .ogg, .flac, .m4a and more). Press ▶ to hear any of them.
@@ -11,6 +11,7 @@
 **Accounts**
 - Settings → Accounts → **Edit** now changes an account's **name**, **badge** (up to 4 letters) and **colour**, as well as your name and signature.
 - **Sign in again** button for each Microsoft 365 and Google account, so you can renew a sign-in at any time, not only when the red bar asks.
+- Microsoft 365: the permission for **mail rules** is now part of the normal sign-in, so one approval (yours, or your administrator's for the whole organisation) covers mail, calendar and rules. No separate approval from the Rules tab. Accounts already signed in get it the next time they click **Sign in again**.
 
 **Folder pane**
 - **Collapse and expand** folders with subfolders, each account, and Favourites, with the ▸/▾ arrows. Right-click an account for *Collapse all folders* / *Expand all folders*, or a folder for *Collapse subfolders* / *Expand all subfolders*. ← and → work too.

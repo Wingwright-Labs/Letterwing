@@ -28,8 +28,9 @@ export interface TokenSet {
 }
 
 /**
- * Microsoft permissions only some features need. They aren't asked for at sign-in, so an organisation that
- * hasn't approved them can still use mail and calendar; the feature asks when it's first used.
+ * Microsoft permissions only some features need. Letterwing's own app lists them, so they're asked for at
+ * sign-in with everything else (one approval covers rules too). With any other app registration they aren't,
+ * so an organisation that hasn't approved them can still use mail and calendar; the feature asks when first used.
  */
 export const MICROSOFT_RULES_SCOPES = ['MailboxSettings.ReadWrite']
 
@@ -110,6 +111,7 @@ export function adminConsentUrl(account: Pick<Account, 'kind' | 'clientId' | 'te
 
 /** Opens the browser, waits for the redirect and returns the tokens. Times out after 5 minutes. */
 export async function signIn(account: Pick<Account, 'kind' | 'clientId' | 'tenant' | 'email'>, extraScopes: string[] = []): Promise<TokenSet> {
+  if (account.kind === 'microsoft' && provider(account).clientId === APP_WITH_APPROVED_PAGE) extraScopes = [...new Set([...extraScopes, ...MICROSOFT_RULES_SCOPES])]
   const p = provider(account, extraScopes)
   const verifier = b64url(randomBytes(32))
   const challenge = b64url(createHash('sha256').update(verifier).digest())
