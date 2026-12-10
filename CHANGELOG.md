@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.28
+
+- **Settings → Accounts** now has a **Sign in again** button for each Microsoft 365 and Google account, so you can renew an account's sign-in at any time, not only when the red bar asks. It covers mail and calendar.
+
 ## 0.1.27
 
 - When the calendar finds that an account needs you to sign in again, the bar now shows the **Sign in again** button too, and says "*Account*: needs you to sign in again" like mail does. Mail and calendar share one sign-in, so signing in once fixes both.
