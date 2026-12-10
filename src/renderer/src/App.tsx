@@ -10,6 +10,7 @@ import {
   type FolderRole,
   type MessageSummary,
   type Outgoing,
+  type MailRule,
   type Settings,
   type SyncStatus
 } from '@shared/types'
@@ -443,6 +444,35 @@ export function App() {
   const SEP: MenuItem = { type: 'separator' }
   const report = (verb: string) => (e: Error) => say(`Couldn't ${verb}: ${e.message}`, true)
 
+  /** A whole new server rule, from the parts given */
+  const newRule = (parts: Partial<MailRule>): MailRule => ({
+    id: '',
+    name: '',
+    enabled: true,
+    from: [],
+    sentTo: [],
+    subjectContains: [],
+    bodyOrSubjectContains: [],
+    hasAttachments: false,
+    moveTo: null,
+    markRead: false,
+    delete: false,
+    stop: false,
+    other: [],
+    readOnly: false,
+    hasError: false,
+    ...parts
+  })
+  /** Open Settings → Rules with a new rule filled in, to finish there */
+  const draftRule = (accountId: string, rule: Partial<MailRule>) => {
+    setRuleDraft({ accountId, rule })
+    setSettingsTab('rules')
+    setDialog('settings')
+  }
+  /** "RE: FW: Weekly report" → "Weekly report" */
+  const plainSubject = (s: string) => s.replace(/^\s*((re|fw|fwd|aw|wg|antw|sv|vs)\s*(\[\d+\])?\s*:\s*)+/i, '').trim()
+  const short = (s: string, n = 40) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
+
   /** Right-click on a message: acts on the selection if the message is part of it, otherwise on that message alone */
   const messageMenu = async (m: MessageSummary, at?: { x: number; y: number }) => {
     const keys = selected.has(m.key) ? [...selected] : [m.key]
@@ -468,6 +498,40 @@ export function App() {
     const senderDomain = sender?.split('@')[1] ?? null
     const blockList = settings?.blockedSenders ?? []
     const senderBlocked = sender ? blockList.find((b) => isBlocked(sender, [b])) : undefined
+    // Rules live on the server: Microsoft 365 mailboxes, one account at a time
+    const ruleSenders = [...senders].filter(Boolean)
+    const subject = single ? plainSubject(single.subject) : ''
+    const sentTo = single?.to?.[0]?.address
+    const rulesHere = !!accountId && accountById[accountId]?.kind === 'microsoft'
+    const ruleMenu: MenuItem = !accountId
+      ? { label: 'Rules (select messages from one account)', enabled: false }
+      : !rulesHere
+        ? { label: 'Rules (Microsoft 365 mailboxes only)', enabled: false }
+        : {
+            label: 'Rules',
+            submenu: [
+              ...(ruleSenders.length
+                ? [
+                    {
+                      label: sender ? `Always move mail from ${sender} to` : `Always move mail from these ${ruleSenders.length} senders to`,
+                      submenu: sortFolders(accFolders)
+                        .filter(({ folder }) => !['drafts', 'sent'].includes(folder.role))
+                        .map(({ folder, depth }) => ({ id: `ruleMove:${folder.id}`, label: `${'    '.repeat(depth)}${folder.name}` }))
+                    },
+                    { id: 'ruleRead', label: sender ? `Always mark mail from ${sender} as read` : `Always mark mail from these senders as read` },
+                    { id: 'ruleDelete', label: sender ? `Always delete mail from ${sender}` : `Always delete mail from these senders` },
+                    SEP
+                  ]
+                : []),
+              { id: 'rule:from', label: sender ? `New rule for mail from ${sender}…` : `New rule for mail from these ${ruleSenders.length} senders…`, enabled: ruleSenders.length > 0 },
+              ...(senderDomain && !FREE_MAIL.has(senderDomain) ? [{ id: 'rule:domain', label: `New rule for mail from anyone at @${senderDomain}…` }] : []),
+              ...(subject ? [{ id: 'rule:subject', label: `New rule for subject “${short(subject)}”…` }] : []),
+              ...(sentTo ? [{ id: 'rule:to', label: `New rule for mail sent to ${sentTo}…` }] : []),
+              SEP,
+              { id: 'rule:blank', label: 'New rule…' },
+              { id: 'rule:manage', label: 'Manage rules…' }
+            ]
+          }
     const inTrash = rows.some((r) => roleOf(r) === 'trash')
     const sameFolder = rows.every((r) => r.folderId === rows[0].folderId) ? rows[0].folderId : null
 
@@ -516,13 +580,14 @@ export function App() {
         : []),
       { id: 'delete', label: inTrash ? 'Delete permanently…' : 'Delete', shortcut: sc('delete') },
       SEP,
+      ruleMenu,
+      SEP,
       ...(single
         ? [
             { id: 'print', label: 'Print…', shortcut: sc('print') },
             { id: 'printPdf', label: 'Save as PDF…' },
             SEP,
             { id: 'copyFrom', label: 'Copy sender address', enabled: !!single.from?.address },
-            { id: 'rule', label: 'Create rule from this…', enabled: !!single.from?.address },
             { id: 'copySubject', label: 'Copy subject' }
           ]
         : []),
@@ -532,6 +597,53 @@ export function App() {
     if (!pick) return
     const all = () => expand(keys)
     if (pick.startsWith('move:')) return void removeAndAdvance((k) => api.moveMessages(k, pick.slice(5)), 'move', keys)
+    if (pick.startsWith('rule') && accountId) {
+      const who = sender ?? `${ruleSenders.length} senders`
+      const fromName = sender ? single?.from?.name || sender : who
+      // Quick rules: made straight away, and the selected mail gets the same treatment
+      const quick = async (rule: MailRule, done: string, apply: (k: string[]) => Promise<unknown>) => {
+        try {
+          await api.saveRule(accountId, rule)
+        } catch (e) {
+          say(`Couldn't create the rule: ${(e as Error).message}`, true)
+          return draftRule(accountId, rule)
+        }
+        await expand(keys)
+          .then(apply)
+          .then(() => say(done))
+          .catch((e: Error) => say(`Rule created, but the selected messages couldn't be updated: ${e.message}`, true))
+      }
+      if (pick.startsWith('ruleMove:')) {
+        const folderId = pick.slice(9)
+        const name = accFolders.find((f) => f.id === folderId)?.name ?? 'the folder'
+        return void quick(
+          newRule({ name: `${fromName} → ${name}`, from: ruleSenders, moveTo: folderId, stop: true }),
+          `Rule created: mail from ${who} now goes to ${name}. The selected messages were moved there too.`,
+          (k) => (rows.every((r) => r.folderId === folderId) ? Promise.resolve() : api.moveMessages(k, folderId))
+        )
+      }
+      if (pick === 'ruleRead')
+        return void quick(newRule({ name: `Mark read: ${fromName}`, from: ruleSenders, markRead: true }), `Rule created: mail from ${who} is now marked as read. The selected messages were marked too.`, (k) => api.setRead(k, true))
+      if (pick === 'ruleDelete')
+        return void quick(newRule({ name: `Delete: ${fromName}`, from: ruleSenders, delete: true, stop: true }), `Rule created: mail from ${who} now goes to Deleted Items. The selected messages were deleted too.`, async () => remove(keys))
+      const f = single ? folderOf(single) : undefined
+      const here = f && f.role === 'other' ? f.id : null
+      switch (pick) {
+        case 'rule:from':
+          return draftRule(accountId, { name: `From ${fromName}`, from: ruleSenders, moveTo: here })
+        case 'rule:domain':
+          return draftRule(accountId, { name: `From @${senderDomain}`, from: [`@${senderDomain}`], moveTo: here })
+        case 'rule:subject':
+          return draftRule(accountId, { name: `Subject: ${short(subject, 30)}`, subjectContains: [subject], moveTo: here })
+        case 'rule:to':
+          return draftRule(accountId, { name: `Sent to ${sentTo}`, sentTo: [sentTo!], moveTo: here })
+        case 'rule:blank':
+          return draftRule(accountId, {})
+        case 'rule:manage':
+          setSettingsTab('rules')
+          return setDialog('settings')
+      }
+    }
     switch (pick) {
       case 'edit':
         return void open(single)
@@ -589,16 +701,6 @@ export function App() {
         return void printMessages([single!], { pdf: pick === 'printPdf', loadRemoteImages: !!settings?.loadRemoteImages }).catch(report('print'))
       case 'copyFrom':
         return void api.copyText(single!.from!.address)
-      case 'rule': {
-        // Open Settings → Rules with the sender (and the folder it's in, if not the Inbox) filled in
-        const f = folderOf(single!)
-        setRuleDraft({
-          accountId: single!.accountId,
-          rule: { from: [single!.from!.address], name: `From ${single!.from!.name || single!.from!.address}`, moveTo: f && f.role === 'other' ? f.id : null }
-        })
-        setSettingsTab('rules')
-        return setDialog('settings')
-      }
       case 'copySubject':
         return void api.copyText(single!.subject)
       case 'selectAll':
@@ -694,10 +796,12 @@ export function App() {
             SEP
           ]
         : []),
+      ...(a.kind === 'microsoft' && f.role !== 'drafts' && f.role !== 'sent' ? [{ id: 'ruleHere', label: `New rule to move mail into ${f.name}…` }, SEP] : []),
       { id: 'new', label: 'New subfolder…' },
       { id: 'rename', label: 'Rename…', enabled: !special },
       { id: 'delete', label: 'Delete folder…', enabled: !special }
     ])
+    if (pick === 'ruleHere') return draftRule(a.id, { name: `Into ${f.name}`, moveTo: f.id })
     if (pick === 'collapse') return setCollapsed(subKeys.slice(0, 1), true)
     if (pick === 'expand') return setCollapsed(subKeys, false)
     if (pick?.startsWith('color:')) {
@@ -1198,7 +1302,14 @@ export function App() {
                     },
                     editDraft: (m) => void open(m),
                     status: say,
-                    respondInvite
+                    respondInvite,
+                    createRule:
+                      accountById[current?.accountId ?? '']?.kind === 'microsoft'
+                        ? (m) => {
+                            const f = folderOf(m)
+                            draftRule(m.accountId, { name: `From ${m.from?.name || m.from?.address}`, from: [m.from!.address], moveTo: f && f.role === 'other' ? f.id : null })
+                          }
+                        : undefined
                   }}
                 />
             )}

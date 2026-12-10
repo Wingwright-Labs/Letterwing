@@ -18,6 +18,8 @@ export interface ReaderActions {
   respondInvite(message: MessageSummary, answer: 'accepted' | 'tentative' | 'declined'): void
   /** Show a message in the app's notice bar */
   status(message: string, error?: boolean): void
+  /** Start a server rule from this message (where the account has rules) */
+  createRule?(message: MessageSummary): void
 }
 
 interface Props {
@@ -109,11 +111,13 @@ export function Reader({ message, selectedCount, accounts, settings, isDraft, im
     const pick = await api.showMenu([
       { id: 'resend', label: 'Resend this message…' },
       ...(popout ? [] : [{ id: 'popout', label: 'Open in new window' }]),
+      ...(actions.createRule && message.from ? [{ id: 'rule', label: `Create rule for mail from ${message.from.address}…` }] : []),
       { type: 'separator' as const },
       { id: 'copyFrom', label: 'Copy sender address', enabled: !!message.from },
       { id: 'copySubject', label: 'Copy subject' }
     ])
     if (pick === 'resend') actions.reply('resend', message)
+    if (pick === 'rule') actions.createRule?.(message)
     if (pick === 'popout') void api.popOut(message.key).catch((e: Error) => actions.status(e.message, true))
     if (pick === 'copyFrom' && message.from) void api.copyText(message.from.address)
     if (pick === 'copySubject') void api.copyText(message.subject)
