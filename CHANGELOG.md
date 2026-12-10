@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.1.32
+## 0.1.33
+
+Windows and Linux only: no Mac version this time (0.1.27 remains the latest for macOS).
 
 **Search**
 - **Search now looks on the server too**, so it finds older mail that was never downloaded to this computer (Microsoft 365, Gmail and other mail servers). Mail already on this computer shows straight away; older mail found on the server follows a moment later.

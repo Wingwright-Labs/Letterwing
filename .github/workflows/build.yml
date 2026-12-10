@@ -10,6 +10,10 @@ on:
     paths-ignore: ['**.md', 'docs/**']
   workflow_dispatch:
 
+# macOS builds only when the repository variable BUILD_MACOS is 'true' (Settings → Secrets and variables →
+# Actions → Variables, or: gh variable set BUILD_MACOS --body true). Off while nobody uses Letterwing on a Mac:
+# GitHub's Mac machines are often fully booked, which held up whole releases.
+
 # Read-only by default; only the job that makes the draft release may write
 permissions:
   contents: read
@@ -20,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: ${{ fromJSON(vars.BUILD_MACOS == 'true' && '["ubuntu-latest","windows-latest","macos-latest"]' || '["ubuntu-latest","windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -40,16 +44,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: Linux
-            os: ubuntu-latest
-            args: --linux
-          - name: Windows
-            os: windows-latest
-            args: --win
-          - name: macOS
-            os: macos-latest
-            args: --mac
+        include: ${{ fromJSON(vars.BUILD_MACOS == 'true' && '[{"name":"Linux","os":"ubuntu-latest","args":"--linux"},{"name":"Windows","os":"windows-latest","args":"--win"},{"name":"macOS","os":"macos-latest","args":"--mac"}]' || '[{"name":"Linux","os":"ubuntu-latest","args":"--linux"},{"name":"Windows","os":"windows-latest","args":"--win"}]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
