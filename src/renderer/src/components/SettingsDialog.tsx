@@ -176,10 +176,16 @@ export function SettingsDialog({ settings, accounts, onChange, onAccountChange, 
               <input type="checkbox" checked={settings.notifications} onChange={(e) => void onChange({ notifications: e.target.checked })} />
               Desktop notification for new mail <small className="hint">(sounds: Settings → Sounds)</small>
             </label>
-            <label className="check">
-              <input type="checkbox" checked={settings.closeToTray} onChange={(e) => void onChange({ closeToTray: e.target.checked })} />
-              Keep running in the tray when the window is closed (new mail and reminders keep coming)
+            <label>
+              When I close the window
+              <select value={settings.closeAction} onChange={(e) => void onChange({ closeAction: e.target.value as Settings['closeAction'] })}>
+                <option value="tray">Keep running in the tray (new mail and reminders keep coming)</option>
+                <option value="minimize">Minimise to the taskbar</option>
+                <option value="quit">Quit Letterwing</option>
+                <option value="ask">Ask me each time</option>
+              </select>
             </label>
+            {settings.closeAction === 'tray' && <small className="hint">Get back to it from the Letterwing icon in the system tray. If your desktop has no tray, closing minimises instead.</small>}
             <h3>Blocked senders</h3>
             <BlockedSenders list={settings.blockedSenders} onChange={onChange} />
             <h3>Mail links</h3>

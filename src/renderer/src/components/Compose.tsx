@@ -33,6 +33,14 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
   const [showCc, setShowCc] = useState(initial.cc.length > 0)
   const [showBcc, setShowBcc] = useState(initial.bcc.length > 0)
   const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'sending'>('idle')
+  // Light or dark writing area: only how it looks here, the mail goes out as written. Until switched, it follows
+  // the theme (dark in dark mode unless Settings → General shows emails as designed). Remembered on this computer.
+  const themeDark = () => matchMedia('(prefers-color-scheme: dark)').matches && document.documentElement.dataset.mailcolors !== 'original'
+  const [bodyLook, setBodyLook] = useState<'light' | 'dark' | null>(() => {
+    const v = localStorage.getItem('letterwing.composeLook')
+    return v === 'light' || v === 'dark' ? v : null
+  })
+  const darkBody = bodyLook ? bodyLook === 'dark' : themeDark()
   const editor = useRef<HTMLDivElement>(null)
   const latest = useRef(out)
   const dirty = useRef(false)
@@ -207,6 +215,18 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
         >
           Reports ▾
         </button>
+        <button
+          className="ghost"
+          title={darkBody ? 'Show the mail on a light background while you write (only here: recipients see it as written)' : 'Show the mail on a dark background while you write (only here: recipients see it as written)'}
+          aria-pressed={darkBody}
+          onClick={() => {
+            const next = darkBody ? 'light' : 'dark'
+            localStorage.setItem('letterwing.composeLook', next)
+            setBodyLook(next)
+          }}
+        >
+          {darkBody ? '☀ Light' : '☾ Dark'}
+        </button>
         {(out.deliveryReceipt || out.readReceipt) && (
           <small className="compose-options" title="Recipients' mail programs may not send read reports">
             {[out.deliveryReceipt && 'Delivery report', out.readReceipt && 'Read report'].filter(Boolean).join(' · ')}
@@ -316,7 +336,7 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
 
       <div
         ref={editor}
-        className="editor"
+        className={`editor ${bodyLook === 'dark' ? 'dark-view' : bodyLook === 'light' ? 'light-view' : ''}`}
         contentEditable
         suppressContentEditableWarning
         spellCheck

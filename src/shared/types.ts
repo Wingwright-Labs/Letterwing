@@ -318,6 +318,8 @@ export interface Settings {
   autoUpdate: boolean
   /** Closing the window keeps Letterwing running in the tray, so new mail and reminders still arrive */
   closeToTray: boolean
+  /** What the window's close button does. 'tray' needs a tray; without one it quits. (closeToTray: false from older versions means 'quit') */
+  closeAction: 'tray' | 'minimize' | 'quit' | 'ask'
   /** Minutes before an event to show a reminder; 0 turns reminders off */
   reminderMinutes: number
   /** Minutes between background syncs */

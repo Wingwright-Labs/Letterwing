@@ -37,6 +37,7 @@ import { buildReply, messageFromLink, newMessage, type ReplyKind } from './repli
 import { applyFonts } from './fonts'
 import { playSound } from './sounds'
 import { folderKey, parentsOf, setCollapsed } from './folderTree'
+import { Splitter } from './components/Splitter'
 
 export interface View {
   accountId: string | null
@@ -1100,7 +1101,7 @@ export function App() {
         <div className="brand">Letterwing</div>
         <div className="tabs mode-tabs">
           <button className={mode === 'mail' ? 'active' : ''} onClick={() => setMode('mail')} title="Mail (Ctrl+1)">
-            ✉ <span className="label">Mail</span>
+            📧 <span className="label">Mail</span>
           </button>
           <button className={mode === 'calendar' ? 'active' : ''} onClick={() => setMode('calendar')} title="Calendar (Ctrl+2)">
             📅 <span className="label">Calendar</span>
@@ -1229,6 +1230,7 @@ export function App() {
                 .catch(fail)
           }}
         />
+        <Splitter cssVar="--sidebar-w" axis="x" min={170} max={480} title="Folder pane width" />
         {accounts.length === 0 ? (
           <div className="empty-state">
             <h1>Welcome to Letterwing</h1>
@@ -1277,6 +1279,8 @@ export function App() {
               }}
               onEndReached={() => void loadMore()}
             />
+            <Splitter cssVar="--list-w" axis="x" min={260} max={900} title="Message list width" />
+            <Splitter cssVar="--list-h" axis="y" min={120} max={1200} title="Message list height" />
             {(singlePane || settings.readingPane !== 'off') && composeView}
             {(singlePane || settings.readingPane !== 'off') && !writing && (
                 <Reader

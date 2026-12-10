@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Account, MessageSummary } from '@shared/types'
 import { hue, initials, shortDate, who } from '../format'
 
@@ -21,8 +21,34 @@ interface Props {
   onEndReached(): void
 }
 
+/** Date groups the user collapsed ("Today", "This week", "March 2026"...), remembered on this computer */
+const GROUPS = 'letterwing.collapsedGroups'
+const loadGroups = (): Set<string> => {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(GROUPS) ?? '[]') as string[])
+  } catch {
+    return new Set()
+  }
+}
+
 export function MessageList({ messages, primary, selected, accounts, showAccount, loadingMore, onSelect, onOpen, onFlag, onMenu, onEndReached }: Props) {
   const listRef = useRef<HTMLDivElement>(null)
+  const [shut, setShut] = useState(loadGroups)
+  const saveShut = (next: Set<string>) => {
+    localStorage.setItem(GROUPS, JSON.stringify([...next]))
+    setShut(next)
+  }
+  const groups = groupByDay(messages)
+
+  // Moving onto a message (arrow keys, a notification) in a collapsed group opens the group
+  useEffect(() => {
+    const g = groups.find(([, list]) => list.some((m) => m.key === primary))
+    if (g && shut.has(g[0])) {
+      const next = new Set(shut)
+      next.delete(g[0])
+      saveShut(next)
+    }
+  }, [primary])
 
   // Keep the keyboard selection in view
   useEffect(() => {
@@ -46,10 +72,37 @@ export function MessageList({ messages, primary, selected, accounts, showAccount
         if (el.scrollTop + el.clientHeight > el.scrollHeight - 400) onEndReached()
       }}
     >
-      {groupByDay(messages).map(([label, group]) => (
+      {groups.map(([label, group]) => {
+        const closed = shut.has(label)
+        const unreadHere = group.filter((m) => (m.threadUnread !== undefined ? m.threadUnread > 0 : m.unread)).length
+        return (
         <div key={label}>
-          <div className="day">{label}</div>
-          {group.map((m) => {
+          <button
+            className="day"
+            aria-expanded={!closed}
+            title={closed ? 'Show these messages (right-click: all groups)' : 'Hide these messages (right-click: all groups)'}
+            onClick={() => {
+              const next = new Set(shut)
+              closed ? next.delete(label) : next.add(label)
+              saveShut(next)
+            }}
+            onContextMenu={(e) => {
+              // Right-click: all groups at once
+              e.preventDefault()
+              const anyOpen = groups.some(([l]) => !shut.has(l))
+              saveShut(anyOpen ? new Set([...shut, ...groups.map(([l]) => l)]) : new Set([...shut].filter((l) => !groups.some(([g]) => g === l))))
+            }}
+          >
+            <span className="twisty">{closed ? '▸' : '▾'}</span>
+            {label}
+            {closed && (
+              <span className="day-count">
+                {group.length}
+                {unreadHere > 0 && <b> · {unreadHere} unread</b>}
+              </span>
+            )}
+          </button>
+          {!closed && group.map((m) => {
             const acct = accounts[m.accountId]
             const unread = m.threadUnread !== undefined ? m.threadUnread > 0 : m.unread
             return (
@@ -105,7 +158,8 @@ export function MessageList({ messages, primary, selected, accounts, showAccount
             )
           })}
         </div>
-      ))}
+        )
+      })}
       {loadingMore && <div className="day">Loading older messages…</div>}
     </div>
   )

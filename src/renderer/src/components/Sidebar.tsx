@@ -104,7 +104,7 @@ export function Sidebar({ accounts, folders, status, prefs, drawerOpen, outboxCo
   return (
     <nav className={`sidebar ${drawerOpen ? 'open' : ''}`}>
       <button className={`folder unified ${view.folderId === '*inbox' ? 'active' : ''}`} onClick={() => onView({ accountId: null, folderId: '*inbox' })} onContextMenu={onUnifiedMenu}>
-        <span className="ficon">✉</span>
+        <span className="ficon">📬</span>
         <span className="fname">All inboxes</span>
         {totalUnread > 0 && <span className="count">{totalUnread}</span>}
       </button>

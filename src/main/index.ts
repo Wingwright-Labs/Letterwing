@@ -74,12 +74,14 @@ function createWindow(): void {
     // Forward them; the renderer only acts on these when the mail frame actually has focus.
     else send('key:forward', { key: input.key, code: input.code, ctrlKey: input.control, altKey: input.alt, shiftKey: input.shift, metaKey: input.meta })
   })
-  // With "keep running in the tray" on, closing the window (including Hyprland's Super+Q) only hides it
+  // The close button (including Hyprland's Super+Q) does what Settings → General says
   win.on('close', (e) => {
-    if (!quitting && store.getSettings().closeToTray && hasTray()) {
-      e.preventDefault()
-      win?.hide()
-    }
+    if (quitting) return
+    const action = store.getSettings().closeAction
+    if (action === 'quit') return void app.quit()
+    e.preventDefault()
+    if (action === 'ask') return void askOnClose()
+    closeAs(action)
   })
   // New-mail checks run faster while the window is on screen (see pace.ts), and at once when it comes back
   win.on('show', () => pace.setVisible(true))
@@ -1027,12 +1029,45 @@ app.whenReady().then(() => {
   if (outbox.count()) setTimeout(() => void flushOutbox(), 5_000)
 })
 
+/** Hide to the tray (or, with no tray to come back from, minimise), minimise, or quit */
+function closeAs(action: 'tray' | 'minimize' | 'quit'): void {
+  if (action === 'quit') return app.quit()
+  if (action === 'tray' && hasTray()) return win?.hide()
+  win?.minimize()
+}
+
+let asking = false
+async function askOnClose(): Promise<void> {
+  if (asking || !win) return
+  asking = true
+  try {
+    const buttons = hasTray() ? ['Keep running in the tray', 'Minimise', 'Quit Letterwing', 'Cancel'] : ['Minimise', 'Quit Letterwing', 'Cancel']
+    const actions = (hasTray() ? ['tray', 'minimize', 'quit'] : ['minimize', 'quit']) as ('tray' | 'minimize' | 'quit')[]
+    const r = await dialog.showMessageBox(win, {
+      type: 'question',
+      message: 'Close Letterwing?',
+      detail: 'While Letterwing runs, new mail and reminders keep coming. Quitting stops them until you open it again.',
+      buttons,
+      defaultId: 0,
+      cancelId: buttons.length - 1,
+      checkboxLabel: 'Remember my choice (change it in Settings → General)',
+      noLink: true
+    })
+    const action = actions[r.response]
+    if (!action) return
+    if (r.checkboxChecked) store.saveSettings({ closeAction: action })
+    closeAs(action)
+  } finally {
+    asking = false
+  }
+}
+
 app.on('before-quit', () => (quitting = true))
 // macOS: clicking the Dock icon reopens the window
 app.on('activate', () => showWindow())
 // Without a tray there's no way back to a hidden app, so then closing the last window quits
 app.on('window-all-closed', () => {
-  if (!hasTray() || !store.getSettings().closeToTray) app.quit()
+  if (!hasTray() || store.getSettings().closeAction !== 'tray') app.quit()
 })
 // Opened and forwarded attachments live in temp files only while Letterwing runs
 app.on('will-quit', () => {

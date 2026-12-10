@@ -511,26 +511,44 @@ body.dragging-resize, body.dragging-resize * { cursor: ns-resize !important; use
    Your own text takes the theme's colours; the signature and the quoted original (which carry their own
    colours and logos) are flipped dark with pictures kept as they are; pasted black text and white backgrounds are shown in theme colours. */
 @media (prefers-color-scheme: dark) {
-  :root:not([data-mailcolors='original']) .editor { background: var(--bg-0); color: var(--text); caret-color: var(--text); }
-  :root:not([data-mailcolors='original']) .editor a { color: var(--accent); }
+  :root:not([data-mailcolors='original']) .editor:not(.light-view) { background: var(--bg-0); color: var(--text); caret-color: var(--text); }
+  :root:not([data-mailcolors='original']) .editor:not(.light-view) a { color: var(--accent); }
   /* Signature and quoted original carry their own colours: flipped like a designed email in the reader, with
      pictures flipped back to their real colours (a white backing keeps see-through logos visible) */
-  :root:not([data-mailcolors='original']) .editor :is(.ink-signature, .ink-reply-header, .ink-quoted) { filter: invert(1) hue-rotate(180deg); }
-  :root:not([data-mailcolors='original']) .editor :is(.ink-signature, .ink-reply-header, .ink-quoted) :is(img, video, picture, svg, [style*='background-image'], [background]) {
+  :root:not([data-mailcolors='original']) .editor:not(.light-view) :is(.ink-signature, .ink-reply-header, .ink-quoted) { filter: invert(1) hue-rotate(180deg); }
+  :root:not([data-mailcolors='original']) .editor:not(.light-view) :is(.ink-signature, .ink-reply-header, .ink-quoted) :is(img, video, picture, svg, [style*='background-image'], [background]) {
     filter: invert(1) hue-rotate(180deg);
   }
-  :root:not([data-mailcolors='original']) .editor :is(.ink-signature, .ink-reply-header, .ink-quoted) img { background: #fff; border-radius: 4px; }
+  :root:not([data-mailcolors='original']) .editor:not(.light-view) :is(.ink-signature, .ink-reply-header, .ink-quoted) img { background: #fff; border-radius: 4px; }
   :root:not([data-mailcolors='original'])
-    .editor
+    .editor:not(.light-view)
     :is([style*='color: rgb(0, 0, 0)'], [style*='color:rgb(0,0,0)'], [style*='color: black'], [style*='color:black'], [style*='color:#000'], [style*='color: #000'], [style*='color: windowtext'], [style*='color:windowtext'], font[color='#000000'], font[color='black']):not(.ink-signature *):not(.ink-quoted *):not(.ink-reply-header *) {
     color: var(--text) !important;
   }
   :root:not([data-mailcolors='original'])
-    .editor
+    .editor:not(.light-view)
     :is([style*='background-color: rgb(255, 255, 255)'], [style*='background-color:rgb(255,255,255)'], [style*='background: white'], [style*='background-color: white'], [style*='background-color:#fff'], [style*='background-color: #fff'], [style*='background:#fff'], [style*='background: #fff']):not(.ink-signature *):not(.ink-quoted *):not(.ink-reply-header *) {
     background-color: transparent !important;
   }
 }
+/* The compose bar's Dark switch: the same dark look whatever the theme */
+.editor.dark-view { background: #0b0d12; color: #dfe4ee; caret-color: #dfe4ee; }
+  .editor.dark-view a { color: #6c8cff; }
+  /* Signature and quoted original carry their own colours: flipped like a designed email in the reader, with
+     pictures flipped back to their real colours (a white backing keeps see-through logos visible) */
+  .editor.dark-view :is(.ink-signature, .ink-reply-header, .ink-quoted) { filter: invert(1) hue-rotate(180deg); }
+  .editor.dark-view :is(.ink-signature, .ink-reply-header, .ink-quoted) :is(img, video, picture, svg, [style*='background-image'], [background]) {
+    filter: invert(1) hue-rotate(180deg);
+  }
+  .editor.dark-view :is(.ink-signature, .ink-reply-header, .ink-quoted) img { background: #fff; border-radius: 4px; }
+  .editor.dark-view
+    :is([style*='color: rgb(0, 0, 0)'], [style*='color:rgb(0,0,0)'], [style*='color: black'], [style*='color:black'], [style*='color:#000'], [style*='color: #000'], [style*='color: windowtext'], [style*='color:windowtext'], font[color='#000000'], font[color='black']):not(.ink-signature *):not(.ink-quoted *):not(.ink-reply-header *) {
+    color: #dfe4ee !important;
+  }
+  .editor.dark-view
+    :is([style*='background-color: rgb(255, 255, 255)'], [style*='background-color:rgb(255,255,255)'], [style*='background: white'], [style*='background-color: white'], [style*='background-color:#fff'], [style*='background-color: #fff'], [style*='background:#fff'], [style*='background: #fff']):not(.ink-signature *):not(.ink-quoted *):not(.ink-reply-header *) {
+    background-color: transparent !important;
+  }
 .draft-pill { max-width: 280px; overflow: hidden; text-overflow: ellipsis; display: inline-block; line-height: 26px; }
 /* Settings → Rules */
 .rules { display: flex; flex-direction: column; gap: 2px; }
@@ -564,3 +582,22 @@ body.dragging-resize, body.dragging-resize * { cursor: ns-resize !important; use
 button.section-head { display: flex; align-items: center; gap: 6px; width: 100%; background: none; border: 0; text-align: left; cursor: pointer; }
 button.section-head:hover { color: var(--text-dim); }
 .count.inside { opacity: 0.6; }
+
+/* Message list: collapsible date groups */
+button.day { display: flex; align-items: center; gap: 6px; width: 100%; border: 0; text-align: left; cursor: pointer; border-radius: 0; }
+button.day:hover { color: var(--text-dim); }
+.day-count { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 500; }
+.day-count b { color: var(--accent); font-weight: 600; }
+
+/* Pane resizing handles */
+.splitter { flex: none; position: relative; z-index: 2; background: transparent; }
+.splitter-x { width: 6px; margin: 0 -3px; cursor: col-resize; }
+.splitter-y { height: 6px; margin: -3px 0; cursor: row-resize; }
+.splitter:hover, .resizing-x .splitter-x, .resizing-y .splitter-y { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+body.resizing-x { cursor: col-resize; user-select: none; }
+body.resizing-y { cursor: row-resize; user-select: none; }
+body.resizing-x iframe, body.resizing-y iframe { pointer-events: none; }
+:root[data-pane='bottom'] .message-list { height: var(--list-h, 40%); }
+:root[data-pane='bottom'] .panes > .splitter-x { display: none; }
+:root:not([data-pane='bottom']) .panes > .splitter-y { display: none; }
+:root[data-layout='medium'] .body > .splitter, :root[data-layout='narrow'] .body > .splitter, :root[data-layout='narrow'] .panes > .splitter { display: none; }

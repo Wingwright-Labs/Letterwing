@@ -51,6 +51,7 @@ export const DEFAULT_SETTINGS: Settings = {
   reminderMinutes: 15,
   autoUpdate: true,
   closeToTray: true,
+  closeAction: 'tray',
   notifications: true,
   sounds: { newMail: 'system', reminder: 'system', sent: 'none' },
   senderSounds: [],
@@ -70,6 +71,8 @@ export function getSettings(): Settings {
   // A scheme name from an older version falls back to the default
   if (!(s.keymapPreset in PRESETS)) s.keymapPreset = 'classic'
   s.sounds = { ...DEFAULT_SETTINGS.sounds, ...s.sounds }
+  // Older versions only had the tray tick box
+  if (!(s.closeAction as string | undefined) || !['tray', 'minimize', 'quit', 'ask'].includes(s.closeAction)) s.closeAction = s.closeToTray === false ? 'quit' : 'tray'
   s.quietHours = { ...DEFAULT_SETTINGS.quietHours, ...s.quietHours }
   return s
 }
