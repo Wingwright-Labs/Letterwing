@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.24
+
+- The Linux packages (.deb, .rpm, Arch) now carry Letterwing's app details, so package installers and software centres show its name, author (Wingwright Labs) and licence (MIT) instead of "Letterwing-0", "Unknown author" and "Unknown".
+
 ## 0.1.23
 
 - The tabs at the top of Settings (General, Theme, Keyboard, Accounts, Rules, Calendars) were squeezed into a thin line when the window wasn't tall enough, so you couldn't switch tabs. They always show now.

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Software centres and package installers read the app's name, author and licence from this file -->
+<component type="desktop-application">
+  <id>io.github.wingwright_labs.letterwing</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Letterwing</name>
+  <summary>Mail and calendar for Microsoft 365, Gmail and IMAP</summary>
+  <developer id="io.github.wingwright-labs">
+    <name>Wingwright Labs</name>
+  </developer>
+  <description>
+    <p>A customisable desktop mail and calendar client: Microsoft 365, Google and any IMAP account, conversations, offline search, editable keyboard shortcuts and themes.</p>
+  </description>
+  <launchable type="desktop-id">letterwing.desktop</launchable>
+  <icon type="stock">letterwing</icon>
+  <url type="homepage">https://wingwright-labs.github.io/Letterwing/</url>
+  <url type="bugtracker">https://github.com/Wingwright-Labs/Letterwing/issues</url>
+  <categories>
+    <category>Office</category>
+    <category>Email</category>
+    <category>Calendar</category>
+  </categories>
+  <provides>
+    <mediatype>x-scheme-handler/mailto</mediatype>
+  </provides>
+  <content_rating type="oars-1.1"/>
+</component>

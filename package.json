@@ -163,6 +163,9 @@
         "libuuid1",
         "libsecret-1-0",
         "libasound2"
+      ],
+      "fpm": [
+        "resources/linux/letterwing.metainfo.xml=/usr/share/metainfo/io.github.wingwright_labs.letterwing.metainfo.xml"
       ]
     },
     "rpm": {
@@ -179,7 +182,8 @@
       ],
       "fpm": [
         "--rpm-rpmbuild-define",
-        "_build_id_links none"
+        "_build_id_links none",
+        "resources/linux/letterwing.metainfo.xml=/usr/share/metainfo/io.github.wingwright_labs.letterwing.metainfo.xml"
       ]
     },
     "pacman": {
@@ -192,6 +196,9 @@
         "xdg-utils",
         "at-spi2-core",
         "libsecret"
+      ],
+      "fpm": [
+        "resources/linux/letterwing.metainfo.xml=/usr/share/metainfo/io.github.wingwright_labs.letterwing.metainfo.xml"
       ]
     },
     "protocols": [
