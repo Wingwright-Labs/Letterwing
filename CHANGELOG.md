@@ -1,8 +1,21 @@
 # Changelog
 
-## 0.1.28
+## 0.1.29
 
-- **Settings → Accounts** now has a **Sign in again** button for each Microsoft 365 and Google account, so you can renew an account's sign-in at any time, not only when the red bar asks. It covers mail and calendar.
+**Sounds** (new **Settings → Sounds** tab)
+- Choose a sound for **new mail**, **calendar reminders** and **mail sent**: 12 built-in Letterwing tones (Chime, Droplet, Wingbeat, Soft bell, Pop, Marimba, Retro, Ripple, Knock, Sparkle, Swoosh, Gentle alarm), your desktop's system sound, no sound, or **your own sound file** (.wav, .mp3, .ogg, .flac, .m4a and more). Press ▶ to hear any of them.
+- **Each mailbox can have its own sounds**, so you can tell by ear which one got mail.
+- **Particular senders**: give an address (boss@company.com) or a whole domain (@client.co.za) its own new-mail sound, whichever mailbox it arrives in.
+- **Volume**, **quiet hours** (notifications still show, silently) and an option to only hear sounds while Letterwing is in the background.
+
+**Accounts**
+- Settings → Accounts → **Edit** now changes an account's **name**, **badge** (up to 4 letters) and **colour**, as well as your name and signature.
+- **Sign in again** button for each Microsoft 365 and Google account, so you can renew a sign-in at any time, not only when the red bar asks.
+
+**Folder pane**
+- **Collapse and expand** folders with subfolders, each account, and Favourites, with the ▸/▾ arrows. Right-click an account for *Collapse all folders* / *Expand all folders*, or a folder for *Collapse subfolders* / *Expand all subfolders*. ← and → work too.
+- A collapsed folder shows how many unread messages are inside it (+3). What you collapse is remembered.
+- Folders kept inside Inbox (or another special folder) on the server now show under it, as they do in other mail apps, instead of at the top level.
 
 ## 0.1.27
 
