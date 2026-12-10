@@ -556,3 +556,11 @@ body.dragging-resize, body.dragging-resize * { cursor: ns-resize !important; use
 .sound-sender > input { min-width: 220px; }
 .sound-file { align-items: center; }
 .dialog button.fit { align-self: flex-start; width: auto; }
+
+/* Folder pane: collapsing */
+.twisty { width: 12px; flex: none; text-align: center; font-size: 10px; color: var(--text-faint); cursor: pointer; margin-right: -4px; }
+.twisty.leaf { cursor: default; }
+.folder .twisty:hover:not(.leaf) { color: var(--text); }
+button.section-head { display: flex; align-items: center; gap: 6px; width: 100%; background: none; border: 0; text-align: left; cursor: pointer; }
+button.section-head:hover { color: var(--text-dim); }
+.count.inside { opacity: 0.6; }

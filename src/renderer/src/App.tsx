@@ -35,6 +35,7 @@ import { printMessages } from './print'
 import { buildReply, messageFromLink, newMessage, type ReplyKind } from './replies'
 import { applyFonts } from './fonts'
 import { playSound } from './sounds'
+import { folderKey, parentsOf, setCollapsed } from './folderTree'
 
 export interface View {
   accountId: string | null
@@ -667,6 +668,11 @@ export function App() {
       .filter((n): n is number => n !== undefined)
       .sort((x, y) => x - y)
     const isFav = pref?.favourite !== undefined
+    // This folder and every folder under it that has subfolders
+    const all = folders[a.id] ?? []
+    const parents = parentsOf(all)
+    const under = (id: string): string[] => all.filter((x) => x.parentId === id).flatMap((x) => [x.id, ...under(x.id)])
+    const subKeys = parents.has(f.id) ? [f.id, ...under(f.id)].filter((id) => parents.has(id)).map((id) => folderKey(prefKey(a.id, id))) : []
     const pick = await api.showMenu([
       ...(isFav
         ? [
@@ -681,10 +687,19 @@ export function App() {
       { id: 'sync', label: 'Sync now', shortcut: sc('syncAll') },
       SEP,
       ...(emptyable ? [{ id: 'empty', label: `Empty ${f.name}…`, enabled: f.total > 0 || messages.some((m) => m.folderId === f.id) }, SEP] : []),
+      ...(subKeys.length
+        ? [
+            { id: 'collapse', label: 'Collapse subfolders' },
+            { id: 'expand', label: 'Expand all subfolders' },
+            SEP
+          ]
+        : []),
       { id: 'new', label: 'New subfolder…' },
       { id: 'rename', label: 'Rename…', enabled: !special },
       { id: 'delete', label: 'Delete folder…', enabled: !special }
     ])
+    if (pick === 'collapse') return setCollapsed(subKeys.slice(0, 1), true)
+    if (pick === 'expand') return setCollapsed(subKeys, false)
     if (pick?.startsWith('color:')) {
       const c = pick.slice(6)
       if (c === 'none') return void setFolderPref(a, f, { color: undefined })
@@ -745,10 +760,14 @@ export function App() {
   const accountMenu = async (e: React.MouseEvent, a: Account) => {
     e.preventDefault()
     const inbox = folders[a.id]?.find((f) => f.role === 'inbox')
+    const parentKeys = [...parentsOf(folders[a.id] ?? [])].map((id) => folderKey(prefKey(a.id, id)))
     const pick = await api.showMenu([
       { id: 'sync', label: 'Sync now' },
       { id: 'read', label: 'Mark inbox as read', enabled: !!inbox },
       { id: 'new', label: 'New folder…' },
+      SEP,
+      { id: 'collapseAll', label: 'Collapse all folders', enabled: parentKeys.length > 0 },
+      { id: 'expandAll', label: 'Expand all folders', enabled: parentKeys.length > 0 },
       SEP,
       { id: 'settings', label: 'Account settings…' },
       { id: 'copy', label: 'Copy address' },
@@ -762,6 +781,9 @@ export function App() {
         return markFolderRead(a.id, inbox!.id, `${a.email} inbox`)
       case 'new':
         return newFolderPrompt(a, null)
+      case 'collapseAll':
+      case 'expandAll':
+        return setCollapsed(parentKeys, pick === 'collapseAll')
       case 'settings':
         setSettingsTab('accounts')
         return setDialog('settings')
