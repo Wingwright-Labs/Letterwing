@@ -13,7 +13,7 @@ assert.equal(extensionOf('a.b.C '), 'c')
 // Attaching: real files yes; Letterwing's own data (tokens, mail cache) no, not even through a link; Outbox copies yes
 void (async () => {
   // The real path: macOS's temp folder is behind a link, and Windows may give a short (RUNNER~1) name
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'lw-attach-')))
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'lw-attach-')))
   const appData = join(root, 'Letterwing')
   mkdirSync(join(appData, 'outbox', 'x'), { recursive: true })
   writeFileSync(join(appData, 'accounts.json'), '{}')

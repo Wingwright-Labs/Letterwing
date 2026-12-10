@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.25
+## 0.1.26
 
 **Microsoft sign-in has moved to Letterwing's own app**
 - Letterwing now signs in to Microsoft 365 through its own app registration (Wingwright Labs), which any organisation can use. Before, it only worked for one organisation.
