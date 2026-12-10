@@ -60,6 +60,12 @@ export interface Api {
   /** Fetch older mail from the server into the cache. False when there's nothing older. */
   loadOlder(accountId: string, folderId: string): Promise<boolean>
   getThread(key: string): Promise<MessageSummary[]>
+  /** One message's summary (for a message shown in its own window); null if it's gone */
+  getMessage(key: string): Promise<MessageSummary | null>
+  /** Show a message in its own window */
+  popOut(key: string): Promise<void>
+  /** From a message window: reply, forward or resend in the main window, where writing happens */
+  composeFrom(kind: 'reply' | 'replyAll' | 'forward' | 'resend', key: string): Promise<void>
   search(query: string, limit: number): Promise<MessageSummary[]>
   getBody(key: string): Promise<MessageBody>
   setRead(keys: string[], read: boolean): Promise<void>
@@ -146,5 +152,5 @@ export type ApiMethod = keyof Api
 export type IpcResult<T> = { ok: true; value: T } | { ok: false; error: string }
 
 /** Push events from main to renderer */
-export type EventChannel = 'outbox:changed' | 'compose:mailto' | 'sync:status' | 'mail:changed' | 'key:forward' | 'open:message' | 'calendar:changed' | 'open:event' | 'update:status' | 'compose:new'
+export type EventChannel = 'outbox:changed' | 'compose:mailto' | 'sync:status' | 'mail:changed' | 'key:forward' | 'open:message' | 'calendar:changed' | 'open:event' | 'update:status' | 'compose:new' | 'compose:from'
 export type SyncEvent = SyncStatus

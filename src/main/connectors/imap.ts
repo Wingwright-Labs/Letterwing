@@ -308,7 +308,9 @@ export class ImapConnector implements MailConnector {
     })
     const raw = await message.mime()
     try {
-      await transport.sendMail({ envelope: message.envelope, raw })
+      // A delivery report is asked of the servers along the way (DSN); servers that don't offer it just deliver
+      const dsn = message.options.deliveryReceipt ? { dsn: { return: 'headers' as const, notify: ['success', 'failure', 'delay'], recipient: message.envelope.from } } : {}
+      await transport.sendMail({ envelope: message.envelope, raw, ...dsn })
     } finally {
       transport.close()
     }

@@ -8,7 +8,7 @@ import { bytes, fullDate, hue, initials, shortDate, who, whoFull } from '../form
 import type { ReplyKind } from '../replies'
 
 export interface ReaderActions {
-  reply(kind: ReplyKind, message: MessageSummary, body: MessageBody): void
+  reply(kind: ReplyKind, message: MessageSummary, body?: MessageBody): void
   archive(): void
   remove(): void
   move(): void
@@ -32,16 +32,27 @@ interface Props {
   actions: ReaderActions
   /** One pane at a time: go back to the list */
   onBack?: () => void
+  /** Shown in its own window: no "open in new window" */
+  popout?: boolean
 }
 
-export function Reader({ message, selectedCount, accounts, settings, isDraft, imagesRequest, actions, onBack }: Props) {
+/** Email bodies in a dark palette, for "Dark" while the app itself is light */
+const DARK_LOOK: MailLook = { dark: true, bg: '#0b0d12', text: '#dfe4ee', link: '#6c8cff', muted: '#9aa3b5', border: '#232937' }
+
+export function Reader({ message, selectedCount, accounts, settings, isDraft, imagesRequest, actions, onBack, popout }: Props) {
   const [thread, setThread] = useState<MessageSummary[]>([])
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [allowImages, setAllowImages] = useState(false)
-  const look = useMailLook(settings.mailColors !== 'original')
+  /** The toolbar's Light/Dark switch for this message; null follows Settings */
+  const [bodyView, setBodyView] = useState<'light' | 'dark' | null>(null)
+  const themeLook = useMailLook(true)!
+  const settingsLook = settings.mailColors !== 'original' ? themeLook : null
+  const look = bodyView === 'light' ? null : bodyView === 'dark' ? (themeLook.dark ? themeLook : DARK_LOOK) : settingsLook
+  const showingDark = !!look?.dark
 
   useEffect(() => {
     setAllowImages(false)
+    setBodyView(null)
     if (!message) {
       setThread([])
       return
@@ -94,6 +105,19 @@ export function Reader({ message, selectedCount, accounts, settings, isDraft, im
     const which = pick.startsWith('all') ? thread : [message]
     void printMessages(which, { pdf: pick.endsWith('Pdf'), loadRemoteImages: settings.loadRemoteImages }).catch((e: Error) => actions.status(e.message, true))
   }
+  const moreMenu = async () => {
+    const pick = await api.showMenu([
+      { id: 'resend', label: 'Resend this message…' },
+      ...(popout ? [] : [{ id: 'popout', label: 'Open in new window' }]),
+      { type: 'separator' as const },
+      { id: 'copyFrom', label: 'Copy sender address', enabled: !!message.from },
+      { id: 'copySubject', label: 'Copy subject' }
+    ])
+    if (pick === 'resend') actions.reply('resend', message)
+    if (pick === 'popout') void api.popOut(message.key).catch((e: Error) => actions.status(e.message, true))
+    if (pick === 'copyFrom' && message.from) void api.copyText(message.from.address)
+    if (pick === 'copySubject') void api.copyText(message.subject)
+  }
   return (
     <div className="reader">
       <div className="reader-toolbar">
@@ -119,6 +143,16 @@ export function Reader({ message, selectedCount, accounts, settings, isDraft, im
         </button>
         <button className="ghost" title="Print or save as PDF (Ctrl+P prints)" onClick={() => void printMenu()}>
           🖨 Print
+        </button>
+        <button
+          className="ghost"
+          title={showingDark ? 'Show the email on a light background, as it was sent' : 'Show the email in dark colours'}
+          onClick={() => setBodyView(showingDark ? 'light' : 'dark')}
+        >
+          {showingDark ? '☀ Light' : '☾ Dark'}
+        </button>
+        <button className="ghost" title="More actions" onClick={() => void moreMenu()}>
+          Actions ▾
         </button>
         {multi && <span className="multi-note">{selectedCount} selected</span>}
       </div>

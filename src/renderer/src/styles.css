@@ -230,7 +230,9 @@ kbd { font: 11.5px ui-monospace, monospace; background: var(--bg-3); border: 1px
 /* Compose */
 .compose { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--bg-1); }
 .compose-overlay { position: fixed; inset: 48px 40px 24px; z-index: 5; display: flex; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5); }
-.compose-bar { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 1px solid var(--border); }
+.compose-bar .important-on { color: var(--danger); border-color: var(--danger); }
+.compose-options { color: var(--text-dim); }
+.compose-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 1px solid var(--border); }
 .compose-state { color: var(--text-faint); font-size: 12px; }
 .compose-fields { border-bottom: 1px solid var(--border); }
 .field { position: relative; display: flex; align-items: center; gap: 8px; padding: 4px 14px; border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); min-height: 36px; }
@@ -251,7 +253,7 @@ kbd { font: 11.5px ui-monospace, monospace; background: var(--bg-3); border: 1px
 .toolbar button:hover { background: var(--bg-2); color: var(--text); }
 .toolbar input[type='color'] { width: 26px; height: 22px; border: 0; background: none; padding: 0; }
 /* The editor is a white page like the message you'll send */
-.editor { flex: 1; overflow-y: auto; padding: 16px 20px; background: #fff; color: #1a1d24; font: 11pt/1.45 Calibri, 'Segoe UI', Arial, sans-serif; outline: none; }
+.editor { flex: 1; overflow-y: auto; padding: 16px 20px; background: #fff; color: #1a1d24; font: var(--mail-font-size, 11pt)/1.45 var(--mail-font, Calibri, 'Segoe UI', Arial, sans-serif); outline: none; }
 .editor img { max-width: 100%; }
 .editor .ink-reply-header { color: #333; }
 .editor .ink-quoted { color: #222; }
@@ -540,3 +542,4 @@ body.dragging-resize, body.dragging-resize * { cursor: ns-resize !important; use
 .rule-editor { display: flex; flex-direction: column; gap: 8px; }
 .dialog .rule-move { align-items: center; }
 .dialog .rule-move select { flex: 1; }
+.popout { height: 100%; display: flex; flex-direction: column; }

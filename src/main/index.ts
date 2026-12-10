@@ -1,4 +1,5 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, net, Notification, powerMonitor, shell, type MenuItemConstructorOptions } from 'electron'
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
 import { rmSync } from 'node:fs'
 import { mkdtemp, readFile, stat, writeFile } from 'node:fs/promises'
@@ -62,22 +63,55 @@ function createWindow(): void {
   })
   if (captureMode) win.webContents.once('did-finish-load', () => void runCapture(win!))
   else win.once('ready-to-show', () => win?.show())
+  guardWindow(win)
+  win.webContents.on('before-input-event', (_e, input) => {
+    if (input.type !== 'keyDown') return
+    if (input.key === 'F12') win?.webContents.toggleDevTools()
+    // Keys typed while focus is inside the sandboxed mail frame never reach the app's own document.
+    // Forward them; the renderer only acts on these when the mail frame actually has focus.
+    else send('key:forward', { key: input.key, code: input.code, ctrlKey: input.control, altKey: input.alt, shiftKey: input.shift, metaKey: input.meta })
+  })
+  // With "keep running in the tray" on, closing the window (including Hyprland's Super+Q) only hides it
+  win.on('close', (e) => {
+    if (!quitting && store.getSettings().closeToTray && hasTray()) {
+      e.preventDefault()
+      win?.hide()
+    }
+  })
+  // New-mail checks run faster while the window is on screen (see pace.ts), and at once when it comes back
+  win.on('show', () => pace.setVisible(true))
+  win.on('restore', () => pace.setVisible(true))
+  win.on('hide', () => pace.setVisible(false))
+  win.on('minimize', () => pace.setVisible(false))
+  win.on('focus', () => pace.wake())
+  win.webContents.on('did-start-loading', () => (rendererReady = false))
+  win.on('closed', () => {
+    rendererReady = false
+    win = null
+    pace.setVisible(false)
+  })
+  if (process.env.ELECTRON_RENDERER_URL) win.loadURL(process.env.ELECTRON_RENDERER_URL)
+  else win.loadFile(join(__dirname, '../renderer/index.html'))
+}
+
+/** Every window: links open in the browser, never inside the app; right-click menus for text, links and spelling */
+function guardWindow(w: BrowserWindow): void {
   // Links in mail open in the system browser, never inside the app
-  win.webContents.setWindowOpenHandler(({ url }) => {
+  w.webContents.setWindowOpenHandler(({ url }) => {
     if (/^(https?|mailto):/.test(url)) shell.openExternal(url)
     return { action: 'deny' }
   })
-  win.webContents.on('will-navigate', (e, url) => {
-    if (url !== win?.webContents.getURL()) {
+  w.webContents.on('will-navigate', (e, url) => {
+    if (url !== w.webContents.getURL()) {
       e.preventDefault()
       if (/^(https?|mailto):/.test(url)) shell.openExternal(url)
     }
   })
   // Text, links and spelling. Fires only where the app didn't show its own menu (it cancels the event when it does),
   // so this covers text boxes, the message editor and the inside of emails.
-  win.webContents.on('context-menu', (_e, p) => {
+  w.webContents.on('context-menu', (_e, p) => {
     const items: MenuItemConstructorOptions[] = []
-    const wc = win!.webContents
+    const wc = w.webContents
     if (p.isEditable && p.misspelledWord) {
       for (const w of p.dictionarySuggestions.slice(0, 5)) items.push({ label: w, click: () => wc.replaceMisspelling(w) })
       if (!p.dictionarySuggestions.length) items.push({ label: 'No suggestions', enabled: false })
@@ -113,36 +147,44 @@ function createWindow(): void {
     }
     if (p.mediaType === 'image' && !link) items.push({ label: 'Copy image', click: () => wc.copyImageAt(p.x, p.y) })
     while (items.length && items[items.length - 1].type === 'separator') items.pop()
-    if (items.length) Menu.buildFromTemplate(items).popup({ window: win! })
+    if (items.length) Menu.buildFromTemplate(items).popup({ window: w })
   })
-  win.webContents.on('before-input-event', (_e, input) => {
-    if (input.type !== 'keyDown') return
-    if (input.key === 'F12') win?.webContents.toggleDevTools()
-    // Keys typed while focus is inside the sandboxed mail frame never reach the app's own document.
-    // Forward them; the renderer only acts on these when the mail frame actually has focus.
-    else send('key:forward', { key: input.key, code: input.code, ctrlKey: input.control, altKey: input.alt, shiftKey: input.shift, metaKey: input.meta })
+}
+
+/** A message in its own window (double-click in the list). One window per message: opening it again brings it forward. */
+const popouts = new Map<string, BrowserWindow>()
+function openMessageWindow(key: string): void {
+  const open = popouts.get(key)
+  if (open && !open.isDestroyed()) return open.focus()
+  const m = db.getMessage(key)
+  const w = new BrowserWindow({
+    width: 980,
+    height: 860,
+    minWidth: 360,
+    minHeight: 300,
+    show: false,
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0b0d12' : '#ffffff',
+    title: m?.subject || 'Letterwing',
+    autoHideMenuBar: true,
+    ...(process.platform === 'linux' && iconPath(256) ? { icon: iconPath(256) } : {}),
+    webPreferences: { preload: join(__dirname, '../preload/index.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, offscreen: captureMode }
   })
-  // With "keep running in the tray" on, closing the window (including Hyprland's Super+Q) only hides it
-  win.on('close', (e) => {
-    if (!quitting && store.getSettings().closeToTray && hasTray()) {
-      e.preventDefault()
-      win?.hide()
-    }
+  popouts.set(key, w)
+  if (!captureMode) w.once('ready-to-show', () => w.show())
+  w.on('closed', () => popouts.delete(key))
+  guardWindow(w)
+  w.webContents.on('before-input-event', (_e, input) => {
+    if (input.type === 'keyDown' && input.key === 'F12') w.webContents.toggleDevTools()
   })
-  // New-mail checks run faster while the window is on screen (see pace.ts), and at once when it comes back
-  win.on('show', () => pace.setVisible(true))
-  win.on('restore', () => pace.setVisible(true))
-  win.on('hide', () => pace.setVisible(false))
-  win.on('minimize', () => pace.setVisible(false))
-  win.on('focus', () => pace.wake())
-  win.webContents.on('did-start-loading', () => (rendererReady = false))
-  win.on('closed', () => {
-    rendererReady = false
-    win = null
-    pace.setVisible(false)
-  })
-  if (process.env.ELECTRON_RENDERER_URL) win.loadURL(process.env.ELECTRON_RENDERER_URL)
-  else win.loadFile(join(__dirname, '../renderer/index.html'))
+  if (process.env.ELECTRON_RENDERER_URL) void w.loadURL(`${process.env.ELECTRON_RENDERER_URL}?popout=${encodeURIComponent(key)}`)
+  else void w.loadFile(join(__dirname, '../renderer/index.html'), { query: { popout: key } })
+}
+
+/** The window that made the current API call, so menus and dialogs open over it (a message window or the main one) */
+const caller = new AsyncLocalStorage<BrowserWindow>()
+function here(): BrowserWindow | null {
+  const w = caller.getStore()
+  return w && !w.isDestroyed() ? w : win
 }
 
 /** Bring the window back from the tray, minimised or closed */
@@ -402,9 +444,10 @@ function showMenu(items: MenuItem[], at?: { x: number; y: number }): Promise<str
         .map((m) => (m.submenu ? { ...m, submenu: tidy(m.submenu) } : m))
         .filter((m, i, a) => m.type !== 'separator' || (i > 0 && i < a.length - 1 && a[i - 1].type !== 'separator'))
     const template = build(tidy(items))
-    if (!win || !template.length) return finish(null)
+    const over = here()
+    if (!over || !template.length) return finish(null)
     // On some platforms the close callback runs before the click handler; give the click a moment to land
-    Menu.buildFromTemplate(template).popup({ window: win, ...(at ? { x: Math.round(at.x), y: Math.round(at.y) } : {}), callback: () => setTimeout(() => finish(null), 150) })
+    Menu.buildFromTemplate(template).popup({ window: over, ...(at ? { x: Math.round(at.x), y: Math.round(at.y) } : {}), callback: () => setTimeout(() => finish(null), 150) })
   })
 }
 
@@ -458,13 +501,15 @@ const api: Api = {
   },
   showMenu: (items, at) => showMenu(items, at),
   async confirm({ message, detail, ok }) {
-    if (!win) return false
-    const r = await dialog.showMessageBox(win, { type: 'warning', message, detail, buttons: [ok, 'Cancel'], defaultId: 1, cancelId: 1, noLink: true })
+    const over = here()
+    if (!over) return false
+    const r = await dialog.showMessageBox(over, { type: 'warning', message, detail, buttons: [ok, 'Cancel'], defaultId: 1, cancelId: 1, noLink: true })
     return r.response === 0
   },
   async choose({ message, detail, options }) {
-    if (!win) return -1
-    const r = await dialog.showMessageBox(win, { type: 'question', message, detail, buttons: [...options, 'Cancel'], defaultId: 0, cancelId: options.length, noLink: true })
+    const over = here()
+    if (!over) return -1
+    const r = await dialog.showMessageBox(over, { type: 'question', message, detail, buttons: [...options, 'Cancel'], defaultId: 0, cancelId: options.length, noLink: true })
     return r.response >= options.length ? -1 : r.response
   },
   async takePendingMailto() {
@@ -491,7 +536,7 @@ const api: Api = {
         const fixed = captureMode ? process.env.LETTERWING_PDF_OUT : undefined
         const r = fixed
           ? { canceled: false, filePath: fixed }
-          : await dialog.showSaveDialog(win!, { title: 'Save as PDF', defaultPath: join(app.getPath('documents'), `${safeName(title)}.pdf`), filters: [{ name: 'PDF', extensions: ['pdf'] }] })
+          : await dialog.showSaveDialog(here()!, { title: 'Save as PDF', defaultPath: join(app.getPath('documents'), `${safeName(title)}.pdf`), filters: [{ name: 'PDF', extensions: ['pdf'] }] })
         if (r.canceled || !r.filePath) return false
         // Letter where that's the norm, A4 everywhere else
         const pageSize = ['US', 'CA', 'MX', 'PH'].includes(app.getLocaleCountryCode()) ? 'Letter' : 'A4'
@@ -582,6 +627,16 @@ const api: Api = {
   },
   async getThread(key) {
     return db.thread(key)
+  },
+  async getMessage(key) {
+    return db.getMessage(key)
+  },
+  async popOut(key) {
+    openMessageWindow(key)
+  },
+  async composeFrom(kind, key) {
+    showWindow()
+    send('compose:from', { kind, key })
   },
   async search(query, limit) {
     return db.search(query, limit)
@@ -706,7 +761,7 @@ const api: Api = {
   },
   async saveAttachment(key, attachmentId) {
     const a = await fetchAttachment(key, attachmentId)
-    const r = await dialog.showSaveDialog(win!, { defaultPath: join(app.getPath('downloads'), safeName(a.filename)) })
+    const r = await dialog.showSaveDialog(here()!, { defaultPath: join(app.getPath('downloads'), safeName(a.filename)) })
     if (r.canceled || !r.filePath) return false
     await writeFile(r.filePath, a.content)
     return true
@@ -844,7 +899,8 @@ ipcMain.handle('api', async (_e, method: ApiMethod, args: unknown[]): Promise<Ip
   try {
     const fn = api[method] as (...a: unknown[]) => Promise<unknown>
     if (typeof fn !== 'function') throw new Error(`Unknown method ${method}`)
-    return { ok: true, value: await fn(...args) }
+    const from = BrowserWindow.fromWebContents(_e.sender)
+    return { ok: true, value: await (from ? caller.run(from, () => fn(...args)) : fn(...args)) }
   } catch (e) {
     return { ok: false, error: (e as Error).message }
   }

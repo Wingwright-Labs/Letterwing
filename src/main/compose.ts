@@ -1,6 +1,7 @@
 import MailComposer from 'nodemailer/lib/mail-composer'
 import type { Account, Outgoing, OutgoingAttachment } from '@shared/types'
 import type { AttachmentData, CompiledMessage } from './connectors/types'
+import { getSettings } from './store'
 
 /**
  * Turn what the user wrote into a real email, once, so every connector sends
@@ -38,7 +39,14 @@ export async function compile(
         ...inline.map((i) => ({ cid: i.cid, filename: i.filename, content: i.content, contentType: i.contentType, contentDisposition: 'inline' })),
         ...(withFiles ? files.map((f) => ({ filename: f.filename, content: f.content, contentType: f.contentType })) : [])
       ],
-      headers: { 'X-Mailer': 'Letterwing' }
+      priority: out.important ? 'high' : 'normal',
+      headers: {
+        'X-Mailer': 'Letterwing',
+        // Read report: the recipient's mail program offers to send one back to this address
+        ...(out.readReceipt ? { 'Disposition-Notification-To': account.email } : {}),
+        // Delivery report: the standard way is the SMTP DSN request (see the connectors); this header is the older one some servers still use
+        ...(out.deliveryReceipt ? { 'Return-Receipt-To': account.email } : {})
+      }
     }).compile()
     // Bcc never appears in a sent message's headers, but a draft needs it to survive being reopened
     node.keepBcc = opts.forDraft
@@ -49,7 +57,8 @@ export async function compile(
     mime: () => build(true),
     mimeWithoutAttachments: () => build(false),
     attachments: files,
-    envelope: { from: account.email, to: all.map((a) => a.address) }
+    envelope: { from: account.email, to: all.map((a) => a.address) },
+    options: { important: !!out.important, readReceipt: !!out.readReceipt, deliveryReceipt: !!out.deliveryReceipt }
   }
 }
 
@@ -70,8 +79,16 @@ export function embedDataImages(html: string): { html: string; inline: (Attachme
   return { html: out, inline }
 }
 
+/** The font new mails are written in (Settings → General); recipients see the same, or their closest match */
+export function mailFontCss(family: string, sizePt: number): string {
+  const name = family.replace(/[^\w\s.-]/g, '').trim()
+  const size = Number.isFinite(sizePt) && sizePt >= 6 && sizePt <= 36 ? sizePt : 11
+  return `font-family: ${name ? `'${name}', ` : ''}Calibri, 'Segoe UI', Arial, sans-serif; font-size: ${size}pt;`
+}
+
 function wrapHtml(body: string): string {
-  return `<!doctype html><html><head><meta charset="utf-8"></head><body style="font-family: Calibri, 'Segoe UI', Arial, sans-serif; font-size: 11pt;">${body}</body></html>`
+  const s = getSettings()
+  return `<!doctype html><html><head><meta charset="utf-8"></head><body style="${mailFontCss(s.mailFont, s.mailFontSize)}">${body}</body></html>`
 }
 
 export function htmlToText(html: string): string {
@@ -112,5 +129,5 @@ export async function compileInviteReply(account: Account, to: { name: string; a
     })
       .compile()
       .build()
-  return { mime: build, mimeWithoutAttachments: build, attachments: [], envelope: { from: account.email, to: [to.address] } }
+  return { mime: build, mimeWithoutAttachments: build, attachments: [], envelope: { from: account.email, to: [to.address] }, options: { important: false, readReceipt: false, deliveryReceipt: false } }
 }

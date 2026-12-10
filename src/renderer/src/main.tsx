@@ -1,5 +1,8 @@
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
+import { Popout } from './components/Popout'
 import './styles.css'
 
-createRoot(document.getElementById('root')!).render(<App />)
+// The same page serves the main window and message windows (?popout=<message key>)
+const popout = new URLSearchParams(location.search).get('popout')
+createRoot(document.getElementById('root')!).render(popout ? <Popout messageKey={popout} /> : <App />)

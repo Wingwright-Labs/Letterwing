@@ -183,6 +183,33 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
         <button className="ghost" onClick={async () => addAttachments(await api.pickFiles())}>
           📎 Attach
         </button>
+        <button
+          className={`ghost ${out.important ? 'important-on' : ''}`}
+          title="Mark as important"
+          aria-pressed={!!out.important}
+          onClick={() => change({ important: !out.important })}
+        >
+          ❗ Important
+        </button>
+        <button
+          className="ghost"
+          title="Delivery and read reports"
+          onClick={async () => {
+            const pick = await api.showMenu([
+              { id: 'delivery', label: 'Ask for a delivery report', checked: !!out.deliveryReceipt },
+              { id: 'read', label: 'Ask for a read report', checked: !!out.readReceipt }
+            ])
+            if (pick === 'delivery') change({ deliveryReceipt: !out.deliveryReceipt })
+            if (pick === 'read') change({ readReceipt: !out.readReceipt })
+          }}
+        >
+          Reports ▾
+        </button>
+        {(out.deliveryReceipt || out.readReceipt) && (
+          <small className="compose-options" title="Recipients' mail programs may not send read reports">
+            {[out.deliveryReceipt && 'Delivery report', out.readReceipt && 'Read report'].filter(Boolean).join(' · ')}
+          </small>
+        )}
         <span className="compose-state">{state === 'saving' ? 'Saving…' : state === 'saved' ? 'Draft saved' : ''}</span>
         <span className="grow" />
         <button className="ghost" onClick={() => void discard()}>

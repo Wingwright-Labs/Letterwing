@@ -239,6 +239,12 @@ export interface Outgoing {
   inReplyTo?: { key: string; messageId: string; references: string[] }
   /** The server copy of this draft: replaced on every save, deleted when the message is sent */
   serverDraft?: { folderId: string; remoteId: string } | null
+  /** Marked as important (high importance) */
+  important?: boolean
+  /** Ask for a read report: the recipient's mail program asks them, and may not support it */
+  readReceipt?: boolean
+  /** Ask the mail servers for a delivery report */
+  deliveryReceipt?: boolean
 }
 
 export interface Contact {
@@ -258,6 +264,12 @@ export interface Settings {
   blockedSenders: string[]
   /** Email bodies in the theme's colours (dark mode turns designed emails dark too), or exactly as sent */
   mailColors: 'theme' | 'original'
+  /** The app's own font (lists, menus, reading plain-text mail); '' is the built-in choice */
+  appFont: string
+  /** The font new mails are written in, and what recipients see; '' is Calibri (falling back to the system's sans-serif) */
+  mailFont: string
+  /** Its size in points */
+  mailFontSize: number
   /** Light or dark, or follow the operating system */
   theme: 'system' | 'light' | 'dark'
   /** CSS variable overrides, e.g. { "--accent": "#ff8800" }. The whole look is driven by these. */

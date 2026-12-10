@@ -1,10 +1,11 @@
-import { app, type BrowserWindow } from 'electron'
+import { app, BrowserWindow } from 'electron'
 import { writeFileSync } from 'node:fs'
 
 /**
  * Development aid, off unless LETTERWING_CAPTURE is set: runs steps against a hidden window and
  * saves screenshots, so UI changes can be checked without clicking through by hand.
  *   LETTERWING_PROFILE=/tmp/p  LETTERWING_CAPTURE=/tmp/shots  LETTERWING_STEPS='[["js", "..."], ["shot", "name"], ["wait", 500]]'
+ *   ["window", "other"] points later steps at another window the app opened (a message window); ["window", "main"] back.
  */
 export const captureMode = !!process.env.LETTERWING_CAPTURE
 
@@ -12,7 +13,8 @@ export function useProfileOverride(): void {
   if (process.env.LETTERWING_PROFILE) app.setPath('userData', process.env.LETTERWING_PROFILE)
 }
 
-export async function runCapture(win: BrowserWindow): Promise<void> {
+export async function runCapture(main: BrowserWindow): Promise<void> {
+  let win = main
   const out = process.env.LETTERWING_CAPTURE!
   const steps = JSON.parse(process.env.LETTERWING_STEPS ?? '[["wait", 1500], ["shot", "main"]]') as [string, string | number][]
   win.setSize(1400, 860)
@@ -24,6 +26,7 @@ export async function runCapture(win: BrowserWindow): Promise<void> {
     console.log('[capture step]', kind, String(arg).slice(0, 60))
     try {
       if (kind === 'wait') await new Promise((r) => setTimeout(r, Number(arg)))
+      else if (kind === 'window') win = arg === 'main' ? main : (BrowserWindow.getAllWindows().find((w) => w !== main) ?? main)
       else if (kind === 'size') {
         // "560x900": try the layout at another window size
         const [w, h] = String(arg).split('x').map(Number)

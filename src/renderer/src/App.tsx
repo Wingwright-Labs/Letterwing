@@ -33,6 +33,7 @@ import { UpdatePill } from './components/Updates'
 import { isBlocked } from '@shared/blocking'
 import { printMessages } from './print'
 import { buildReply, messageFromLink, newMessage, type ReplyKind } from './replies'
+import { applyFonts } from './fonts'
 
 export interface View {
   accountId: string | null
@@ -204,6 +205,11 @@ export function App() {
       setMode('calendar')
       setTimeout(() => calRef.current?.open((p as { key: string }).key), 0)
     })
+    const offFrom = on('compose:from', (p) => {
+      const { kind, key } = p as { kind: ReplyKind; key: string }
+      setMode('mail')
+      void api.getMessage(key).then((m) => m && replyFromWindow.current(kind, m))
+    })
     // Clicking a new-mail notification
     const offOpen = on('open:message', (p) => {
       setMode('mail')
@@ -216,6 +222,7 @@ export function App() {
     return () => {
       offChanged()
       offStatus()
+      offFrom()
       offOpen()
       offEvent()
       offCompose()
@@ -234,8 +241,10 @@ export function App() {
     root.dataset.mailcolors = settings.mailColors
     const applied = Object.entries(dark ? settings.themeVars : settings.themeVarsLight)
     for (const [k, v] of applied) root.style.setProperty(k, v)
+    const unfont = applyFonts(settings)
     return () => {
       for (const [k] of applied) root.style.removeProperty(k)
+      unfont()
     }
   }, [settings, dark, singlePane])
 
@@ -413,8 +422,14 @@ export function App() {
       } catch (e) {
         fail(e as Error)
       }
+      return
     }
+    // Anything else opens in its own window
+    void api.popOut(m.key).catch(fail)
   }
+  // A message window asks for a reply, forward or resend: writing happens here
+  const replyFromWindow = useRef(reply)
+  replyFromWindow.current = reply
 
   const keymap = useMemo(() => (settings ? effectiveKeymap(settings.keymapPreset, settings.keybindings) : null), [settings])
   const sc = (id: ActionId): string | undefined => keymap?.[id]?.[0]
@@ -456,7 +471,9 @@ export function App() {
           ? [
               { id: 'reply', label: 'Reply', shortcut: sc('reply') },
               { id: 'replyAll', label: 'Reply all', shortcut: sc('replyAll') },
-              { id: 'forward', label: 'Forward', shortcut: sc('forward') }
+              { id: 'forward', label: 'Forward', shortcut: sc('forward') },
+              { id: 'resend', label: 'Resend…' },
+              { id: 'window', label: 'Open in new window' }
             ]
           : []),
       SEP,
@@ -514,7 +531,10 @@ export function App() {
       case 'reply':
       case 'replyAll':
       case 'forward':
+      case 'resend':
         return void reply(pick, single)
+      case 'window':
+        return single && void api.popOut(single.key).catch(fail)
       case 'read':
       case 'unread':
         handMarked(keys)

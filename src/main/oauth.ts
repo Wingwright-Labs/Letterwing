@@ -36,6 +36,9 @@ export const MICROSOFT_RULES_SCOPES = ['MailboxSettings.ReadWrite']
 /** The organisation (or the user) hasn't approved a permission a feature needs */
 export class NeedsApprovalError extends Error {}
 
+/** Where Microsoft sends an admin after approving Letterwing's app (registered on the app as a web redirect) */
+const APPROVED_PAGE = 'https://wingwright-labs.github.io/Letterwing/approved.html'
+
 /**
  * The saved sign-in no longer works (expired, revoked, or it belongs to an earlier Letterwing app ID): the
  * user signs in again in the browser. `detail` keeps the provider's own words for logs and checks.
@@ -99,7 +102,8 @@ export function adminConsentUrl(account: Pick<Account, 'kind' | 'clientId' | 'te
   const url = new URL(`https://login.microsoftonline.com/${encodeURIComponent(domain)}/v2.0/adminconsent`)
   url.searchParams.set('client_id', p.clientId)
   url.searchParams.set('scope', 'https://graph.microsoft.com/.default')
-  url.searchParams.set('redirect_uri', 'http://localhost/callback')
+  // Letterwing's own app ends on a page that says whether it worked; someone's own app registration has only localhost
+  url.searchParams.set('redirect_uri', account.clientId ? 'http://localhost/callback' : APPROVED_PAGE)
   return url.toString()
 }
 

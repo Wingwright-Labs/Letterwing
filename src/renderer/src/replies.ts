@@ -2,7 +2,7 @@ import DOMPurify from 'dompurify'
 import type { Account, Address, MailtoRequest, MessageBody, MessageSummary, Outgoing } from '@shared/types'
 import { whoFull } from './format'
 
-export type ReplyKind = 'reply' | 'replyAll' | 'forward'
+export type ReplyKind = 'reply' | 'replyAll' | 'forward' | 'resend'
 
 const SIGNATURE = (html: string) => `<div class="ink-signature">${html}</div>`
 
@@ -36,6 +36,7 @@ export function messageFromLink(account: Account, link: MailtoRequest): Outgoing
  * From/Sent/To/Subject block and the original message.
  */
 export function buildReply(kind: ReplyKind, m: MessageSummary, body: MessageBody, account: Account): Outgoing {
+  if (kind === 'resend') return buildResend(m, body, account)
   const me = account.email.toLowerCase()
   const notMe = (a: Address) => a.address.toLowerCase() !== me
   const unique = (list: Address[]) => list.filter((a, i) => list.findIndex((b) => b.address.toLowerCase() === a.address.toLowerCase()) === i)
@@ -76,6 +77,24 @@ export function buildReply(kind: ReplyKind, m: MessageSummary, body: MessageBody
             .map((a) => ({ id: crypto.randomUUID(), filename: a.filename, contentType: a.contentType, size: a.size, source: { kind: 'message' as const, key: m.key, attachmentId: a.id } }))
         : [],
     inReplyTo: kind === 'forward' ? undefined : { key: m.key, messageId: body.messageId, references: body.references }
+  }
+}
+
+/**
+ * Resend: the message again as a new one, ready to change before sending: same recipients, subject, text and
+ * attachments, no quote block. Usually for something you sent (it bounced, or someone needs it again).
+ */
+export function buildResend(m: MessageSummary, body: MessageBody, account: Account): Outgoing {
+  return {
+    accountId: account.id,
+    to: m.to,
+    cc: body.cc,
+    bcc: [],
+    subject: m.subject,
+    html: quoteHtml(body),
+    attachments: body.attachments
+      .filter((a) => !a.inline)
+      .map((a) => ({ id: crypto.randomUUID(), filename: a.filename, contentType: a.contentType, size: a.size, source: { kind: 'message' as const, key: m.key, attachmentId: a.id } }))
   }
 }
 

@@ -492,6 +492,15 @@ export class GraphConnector implements MailConnector {
 
   async send(message: CompiledMessage): Promise<void> {
     const total = message.attachments.reduce((n, a) => n + a.content.length, 0)
+    const { important, readReceipt, deliveryReceipt } = message.options
+    if (important || readReceipt || deliveryReceipt) {
+      // Set as the message's own properties, which Exchange always honours (MIME headers it may not)
+      const id = await this.createFromMime(message)
+      const patch = { ...(important ? { importance: 'high' } : {}), isReadReceiptRequested: readReceipt, isDeliveryReceiptRequested: deliveryReceipt }
+      await this.call(`/me/messages/${id}`, { method: 'PATCH', body: JSON.stringify(patch) })
+      await this.call(`/me/messages/${id}/send`, { method: 'POST' })
+      return
+    }
     if (total < MAX_INLINE_MIME) {
       // One request; Exchange files the copy in Sent Items itself
       await this.call('/me/sendMail', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: (await message.mime()).toString('base64') })

@@ -251,7 +251,7 @@ export function AccountDialog({ onClose, onAdded }: Props) {
               </button>
             </div>
             <p className="hint">
-              After approving, the browser ends on a "can't connect" page; that's expected. Then click Sign in again. Already approved and still seeing this? Your admin
+              After approving, the browser shows whether it worked. Then click Sign in again. Already approved and still seeing this? Your admin
               may have approved an earlier set of permissions; this link asks for the current ones.
             </p>
           </div>

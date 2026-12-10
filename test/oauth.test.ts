@@ -2,14 +2,16 @@ import assert from 'node:assert/strict'
 import { safeStorage } from 'electron'
 import type { Account } from '@shared/types'
 import { accessToken, adminConsentUrl, NeedsApprovalError, NeedsSignInError } from '../src/main/oauth'
-import { setSecret } from '../src/main/store'
+import { saveSettings, setSecret } from '../src/main/store'
 
 // The admin's approval link: their organisation (by domain), exactly the permissions Letterwing asks for
 const url = new URL(adminConsentUrl({ kind: 'microsoft', email: 'jo@acme.co.za', clientId: 'test-client' })!)
 assert.equal(url.origin + url.pathname, 'https://login.microsoftonline.com/acme.co.za/v2.0/adminconsent', "Microsoft's admin approval page: the sign-in page refuses prompt=admin_consent")
 assert.equal(url.searchParams.get('client_id'), 'test-client')
 assert.equal(url.searchParams.get('prompt'), null)
-assert.equal(url.searchParams.get('redirect_uri'), 'http://localhost/callback')
+assert.equal(url.searchParams.get('redirect_uri'), 'http://localhost/callback', "someone's own app registration: localhost")
+saveSettings({ microsoftClientId: 'built-in-client' })
+assert.equal(new URL(adminConsentUrl({ kind: 'microsoft', email: 'jo@acme.co.za' })!).searchParams.get('redirect_uri'), 'https://wingwright-labs.github.io/Letterwing/approved.html', "Letterwing's own app: a page that says it worked")
 assert.equal(url.searchParams.get('scope'), 'https://graph.microsoft.com/.default', "every permission on the app registration, the optional rules one included")
 assert.equal(adminConsentUrl({ kind: 'google', email: 'jo@gmail.com', clientId: 'x' }), null, 'Google needs no admin approval')
 

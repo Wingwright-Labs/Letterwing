@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Letterwing: approval</title>
+    <meta name="robots" content="noindex" />
+    <link rel="icon" href="img/favicon.png" />
+    <style>
+      :root { --bg: #0b0d12; --panel: #11141b; --line: #232937; --text: #dfe4ee; --dim: #9aa3b5; --ok: #3ddc84; --bad: #f26d6d; }
+      * { box-sizing: border-box; }
+      body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--text); font: 16px/1.6 'Inter', 'Segoe UI', system-ui, sans-serif; padding: 20px; }
+      main { max-width: 560px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 32px; text-align: center; }
+      img { width: 72px; height: 72px; }
+      h1 { margin: 12px 0 8px; font-size: 1.6em; }
+      p { color: var(--dim); margin: 0 0 12px; }
+      .ok { color: var(--ok); }
+      .bad { color: var(--bad); }
+      code { font-size: 0.85em; word-break: break-word; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="img/favicon.png" alt="" />
+      <h1 id="title">Letterwing</h1>
+      <p id="what"></p>
+      <p id="next"></p>
+      <p><code id="detail"></code></p>
+    </main>
+    <script>
+      // Microsoft sends the admin here after the approval page: ?admin_consent=True&tenant=… or ?error=…&error_description=…
+      const q = new URLSearchParams(location.search)
+      const $ = (id) => document.getElementById(id)
+      if (q.get('admin_consent') === 'True') {
+        $('title').textContent = 'Letterwing is approved'
+        $('title').className = 'ok'
+        $('what').textContent = 'Everyone in your organisation can now sign in to Letterwing with their work account.'
+        $('next').textContent = 'You can close this tab.'
+      } else if (q.get('error')) {
+        const cancelled = q.get('error') === 'access_denied'
+        $('title').textContent = cancelled ? 'Not approved' : "The approval didn't go through"
+        $('title').className = 'bad'
+        $('what').textContent = cancelled
+          ? 'The approval was cancelled, so nothing changed. Open the approval link again to approve Letterwing.'
+          : 'Microsoft gave this reason. An administrator of your organisation (Global, Application or Cloud Application Administrator) needs to approve it.'
+        $('detail').textContent = cancelled ? '' : q.get('error_description') || q.get('error')
+      } else {
+        $('what').textContent = 'This page shows the result of approving Letterwing for an organisation.'
+      }
+    </script>
+  </body>
+</html>

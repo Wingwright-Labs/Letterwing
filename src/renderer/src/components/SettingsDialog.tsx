@@ -5,6 +5,7 @@ import { UpdateSettings } from './Updates'
 import { api } from '../api'
 import { blockEntry } from '@shared/blocking'
 import { RulesSettings, type RuleDraft } from './RulesSettings'
+import { installedFonts } from '../fonts'
 
 interface Props {
   settings: Settings
@@ -158,6 +159,7 @@ export function SettingsDialog({ settings, accounts, onChange, onAccountChange, 
                 <option value="original">As the sender designed them</option>
               </select>
             </label>
+            <FontSettings settings={settings} onChange={onChange} />
             <label>
               Mark messages as read
               <select value={settings.markRead} onChange={(e) => void onChange({ markRead: e.target.value as Settings['markRead'] })}>
@@ -585,4 +587,56 @@ function fileToDataUrl(file: File): Promise<string> {
     r.onerror = () => reject(r.error)
     r.readAsDataURL(file)
   })
+}
+
+/** The app's font, and the font (and size) new mails are written in. Any installed font; blank is the built-in choice. */
+function FontSettings({ settings, onChange }: { settings: Settings; onChange(patch: Partial<Settings>): Promise<unknown> | void }) {
+  const [fonts, setFonts] = useState<string[]>([])
+  const [appFont, setAppFont] = useState(settings.appFont)
+  const [mailFont, setMailFont] = useState(settings.mailFont)
+  useEffect(() => {
+    void installedFonts().then(setFonts)
+  }, [])
+  return (
+    <>
+      <datalist id="installed-fonts">
+        {fonts.map((f) => (
+          <option key={f} value={f} />
+        ))}
+      </datalist>
+      <div className="row">
+        <label className="grow">
+          App font
+          <input
+            list="installed-fonts"
+            value={appFont}
+            placeholder="Built-in (Inter, else your system font)"
+            onChange={(e) => setAppFont(e.target.value)}
+            onBlur={() => void onChange({ appFont: appFont.trim() })}
+          />
+        </label>
+        <label className="grow">
+          Font for new mails
+          <input
+            list="installed-fonts"
+            value={mailFont}
+            placeholder="Calibri (else Segoe UI or Arial)"
+            onChange={(e) => setMailFont(e.target.value)}
+            onBlur={() => void onChange({ mailFont: mailFont.trim() })}
+          />
+        </label>
+        <label>
+          Size
+          <select value={settings.mailFontSize} onChange={(e) => void onChange({ mailFontSize: Number(e.target.value) })}>
+            {[8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20].map((n) => (
+              <option key={n} value={n}>
+                {n} pt
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <small className="hint">Recipients see your mail font if they have it installed, otherwise their closest match. Pick from the list, or type any font name.</small>
+    </>
+  )
 }
