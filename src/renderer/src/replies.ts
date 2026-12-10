@@ -62,7 +62,8 @@ export function buildReply(kind: ReplyKind, m: MessageSummary, body: MessageBody
 <b>To:</b> ${esc(m.to.map(whoFull).join('; '))}<br>${body.cc.length ? `<b>Cc:</b> ${esc(body.cc.map(whoFull).join('; '))}<br>` : ''}
 <b>Subject:</b> ${esc(m.subject)}</p></div>`
 
-  const signature = account.signatureOnReplies && account.signature ? SIGNATURE(account.signature) : ''
+  const own = replySignature(account)
+  const signature = own ? SIGNATURE(own) : ''
   return {
     accountId: account.id,
     to,
@@ -126,4 +127,10 @@ export function swapSignature(html: string, signature: string | undefined): stri
     root.insertBefore(div, first)
   }
   return root.innerHTML
+}
+
+/** The signature for replies and forwards: none, the new-mail one, or its own */
+export function replySignature(account: Account): string | undefined {
+  if (!account.signatureOnReplies) return undefined
+  return (account.replySignature ?? account.signature) || undefined
 }

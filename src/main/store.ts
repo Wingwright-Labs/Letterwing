@@ -52,6 +52,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoUpdate: true,
   closeToTray: true,
   closeAction: 'tray',
+  unreadBadge: true,
   notifications: true,
   sounds: { newMail: 'system', reminder: 'system', sent: 'none' },
   senderSounds: [],

@@ -601,3 +601,9 @@ body.resizing-x iframe, body.resizing-y iframe { pointer-events: none; }
 :root[data-pane='bottom'] .panes > .splitter-x { display: none; }
 :root:not([data-pane='bottom']) .panes > .splitter-y { display: none; }
 :root[data-layout='medium'] .body > .splitter, :root[data-layout='narrow'] .body > .splitter, :root[data-layout='narrow'] .panes > .splitter { display: none; }
+
+/* Folder pane: pin to Favourites */
+.folder .pin { margin-left: 4px; width: 16px; text-align: center; color: var(--text-faint); visibility: hidden; cursor: pointer; flex: none; }
+.folder:hover .pin, .folder:focus-visible .pin { visibility: visible; }
+.folder .pin:hover { color: var(--warn, #e6c84f); }
+.fav-hint { padding: 2px 12px 6px; font-size: 11.5px; }

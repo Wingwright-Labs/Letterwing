@@ -26,6 +26,7 @@ import { assessMessage } from './security'
 import { blockEntry, isBlocked } from '@shared/blocking'
 import { createTray, hasTray, iconPath, setTrayUnread } from './tray'
 import * as sounds from './sounds'
+import { resetBadge, setUnreadBadge } from './badge'
 import { checkForUpdates, getUpdateStatus, initUpdater, installUpdate, openReleasePage, showUpdateFile } from './updater'
 import { captureMode, devServerUrl, runCapture, useProfileOverride } from './devcapture'
 
@@ -91,6 +92,7 @@ function createWindow(): void {
   win.on('focus', () => pace.wake())
   win.webContents.on('did-start-loading', () => (rendererReady = false))
   win.on('closed', () => {
+    resetBadge()
     rendererReady = false
     win = null
     pace.setVisible(false)
@@ -1010,11 +1012,14 @@ app.whenReady().then(() => {
         app.quit()
       }
     })
-  // Tray tooltip shows unread inbox mail across accounts
-  const unread = () =>
-    setTrayUnread(store.getAccounts().reduce((n, a) => n + (db.folderByRole(a.id, 'inbox')?.unread ?? 0), 0))
+  // Unread inbox mail across accounts: in the tray tooltip, and (if wanted) as a count on the app's icon
+  const unread = () => {
+    const n = store.getAccounts().reduce((sum, a) => sum + (db.folderByRole(a.id, 'inbox')?.unread ?? 0), 0)
+    setTrayUnread(n)
+    void setUnreadBadge(store.getSettings().unreadBadge ? n : 0, win).catch(() => {})
+  }
   unread()
-  setInterval(unread, 30_000)
+  setInterval(unread, 5_000)
   initUpdater((s) => send('update:status', s), () => store.getSettings().autoUpdate)
   sync.schedule(store.getSettings().syncInterval)
   // Calendars refresh with the mail, after it so the inbox comes first

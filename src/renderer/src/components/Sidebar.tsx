@@ -26,9 +26,11 @@ interface Props {
   onFolderMenu(e: React.MouseEvent, account: Account, folder: Folder): void
   onAccountMenu(e: React.MouseEvent, account: Account): void
   onUnifiedMenu(e: React.MouseEvent): void
+  /** Pin a folder to Favourites (or unpin it) */
+  onFavourite(account: Account, folder: Folder, on: boolean): void
 }
 
-export function Sidebar({ accounts, folders, status, prefs, drawerOpen, outboxCount, view, onView, onAddAccount, onDropMessages, onFolderMenu, onAccountMenu, onUnifiedMenu }: Props) {
+export function Sidebar({ accounts, folders, status, prefs, drawerOpen, outboxCount, view, onView, onAddAccount, onDropMessages, onFolderMenu, onAccountMenu, onUnifiedMenu, onFavourite }: Props) {
   const [dropTarget, setDropTarget] = useState<string | null>(null)
   const collapsed = useCollapsed()
   const totalUnread = accounts.reduce((n, a) => n + (folders[a.id]?.find((f) => f.role === 'inbox')?.unread ?? 0), 0)
@@ -92,6 +94,22 @@ export function Sidebar({ accounts, folders, status, prefs, drawerOpen, outboxCo
           </span>
         )}
         {f.unread > 0 && f.role !== 'sent' && f.role !== 'trash' && <span className="count">{f.unread}</span>}
+        {(() => {
+          const pinned = prefs[prefKey(a.id, f.id)]?.favourite !== undefined
+          return (
+            <span
+              className={`pin ${pinned ? 'on' : ''}`}
+              role="button"
+              title={pinned ? 'Remove from Favourites' : 'Pin to Favourites'}
+              onClick={(e) => {
+                e.stopPropagation()
+                onFavourite(a, f, !pinned)
+              }}
+            >
+              {pinned ? '★' : '☆'}
+            </span>
+          )
+        })()}
         {shut && tree!.inside > 0 && (
           <span className="count inside" title={`${tree!.inside} unread in subfolders`}>
             +{tree!.inside}
@@ -116,6 +134,12 @@ export function Sidebar({ accounts, folders, status, prefs, drawerOpen, outboxCo
         </button>
       )}
 
+      {favourites.length === 0 && accounts.length > 0 && (
+        <section className="favourites">
+          <div className="section-head">★ Favourites</div>
+          <p className="hint fav-hint">Point at any folder and click ☆ to pin it here, for every mailbox.</p>
+        </section>
+      )}
       {favourites.length > 0 && (
         <section className="favourites">
           <button className="section-head" aria-expanded={!collapsed.has(FAVOURITES)} onClick={() => setCollapsed([FAVOURITES], !collapsed.has(FAVOURITES))}>

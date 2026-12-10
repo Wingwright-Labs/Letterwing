@@ -1221,6 +1221,10 @@ export function App() {
           onFolderMenu={(e, a, f) => void folderMenu(e, a, f)}
           onAccountMenu={(e, a) => void accountMenu(e, a)}
           onUnifiedMenu={(e) => void unifiedMenu(e)}
+          onFavourite={(a, f, on) => {
+            const last = Math.max(0, ...Object.values(settings.folderPrefs).map((p) => p.favourite ?? 0))
+            void setFolderPref(a, f, { favourite: on ? last + 1 : undefined })
+          }}
           onDropMessages={(dropped, accountId, folderId) => {
             const same = messages.filter((m) => dropped.includes(m.key) && m.accountId === accountId).map((m) => m.key)
             if (same.length < dropped.length) say('Messages can only be moved between folders of the same account.', true)

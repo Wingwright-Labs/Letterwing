@@ -176,6 +176,10 @@ export function SettingsDialog({ settings, accounts, onChange, onAccountChange, 
               <input type="checkbox" checked={settings.notifications} onChange={(e) => void onChange({ notifications: e.target.checked })} />
               Desktop notification for new mail <small className="hint">(sounds: Settings → Sounds)</small>
             </label>
+            <label className="check">
+              <input type="checkbox" checked={settings.unreadBadge} onChange={(e) => void onChange({ unreadBadge: e.target.checked })} />
+              Show the number of unread messages on Letterwing's icon in the taskbar
+            </label>
             <label>
               When I close the window
               <select value={settings.closeAction} onChange={(e) => void onChange({ closeAction: e.target.value as Settings['closeAction'] })}>
@@ -295,38 +299,7 @@ function AccountSettings({ account: a, onChange, onRemove }: { account: Account;
   const [senderName, setSenderName] = useState(a.senderName ?? '')
   const [name, setName] = useState(a.name)
   const [badge, setBadge] = useState(a.label)
-  const sig = useRef<HTMLDivElement>(null)
-  const [sigError, setSigError] = useState<string | null>(null)
   const [signIn, setSignIn] = useState<{ busy: boolean; text: string; error?: boolean } | null>(null)
-  const saveSig = () => void onChange({ signature: sig.current?.innerHTML ?? '' })
-
-  /** Put a picture where the cursor is (or at the end), no wider than a signature should be, and save */
-  const insertPicture = async (url: string) => {
-    const el = sig.current
-    if (!el) return
-    setSigError(null)
-    const size = await new Promise<{ w: number }>((resolve) => {
-      const probe = new Image()
-      probe.onload = () => resolve({ w: probe.naturalWidth })
-      probe.onerror = () => resolve({ w: 0 })
-      probe.src = url
-    })
-    const img = document.createElement('img')
-    img.src = url
-    img.alt = ''
-    if (size.w > 500) img.width = 500
-    const sel = window.getSelection()
-    if (sel && sel.rangeCount && el.contains(sel.getRangeAt(0).commonAncestorContainer)) {
-      const range = sel.getRangeAt(0)
-      range.deleteContents()
-      range.insertNode(img)
-    } else el.appendChild(img)
-    saveSig()
-  }
-
-  useEffect(() => {
-    if (open && sig.current) sig.current.innerHTML = a.signature ?? ''
-  }, [open])
 
   return (
     <div className="account-block">
@@ -399,53 +372,27 @@ function AccountSettings({ account: a, onChange, onRemove }: { account: Account;
             <input value={senderName} placeholder="e.g. Jo Bloggs" onChange={(e) => setSenderName(e.target.value)} onBlur={() => void onChange({ senderName: senderName.trim() })} />
           </label>
           <label>
-            Signature <small>(paste your existing signature to keep its formatting and logo)</small>
+            Signature for new mails <small>(paste your existing signature to keep its formatting and logo)</small>
           </label>
-          <div
-            ref={sig}
-            className="editor signature-editor"
-            contentEditable
-            suppressContentEditableWarning
-            onBlur={saveSig}
-            onPaste={(e) => {
-              const file = [...e.clipboardData.files].find((f) => f.type.startsWith('image/'))
-              if (!file) return
-              e.preventDefault()
-              void fileToDataUrl(file)
-                .then(insertPicture)
-                .catch((err: Error) => setSigError(err.message))
-            }}
-            onDrop={(e) => {
-              const file = [...e.dataTransfer.files].find((f) => f.type.startsWith('image/'))
-              if (!file) return
-              e.preventDefault()
-              void fileToDataUrl(file)
-                .then(insertPicture)
-                .catch((err: Error) => setSigError(err.message))
-            }}
-          />
-          <div className="row">
-            <button
-              type="button"
-              className="ghost small"
-              onClick={() =>
-                void api
-                  .pickImage()
-                  .then((url) => {
-                    if (url) void insertPicture(url)
-                  })
-                  .catch((e: Error) => setSigError(e.message))
-              }
+          <SignatureEditor value={a.signature ?? ''} onSave={(html) => void onChange({ signature: html })} />
+          <label>
+            Signature for replies and forwards
+            <select
+              value={!a.signatureOnReplies ? 'none' : a.replySignature === undefined ? 'same' : 'own'}
+              onChange={(e) => {
+                const v = e.target.value
+                if (v === 'none') void onChange({ signatureOnReplies: false })
+                else if (v === 'same') void onChange({ signatureOnReplies: true, replySignature: undefined })
+                // Start from the new-mail one: usually the reply one is a shorter version of it
+                else void onChange({ signatureOnReplies: true, replySignature: a.replySignature ?? a.signature ?? '' })
+              }}
             >
-              Add picture…
-            </button>
-            <span className="hint">A logo, or a whole signature made as a picture. You can also paste or drag one in.</span>
-          </div>
-          {sigError && <div className="error">{sigError}</div>}
-          <label className="check">
-            <input type="checkbox" checked={!!a.signatureOnReplies} onChange={(e) => void onChange({ signatureOnReplies: e.target.checked })} />
-            Also add it to replies and forwards
+              <option value="none">No signature</option>
+              <option value="same">The same as new mails</option>
+              <option value="own">A different signature</option>
+            </select>
           </label>
+          {a.signatureOnReplies && a.replySignature !== undefined && <SignatureEditor value={a.replySignature} onSave={(html) => void onChange({ replySignature: html })} />}
           {a.kind === 'imap' && (
             <label>
               Calendar (CalDAV) address <small>(optional; uses the same login)</small>
@@ -629,6 +576,74 @@ function BlockedSenders({ list, onChange }: { list: string[]; onChange(patch: Pa
         <button className="ghost" onClick={() => void add()} disabled={!input.trim()}>
           Block
         </button>
+      </div>
+      {error && <div className="error">{error}</div>}
+    </>
+  )
+}
+
+/** An editable signature: paste one with its formatting, or add a picture (kept small: it goes out with every mail) */
+function SignatureEditor({ value, onSave }: { value: string; onSave(html: string): void }) {
+  const sig = useRef<HTMLDivElement>(null)
+  const [error, setError] = useState<string | null>(null)
+  const save = () => onSave(sig.current?.innerHTML ?? '')
+
+  /** Put a picture where the cursor is (or at the end), no wider than a signature should be, and save */
+  const insertPicture = async (url: string) => {
+    const el = sig.current
+    if (!el) return
+    setError(null)
+    const size = await new Promise<{ w: number }>((resolve) => {
+      const probe = new Image()
+      probe.onload = () => resolve({ w: probe.naturalWidth })
+      probe.onerror = () => resolve({ w: 0 })
+      probe.src = url
+    })
+    const img = document.createElement('img')
+    img.src = url
+    img.alt = ''
+    if (size.w > 500) img.width = 500
+    const sel = window.getSelection()
+    if (sel && sel.rangeCount && el.contains(sel.getRangeAt(0).commonAncestorContainer)) {
+      const range = sel.getRangeAt(0)
+      range.deleteContents()
+      range.insertNode(img)
+    } else el.appendChild(img)
+    save()
+  }
+
+  useEffect(() => {
+    if (sig.current && sig.current.innerHTML !== value) sig.current.innerHTML = value
+  }, [value])
+
+  const fromFiles = (files: FileList, e: React.SyntheticEvent) => {
+    const file = [...files].find((f) => f.type.startsWith('image/'))
+    if (!file) return
+    e.preventDefault()
+    void fileToDataUrl(file)
+      .then(insertPicture)
+      .catch((err: Error) => setError(err.message))
+  }
+
+  return (
+    <>
+      <div ref={sig} className="editor signature-editor" contentEditable suppressContentEditableWarning onBlur={save} onPaste={(e) => fromFiles(e.clipboardData.files, e)} onDrop={(e) => fromFiles(e.dataTransfer.files, e)} />
+      <div className="row">
+        <button
+          type="button"
+          className="ghost small"
+          onClick={() =>
+            void api
+              .pickImage()
+              .then((url) => {
+                if (url) void insertPicture(url)
+              })
+              .catch((e: Error) => setError(e.message))
+          }
+        >
+          Add picture…
+        </button>
+        <span className="hint">A logo, or a whole signature made as a picture. You can also paste or drag one in.</span>
       </div>
       {error && <div className="error">{error}</div>}
     </>

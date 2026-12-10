@@ -2,7 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import type { Account, Address, Contact, Outgoing, OutgoingAttachment } from '@shared/types'
 import { api } from '../api'
 import { bytes, whoFull } from '../format'
-import { swapSignature } from '../replies'
+import { replySignature, swapSignature } from '../replies'
 import { inertHtml, restoreRemote } from '../inert'
 
 export interface ComposeHandle {
@@ -249,7 +249,7 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
             value={out.accountId}
             onChange={(e) => {
               const next = accounts.find((a) => a.id === e.target.value)!
-              if (editor.current) editor.current.innerHTML = inertHtml(swapSignature(editor.current.innerHTML, out.inReplyTo && !next.signatureOnReplies ? undefined : next.signature))
+              if (editor.current) editor.current.innerHTML = inertHtml(swapSignature(editor.current.innerHTML, out.inReplyTo ? replySignature(next) : next.signature))
               // The draft lives in the old account's Drafts folder; drop it there and save fresh in the new one
               if (out.serverDraft) void api.discardDraft(out).catch(() => {})
               change({ accountId: next.id, serverDraft: null })

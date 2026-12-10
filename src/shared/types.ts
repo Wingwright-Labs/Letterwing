@@ -35,8 +35,10 @@ export interface Account {
   senderName?: string
   /** HTML signature for new messages */
   signature?: string
-  /** Also add the signature to replies and forwards */
+  /** Add a signature to replies and forwards */
   signatureOnReplies?: boolean
+  /** A different signature for replies and forwards; absent uses `signature` */
+  replySignature?: string
   /** CalDAV server for IMAP accounts (Fastmail, iCloud, Nextcloud...). Microsoft and Google accounts don't need it. */
   caldavUrl?: string
   /** This account's own sounds; a missing or '' entry uses Settings → Sounds */
@@ -318,6 +320,8 @@ export interface Settings {
   autoUpdate: boolean
   /** Closing the window keeps Letterwing running in the tray, so new mail and reminders still arrive */
   closeToTray: boolean
+  /** Unread inbox count on the app's icon in the taskbar or dock */
+  unreadBadge: boolean
   /** What the window's close button does. 'tray' needs a tray; without one it quits. (closeToTray: false from older versions means 'quit') */
   closeAction: 'tray' | 'minimize' | 'quit' | 'ask'
   /** Minutes before an event to show a reminder; 0 turns reminders off */
