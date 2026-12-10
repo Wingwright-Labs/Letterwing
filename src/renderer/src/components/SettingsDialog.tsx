@@ -285,6 +285,7 @@ function AccountSettings({ account: a, onChange, onRemove }: { account: Account;
   const [senderName, setSenderName] = useState(a.senderName ?? '')
   const sig = useRef<HTMLDivElement>(null)
   const [sigError, setSigError] = useState<string | null>(null)
+  const [signIn, setSignIn] = useState<{ busy: boolean; text: string; error?: boolean } | null>(null)
   const saveSig = () => void onChange({ signature: sig.current?.innerHTML ?? '' })
 
   /** Put a picture where the cursor is (or at the end), no wider than a signature should be, and save */
@@ -327,6 +328,22 @@ function AccountSettings({ account: a, onChange, onRemove }: { account: Account;
         <button className="ghost small" onClick={() => setOpen(!open)}>
           {open ? 'Close' : 'Name & signature'}
         </button>
+        {a.kind !== 'imap' && (
+          <button
+            className="ghost small"
+            disabled={signIn?.busy}
+            title="Sign in to this account again in your browser, for mail and calendar"
+            onClick={() => {
+              setSignIn({ busy: true, text: 'Finish signing in in your browser…' })
+              api.signInAgain(a.id).then(
+                () => setSignIn({ busy: false, text: 'Signed in again.' }),
+                (err: Error) => setSignIn({ busy: false, text: err.message, error: true })
+              )
+            }}
+          >
+            Sign in again
+          </button>
+        )}
         <button
           className="ghost small danger"
           onClick={() => {
@@ -336,6 +353,7 @@ function AccountSettings({ account: a, onChange, onRemove }: { account: Account;
           Remove
         </button>
       </div>
+      {signIn && <div className={signIn.error ? 'error' : 'hint'}>{signIn.text}</div>}
       {open && (
         <div className="account-detail">
           <label>
