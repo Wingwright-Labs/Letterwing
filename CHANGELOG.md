@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.1.35
+
+**Reading and writing**
+- **Reply, Reply all and Forward** are first in the toolbar and bigger under each message.
+- **Signatures in dark mode** look like Outlook's: names and labels no longer disappear (dark on dark), logos stay see-through, and there are no spelling underlines in signatures.
+- The compose **☾ Dark / ☀ Light** switch is for that mail only: new mails follow the app's theme.
+- **Teams meeting links** open in the Teams app when it's installed (otherwise the browser).
+- Dragging mail shows a small see-through label, so you can see the folders under it.
+
+**Notifications**
+- **Hide notifications by themselves**: when the desktop does, after 5 seconds to 2 minutes, or never (they stay until you close them). For every notification. Settings → General.
+- **Choose which calendars give reminders**: Settings → Calendars.
+
+**Settings and rules**
+- **Search in Settings**: type what you're looking for and pick it.
+- **Rules**: *+ New rule* is at the top, with a search over your rules.
+- **What's new**: after an update Letterwing shows what changed, with *Got it* or *Show me later*.
+- Folder right-click menu: **Minimise all folders** / **Expand all folders**.
+- The volume slider's line now matches how far the knob goes.
+
+**Fixes**
+- Adding a Gmail account: if a permission box on Google's page was left unticked, or the browser signed in to a different Google account, Letterwing now says so instead of "Command failed".
+- If part of the window fails to draw, it shows a message with *Try again* instead of a blank window.
+
 ## 0.1.34
 
 **Keep mail on this computer**
