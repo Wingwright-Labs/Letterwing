@@ -166,10 +166,31 @@ export async function signIn(account: Pick<Account, 'kind' | 'clientId' | 'tenan
     })
   })
 
-  return exchange(p, { grant_type: 'authorization_code', code, redirect_uri: redirectUri, code_verifier: verifier }, null)
+  const { granted, ...tokens } = await exchange(p, { grant_type: 'authorization_code', code, redirect_uri: redirectUri, code_verifier: verifier }, null)
+  // Google lets people untick permissions on its page. Without the Gmail one the sign-in "works", then the
+  // mail server refuses it with nothing more than "Command failed"
+  if (account.kind === 'google' && granted !== undefined && !granted.split(' ').includes('https://mail.google.com/'))
+    throw new Error(
+      "Google didn't give Letterwing access to your mail. Click Sign in with Google again, and on Google's page tick the box for reading, writing, sending and deleting your Gmail (or Select all)."
+    )
+  return tokens
 }
 
-async function exchange(p: Provider, body: Record<string, string>, previousRefresh: string | null): Promise<TokenSet> {
+/**
+ * New sign-in for an account being added: the browser must have signed in as the address typed (a browser
+ * already signed in to another Google or Microsoft account can pick that one)
+ */
+export async function signInAs(account: Pick<Account, 'kind' | 'clientId' | 'tenant' | 'email'>): Promise<TokenSet> {
+  const fresh = await signIn(account)
+  // Google only: a Microsoft 365 address can be an alias of a differently named sign-in
+  if (account.kind !== 'google') return fresh
+  const who = await signedInAs(account as Account, fresh.accessToken).catch((): string[] => [])
+  if (who.length && !who.includes(account.email.toLowerCase()))
+    throw new Error(`You signed in as ${who[0]}, but the address you're adding is ${account.email}. Click Sign in again and choose ${account.email} on the sign-in page.`)
+  return fresh
+}
+
+async function exchange(p: Provider, body: Record<string, string>, previousRefresh: string | null): Promise<TokenSet & { granted?: string }> {
   const form = new URLSearchParams({ client_id: p.clientId, ...body })
   if (p.clientSecret) form.set('client_secret', p.clientSecret)
   if (p.token.includes('microsoftonline')) form.set('scope', p.scopes.join(' '))
@@ -188,7 +209,9 @@ async function exchange(p: Provider, body: Record<string, string>, previousRefre
     accessToken: json.access_token as string,
     // Google omits the refresh token on refresh; keep the one we had.
     refreshToken: (json.refresh_token as string) ?? previousRefresh ?? '',
-    expiresAt: Date.now() + ((json.expires_in as number) ?? 3600) * 1000
+    expiresAt: Date.now() + ((json.expires_in as number) ?? 3600) * 1000,
+    // The permissions actually given (Google: space-separated); only looked at right after signing in
+    granted: typeof json.scope === 'string' ? json.scope : undefined
   }
 }
 

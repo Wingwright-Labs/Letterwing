@@ -47,7 +47,11 @@ export class ImapConnector implements MailConnector {
     })
     // A dropped connection is not fatal: the next call reconnects.
     client.on('error', () => {})
-    await client.connect()
+    try {
+      await client.connect()
+    } catch (e) {
+      throw readableImapError(e, this.account)
+    }
     return client
   }
 
@@ -516,4 +520,22 @@ function flatten(a: AddressObject | AddressObject[] | undefined): Address[] {
 function hasAttachment(s: MessageStructureObject): boolean {
   if (s.disposition === 'attachment') return true
   return (s.childNodes ?? []).some(hasAttachment)
+}
+
+/**
+ * imapflow's errors often say only "Command failed"; the server's own words (and whether it was the login that
+ * failed) are in other fields. Gmail's are clear enough to show, e.g. "Invalid credentials (Failure)".
+ */
+export function readableImapError(e: unknown, account: Pick<Account, 'auth' | 'kind'>): Error {
+  const err = e as Error & { responseText?: string; authenticationFailed?: boolean; serverResponseCode?: string }
+  const said = err.responseText?.replace(/^\[[A-Z-]+\]\s*/, '').trim()
+  if (err.authenticationFailed || err.serverResponseCode === 'AUTHENTICATIONFAILED') {
+    const why = said ? ` (the server said: ${said})` : ''
+    return new Error(
+      account.auth === 'oauth'
+        ? `The mail server refused the sign-in${why}. Click Sign in again, choose this address, and allow every permission on the sign-in page.`
+        : `The mail server refused the user name or password${why}. Gmail and some others need an app password here, not your normal one.`
+    )
+  }
+  return said && err.message === 'Command failed' ? new Error(`The mail server said: ${said}`) : err
 }

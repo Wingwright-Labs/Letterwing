@@ -13,7 +13,7 @@ import { compile } from './compose'
 import { connectorFor } from './connectors'
 import type { AttachmentData, RemoteSummary } from './connectors/types'
 import * as db from './db'
-import { adminConsentUrl, cancelSignIn, signIn, signInAgain } from './oauth'
+import { adminConsentUrl, cancelSignIn, signIn, signInAgain, signInAs } from './oauth'
 import * as rules from './rules'
 import * as store from './store'
 import * as sync from './sync'
@@ -597,7 +597,7 @@ const api: Api = {
   async addAccount(input) {
     const { password, ...rest } = input
     const acc: Account = { ...rest, id: randomUUID() }
-    if (acc.auth === 'oauth') store.setSecret(acc.id, JSON.stringify(await signIn(acc)))
+    if (acc.auth === 'oauth') store.setSecret(acc.id, JSON.stringify(await signInAs(acc)))
     else store.setSecret(acc.id, password ?? '')
     // Prove it works before saving, so a typo doesn't leave a broken account behind
     const c = connectorFor(acc)

@@ -219,3 +219,15 @@ try {
   imap.close()
   smtp.close()
 }
+
+// "Command failed" alone isn't shown: the server's own words, and what to do about a refused login
+{
+  const { readableImapError } = await import('../src/main/connectors/imap')
+  const refused = Object.assign(new Error('Command failed'), { authenticationFailed: true, responseText: '[ALERT] Invalid credentials (Failure)' })
+  assert.match(readableImapError(refused, { auth: 'oauth', kind: 'google' }).message, /refused the sign-in \(the server said: Invalid credentials \(Failure\)\)\. Click Sign in again/)
+  assert.match(readableImapError(refused, { auth: 'password', kind: 'imap' }).message, /app password/)
+  assert.equal(readableImapError(Object.assign(new Error('Command failed'), { responseText: 'Mailbox is full' }), { auth: 'password', kind: 'imap' }).message, 'The mail server said: Mailbox is full')
+  const other = new Error('connect ETIMEDOUT')
+  assert.equal(readableImapError(other, { auth: 'password', kind: 'imap' }), other)
+  console.log('imap error tests passed')
+}
