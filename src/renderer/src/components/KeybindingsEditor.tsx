@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { ACTIONS, PRESETS, effectiveKeymap, findConflicts, normaliseBinding, type ActionId, type Keymap, type PresetId } from '@shared/keys'
 import type { Settings } from '@shared/types'
 import { comboFromEvent } from '../keymap'
+import { Card } from './settingsUi'
 
 interface Props {
   settings: Settings
@@ -120,8 +121,7 @@ export function KeybindingsEditor({ settings, onChange }: Props) {
       )}
 
       {groups.map((g) => (
-        <div key={g}>
-          <h4>{g}</h4>
+        <Card key={g} title={g}>
           {shown
             .filter((a) => a.group === g)
             .map((a) => {
@@ -160,7 +160,7 @@ export function KeybindingsEditor({ settings, onChange }: Props) {
                 </div>
               )
             })}
-        </div>
+        </Card>
       ))}
       <p className="hint">
         Click <b>+ Add</b> and press the keys. Press several keys one after another for a sequence (e.g. <kbd>G</kbd> <kbd>I</kbd>). Recording stops when

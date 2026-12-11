@@ -91,6 +91,8 @@ export function App() {
     })
   }, [settings])
   const [settingsTab, setSettingsTab] = useState<SettingsTab | undefined>(undefined)
+  /** Look changes made in Settings and not saved yet: shown while it's open */
+  const [lookPreview, setLookPreview] = useState<Partial<Settings> | null>(null)
   const [ruleDraft, setRuleDraft] = useState<RuleDraft | undefined>(undefined)
   const [colorPick, setColorPick] = useState<{ title: string; initial?: string; onPick(color: string): void } | null>(null)
   const [prompt, setPrompt] = useState<{ title: string; label: string; initial?: string; ok: string; onSubmit(v: string): Promise<void> } | null>(null)
@@ -289,23 +291,24 @@ export function App() {
     }
   }, [loadMessages, loadAccounts])
 
-  // The whole look is CSS variables; user overrides from Settings go on :root
+  // The whole look is CSS variables; user overrides from Settings go on :root (unsaved ones too, while Settings is open)
   useEffect(() => {
     if (!settings) return
+    const look = lookPreview ? { ...settings, ...lookPreview } : settings
     const root = document.documentElement
-    root.dataset.density = settings.density
+    root.dataset.density = look.density
     // Narrow windows always show one pane at a time, whatever the reading pane setting
-    root.dataset.pane = singlePane ? 'right' : settings.readingPane
+    root.dataset.pane = singlePane ? 'right' : look.readingPane
     // The message editor follows the theme unless emails are set to show as sent
-    root.dataset.mailcolors = settings.mailColors
-    const applied = Object.entries(dark ? settings.themeVars : settings.themeVarsLight)
+    root.dataset.mailcolors = look.mailColors
+    const applied = Object.entries(dark ? look.themeVars : look.themeVarsLight)
     for (const [k, v] of applied) root.style.setProperty(k, v)
-    const unfont = applyFonts(settings)
+    const unfont = applyFonts(look)
     return () => {
       for (const [k] of applied) root.style.removeProperty(k)
       unfont()
     }
-  }, [settings, dark, singlePane])
+  }, [settings, lookPreview, dark, singlePane])
 
   const accountById = useMemo(() => Object.fromEntries(accounts.map((a) => [a.id, a])), [accounts])
   const current = useMemo(() => messages.find((m) => m.key === primary) ?? null, [messages, primary])
@@ -1068,7 +1071,9 @@ export function App() {
             setSettingsTab(undefined)
             setDialog('account')
           }}
+          onPreview={setLookPreview}
           onClose={() => {
+            setLookPreview(null)
             setDialog(null)
             setSettingsTab(undefined)
             setRuleDraft(undefined)

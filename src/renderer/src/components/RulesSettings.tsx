@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Account, Folder, MailRule, RulesResult } from '@shared/types'
 import { api } from '../api'
+import { AtOnce, Card, Switch } from './settingsUi'
 
 /** A rule to start from, e.g. "Create rule from this message" */
 export interface RuleDraft {
@@ -35,6 +36,9 @@ export function RulesSettings({ accounts, draft }: { accounts: Account[]; draft?
   const [folders, setFolders] = useState<Folder[]>([])
   const [editing, setEditing] = useState<MailRule | null>(draft ? { ...EMPTY, ...draft.rule } : null)
   const [filter, setFilter] = useState('')
+  /** Drag to reorder: the rule being dragged, and the rule it would go before (null: the end) */
+  const [dragging, setDragging] = useState<string | null>(null)
+  const [dropBefore, setDropBefore] = useState<string | null>(null)
   const account = accounts.find((a) => a.id === accountId)
 
   const load = async () => {
@@ -68,23 +72,62 @@ export function RulesSettings({ accounts, draft }: { accounts: Account[]; draft?
 
   const folderName = (id: string | null) => (id ? (folders.find((f) => f.id === id)?.name ?? 'a deleted folder') : '')
 
+  const words = filter.toLowerCase().split(/\s+/).filter(Boolean)
+  const matches = (r: MailRule) => words.every((w) => `${r.name} ${summary(r, folderName)}`.toLowerCase().includes(w))
+  const rules = result?.state === 'ok' ? result.rules : []
+
+  /** Put the dragged rule where it was dropped, and tell the server the new order */
+  const reorder = (id: string, beforeId: string | null) => {
+    if (result?.state !== 'ok' || id === beforeId) return
+    const moved = rules.find((r) => r.id === id)
+    if (!moved) return
+    const rest = rules.filter((r) => r.id !== id)
+    const at = beforeId ? rest.findIndex((r) => r.id === beforeId) : rest.length
+    const next = [...rest.slice(0, at), moved, ...rest.slice(at)]
+    if (next.every((r, i) => r.id === rules[i].id)) return
+    setResult({ ...result, rules: next })
+    void run(() => api.orderRules(accountId, next.map((r) => r.id)))
+  }
+
+  const ruleMenu = async (r: MailRule, i: number, e: React.MouseEvent) => {
+    const editable = !r.readOnly && r.other.length === 0
+    const pick = await api.showMenu(
+      [
+        { id: 'edit', label: 'Edit…', enabled: editable && !busy },
+        { id: 'dup', label: 'Duplicate…', enabled: editable && !busy },
+        { type: 'separator' },
+        { id: 'up', label: 'Move up', enabled: i > 0 && !busy },
+        { id: 'down', label: 'Move down', enabled: i < rules.length - 1 && !busy },
+        { type: 'separator' },
+        { id: 'delete', label: 'Delete…', enabled: !r.readOnly && !busy }
+      ],
+      { x: e.clientX, y: e.clientY }
+    )
+    if (pick === 'edit') setEditing(r)
+    // A copy to change before it's saved: nothing reaches the server until Save
+    if (pick === 'dup') setEditing({ ...r, id: '', name: `${r.name} (copy)` })
+    if (pick === 'up' || pick === 'down') void run(() => api.moveRule(accountId, r.id, pick === 'up' ? -1 : 1))
+    if (pick === 'delete' && (await api.confirm({ message: `Delete the rule "${r.name}"?`, detail: 'Mail it already sorted stays where it is.', ok: 'Delete' })))
+      void run(() => api.deleteRule(accountId, r.id))
+  }
+
   return (
     <>
-      <p className="hint">
-        Rules sort new mail as it arrives in your Inbox. They're kept on your mail server, so they keep working when Letterwing is closed and on your other devices.
-      </p>
-      {accounts.length > 1 && (
-        <label>
-          Account
-          <select value={accountId} onChange={(e) => (setEditing(null), setAccountId(e.target.value))}>
+      <div className="rules-bar">
+        {accounts.length > 1 && (
+          <select aria-label="Account" value={accountId} onChange={(e) => (setEditing(null), setFilter(''), setAccountId(e.target.value))}>
             {accounts.map((a) => (
               <option key={a.id} value={a.id}>
-                {a.name} ({a.email})
+                {a.email}
               </option>
             ))}
           </select>
-        </label>
-      )}
+        )}
+        <input className="grow" type="search" placeholder="Search rules: name, sender, folder…" aria-label="Search rules" value={filter} disabled={!rules.length || !!editing} onChange={(e) => setFilter(e.target.value)} />
+        <button className="primary" disabled={busy || result?.state !== 'ok' || !!editing} onClick={() => setEditing({ ...EMPTY })}>
+          + New rule
+        </button>
+      </div>
       {error && <div className="error">{error}</div>}
       {!accounts.length && <p className="hint">Add an account first.</p>}
       {accounts.length > 0 && !result && !error && <p className="hint">Loading rules…</p>}
@@ -92,92 +135,87 @@ export function RulesSettings({ accounts, draft }: { accounts: Account[]; draft?
       {result?.state === 'needsApproval' && account && <NeedsApproval account={account} adminLink={result.adminLink} onAllowed={() => void load()} />}
       {result?.state === 'ok' &&
         (editing ? (
-          <RuleEditor
-            rule={editing}
-            folders={folders}
-            busy={busy}
-            onCancel={() => setEditing(null)}
-            onSave={(rule) =>
-              void run(async () => {
-                await api.saveRule(accountId, rule)
-                setEditing(null)
-              })
-            }
-          />
+          <Card title={editing.id ? `Edit "${editing.name}"` : 'New rule'} aside={<AtOnce>Saved on the server</AtOnce>}>
+            <RuleEditor
+              rule={editing}
+              folders={folders}
+              busy={busy}
+              onCancel={() => setEditing(null)}
+              onSave={(rule) =>
+                void run(async () => {
+                  await api.saveRule(accountId, rule)
+                  setEditing(null)
+                })
+              }
+            />
+          </Card>
         ) : (
-          <>
-            <div className="row rules-bar">
-              <button className="primary" disabled={busy} onClick={() => setEditing({ ...EMPTY })}>
-                + New rule
-              </button>
-              {result.rules.length > 0 && (
-                <input
-                  className="grow"
-                  type="search"
-                  placeholder="Search rules: name, sender, folder…"
-                  aria-label="Search rules"
-                  value={filter}
-                  onChange={(e) => setFilter(e.target.value)}
-                />
-              )}
-            </div>
-            {result.rules.length === 0 && <p className="hint">No rules yet.</p>}
-            {(() => {
-              const words = filter.toLowerCase().split(/\s+/).filter(Boolean)
-              const shown = result.rules.filter((r) => words.every((w) => `${r.name} ${summary(r, folderName)}`.toLowerCase().includes(w)))
-              return words.length > 0 && shown.length === 0 ? <p className="hint">No rule matches "{filter.trim()}".</p> : null
-            })()}
-            <div className="rules">
-              {result.rules.map((r, i) => {
-                const words = filter.toLowerCase().split(/\s+/).filter(Boolean)
-                if (!words.every((w) => `${r.name} ${summary(r, folderName)}`.toLowerCase().includes(w))) return null
-                const editable = !r.readOnly && r.other.length === 0
+          <Card
+            title={`Rules for ${account?.email ?? ''}`}
+            aside={<AtOnce>Changes here are saved on the server at once</AtOnce>}
+            note="They sort new mail as it arrives, top rule first, and keep working when Letterwing is closed. Drag a rule to change the order."
+          >
+            {rules.length === 0 && <p className="hint set-empty">No rules yet.</p>}
+            {words.length > 0 && rules.length > 0 && !rules.some(matches) && <p className="hint set-empty">No rule matches "{filter.trim()}".</p>}
+            <div className="rules" onDragOver={(e) => dragging && e.preventDefault()} onDrop={() => dragging && dropBefore === null && reorder(dragging, null)}>
+              {rules.map((r, i) => {
+                if (!matches(r)) return null
+                const s = summary({ ...r, moveTo: null }, folderName)
                 return (
-                  <div key={r.id} className={`rule ${r.enabled ? '' : 'off'}`}>
-                    <input
-                      type="checkbox"
-                      title={r.enabled ? 'On: click to switch off' : 'Off: click to switch on'}
-                      checked={r.enabled}
-                      disabled={busy || r.readOnly}
-                      onChange={(e) => void run(() => api.setRuleEnabled(accountId, r.id, e.target.checked))}
-                    />
-                    <div className="grow">
+                  <div
+                    key={r.id}
+                    className={`rule ${r.enabled ? '' : 'off'} ${dragging === r.id ? 'dragging' : ''} ${dropBefore === r.id ? 'drop-before' : ''}`}
+                    draggable={!busy && !words.length}
+                    onDragStart={(e) => {
+                      e.dataTransfer.effectAllowed = 'move'
+                      e.dataTransfer.setData('text/plain', r.name)
+                      setDragging(r.id)
+                    }}
+                    onDragEnd={() => (setDragging(null), setDropBefore(null))}
+                    onDragOver={(e) => {
+                      if (!dragging) return
+                      e.preventDefault()
+                      e.stopPropagation()
+                      // The top half of a row: before it; the bottom half: before the next one
+                      const box = e.currentTarget.getBoundingClientRect()
+                      const below = e.clientY > box.top + box.height / 2
+                      setDropBefore(below ? (rules[i + 1]?.id ?? null) : r.id)
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault()
+                      e.stopPropagation()
+                      if (dragging) reorder(dragging, dropBefore)
+                      setDragging(null)
+                      setDropBefore(null)
+                    }}
+                  >
+                    <span className="rule-grip" aria-hidden title="Drag to change the order">
+                      ⠿
+                    </span>
+                    <Switch label={`${r.name}: ${r.enabled ? 'on' : 'off'}`} checked={r.enabled} disabled={busy || r.readOnly} onChange={(on) => void run(() => api.setRuleEnabled(accountId, r.id, on))} />
+                    <div className="grow rule-text">
                       <div className="rule-name">
                         {r.name}
-                        {r.hasError && <span className="rule-warn"> · not working: the server reports a problem (often a deleted folder)</span>}
+                        {r.hasError && <span className="rule-warn"> · not working (often a deleted folder)</span>}
                       </div>
-                      <div className="rule-summary">{summary(r, folderName)}</div>
+                      <div className="rule-summary" title={summary(r, folderName)}>
+                        {s.replace(/ → \(see below\)$/, '')}
+                      </div>
                     </div>
-                    <button className="ghost small" title="Run earlier" disabled={busy || i === 0} onClick={() => void run(() => api.moveRule(accountId, r.id, -1))}>
-                      ↑
-                    </button>
-                    <button className="ghost small" title="Run later" disabled={busy || i === result.rules.length - 1} onClick={() => void run(() => api.moveRule(accountId, r.id, 1))}>
-                      ↓
-                    </button>
-                    <button
-                      className="ghost small"
-                      disabled={busy || !editable}
-                      title={editable ? 'Change this rule' : 'Made elsewhere with options Letterwing can’t edit. You can switch it on or off, reorder or delete it.'}
-                      onClick={() => setEditing(r)}
-                    >
-                      Edit
-                    </button>
-                    <button
-                      className="ghost small danger"
-                      disabled={busy || r.readOnly}
-                      onClick={async () => {
-                        if (await api.confirm({ message: `Delete the rule "${r.name}"?`, detail: 'Mail it already sorted stays where it is.', ok: 'Delete' }))
-                          void run(() => api.deleteRule(accountId, r.id))
-                      }}
-                    >
-                      Delete
+                    {r.moveTo && (
+                      <span className="pill folder-pill" title={`Moves mail to ${folderName(r.moveTo)}${r.notify === 'alert' ? ', with a desktop alert' : r.notify === 'sound' ? ', with a sound' : ''}`}>
+                        📁 {folderName(r.moveTo)}
+                        {r.notify === 'alert' ? ' 🔔' : r.notify === 'sound' ? ' 🔊' : ''}
+                      </span>
+                    )}
+                    <button className="ghost small rule-menu" title="Edit, duplicate, move or delete" aria-label={`${r.name}: more`} onClick={(e) => void ruleMenu(r, i, e)}>
+                      ⋯
                     </button>
                   </div>
                 )
               })}
             </div>
-            {result.rules.length > 1 && <p className="hint">Rules run from the top down.</p>}
-          </>
+          </Card>
         ))}
     </>
   )

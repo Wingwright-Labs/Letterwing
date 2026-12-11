@@ -231,6 +231,7 @@ export const api: Api = {
   setRuleEnabled: (accountId, id, enabled) => rules.setRuleEnabled(account(accountId), id, enabled),
   deleteRule: (accountId, id) => rules.deleteRule(account(accountId), id),
   moveRule: (accountId, id, direction) => rules.moveRule(account(accountId), id, direction),
+  orderRules: (accountId, ids) => rules.orderRules(account(accountId), ids),
   async adminConsentUrl(email) {
     return adminConsentUrl({ kind: 'microsoft', email })
   },

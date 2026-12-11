@@ -3,6 +3,7 @@ import type { Account, Settings } from '@shared/types'
 import { soundLabel, TONES, type Sound, type SoundEvent } from '@shared/sounds'
 import { api } from '../api'
 import { forgetSound, playSound } from '../sounds'
+import { AtOnce, Card, Row, Switch } from './settingsUi'
 
 const EVENTS: { id: SoundEvent; name: string; hint: string }[] = [
   { id: 'newMail', name: 'New mail', hint: 'In an inbox' },
@@ -28,6 +29,7 @@ function SoundPicker(props: {
   return (
     <span className="sound-picker">
       <select
+        aria-label="Sound"
         value={shown}
         onChange={(e) => {
           const v = e.target.value
@@ -73,6 +75,7 @@ function SoundPicker(props: {
         type="button"
         className="ghost small"
         title={value === 'system' ? 'The system sound plays with the notification itself' : 'Play'}
+        aria-label="Play"
         disabled={!value || value === 'none' || value === 'system'}
         onClick={() => void playSound(value, volume).catch((err: Error) => props.setError(`Couldn't play that sound: ${err.message}`))}
       >
@@ -106,55 +109,50 @@ export function SoundSettings(props: {
     <>
       {error && <div className="error">{error}</div>}
 
-      <h3>Volume</h3>
-      <div className="row sound-volume">
-        <input
-          type="range"
-          min={0}
-          max={100}
-          value={volume}
-          onChange={(e) => setVolume(Number(e.target.value))}
-          onPointerUp={() => {
-            void props.onChange({ soundVolume: volume })
-            void playSound(s.sounds.newMail === 'system' || s.sounds.newMail === 'none' ? 'tone:chime' : s.sounds.newMail, volume).catch(() => {})
-          }}
-          onKeyUp={() => void props.onChange({ soundVolume: volume })}
-        />
-        <span className="hint">{volume}%</span>
-      </div>
-      <p className="hint">For Letterwing's own sounds. The system sound follows your desktop's volume.</p>
+      <Card title="Volume">
+        <Row name="Volume" help="For Letterwing's own sounds. The system sound follows your desktop." as="div">
+          <input
+            type="range"
+            className="sound-range"
+            aria-label="Volume"
+            min={0}
+            max={100}
+            value={volume}
+            onChange={(e) => setVolume(Number(e.target.value))}
+            onPointerUp={() => {
+              void props.onChange({ soundVolume: volume })
+              void playSound(s.sounds.newMail === 'system' || s.sounds.newMail === 'none' ? 'tone:chime' : s.sounds.newMail, volume).catch(() => {})
+            }}
+            onKeyUp={() => void props.onChange({ soundVolume: volume })}
+          />
+          <span className="hint">{volume}%</span>
+        </Row>
+      </Card>
 
-      <h3>Sounds</h3>
-      <div className="sound-grid">
+      <Card
+        title="Sounds"
+        note={
+          !s.notifications && s.sounds.newMail === 'system'
+            ? "Desktop notifications for new mail are off (Notifications), so the system sound won't play for new mail. Pick one of Letterwing's sounds to hear it anyway."
+            : 'Choosing "Add a sound file…" copies the file into Letterwing at once.'
+        }
+      >
         {EVENTS.map((ev) => (
-          <div key={ev.id} className="sound-line">
-            <span>
-              {ev.name} <small className="hint">{ev.hint}</small>
-            </span>
+          <Row key={ev.id} name={ev.name} help={ev.hint} as="div">
             <SoundPicker {...common} value={s.sounds[ev.id]} system={ev.id !== 'sent'} onChange={(v) => void props.onChange({ sounds: { ...s.sounds, [ev.id]: v } })} />
-          </div>
+          </Row>
         ))}
-      </div>
-      {!s.notifications && s.sounds.newMail === 'system' && (
-        <p className="hint">Desktop notifications for new mail are off (Settings → General), so the system sound won't play for new mail. Pick one of Letterwing's sounds to hear new mail anyway.</p>
-      )}
+      </Card>
 
-      <h3>Each mailbox</h3>
-      <p className="hint">Give a mailbox its own sounds, so you can tell by ear which one got mail. "Same as above" uses the sounds chosen above.</p>
-      {accounts.map((a) => (
-        <div key={a.id} className="sound-account">
-          <div className="account-row">
-            <span className="badge small" style={{ ['--acct' as string]: a.color }}>
-              {a.label}
-            </span>
-            <span className="grow">
-              {a.name} <small>{a.email}</small>
-            </span>
-          </div>
-          <div className="sound-grid">
+      <Card title="Each mailbox" note={'Give a mailbox its own sounds, to tell by ear which one got mail. "Same as above" uses the sounds above.'}>
+        {accounts.map((a) => (
+          <div key={a.id} className="cal-settings-group">
+            <div className="cal-settings-account" style={{ ['--acct' as string]: a.color }}>
+              <span className="badge small">{a.label}</span>
+              <span>{a.email}</span>
+            </div>
             {EVENTS.map((ev) => (
-              <div key={ev.id} className="sound-line">
-                <span>{ev.name}</span>
+              <Row key={ev.id} name={ev.name} as="div">
                 <SoundPicker
                   {...common}
                   value={a.sounds?.[ev.id] ?? ''}
@@ -162,82 +160,88 @@ export function SoundSettings(props: {
                   system={ev.id !== 'sent'}
                   onChange={(v) => void props.onAccountChange(a.id, { sounds: { ...a.sounds, [ev.id]: v } })}
                 />
-              </div>
+              </Row>
             ))}
           </div>
-        </div>
-      ))}
+        ))}
+      </Card>
 
-      <h3>Particular senders</h3>
-      <p className="hint">New mail from these plays its own sound, whichever mailbox it arrives in. Use a whole address (boss@company.com) or a domain (@company.com). The first match wins.</p>
-      {s.senderSounds.map((r, i) => (
-        <div key={i} className="row sound-sender">
-          <input
-            defaultValue={r.match}
-            placeholder="name@company.com or @company.com"
-            onBlur={(e) => {
-              const v = e.target.value.trim()
-              if (v !== r.match) void props.onChange({ senderSounds: s.senderSounds.map((x, j) => (j === i ? { ...x, match: v } : x)) })
-            }}
-          />
-          <SoundPicker {...common} value={r.sound} system={false} onChange={(v) => void props.onChange({ senderSounds: s.senderSounds.map((x, j) => (j === i ? { ...x, sound: v } : x)) })} />
-          <button type="button" className="ghost small" title="Higher up wins" disabled={i === 0} onClick={() => {
-            const next = [...s.senderSounds]
-            ;[next[i - 1], next[i]] = [next[i], next[i - 1]]
-            void props.onChange({ senderSounds: next })
-          }}>
-            ↑
-          </button>
-          <button type="button" className="ghost small danger" onClick={() => void props.onChange({ senderSounds: s.senderSounds.filter((_, j) => j !== i) })}>
-            Remove
+      <Card title="Particular senders" note="New mail from these plays its own sound, whichever mailbox it arrives in: a whole address (boss@company.com) or a domain (@company.com). The first match wins.">
+        {s.senderSounds.map((r, i) => (
+          <div key={i} className="set-row">
+            <div className="set-row-line sound-sender">
+              <input
+                className="grow"
+                aria-label="Sender address or domain"
+                defaultValue={r.match}
+                placeholder="name@company.com or @company.com"
+                onBlur={(e) => {
+                  const v = e.target.value.trim()
+                  if (v !== r.match) void props.onChange({ senderSounds: s.senderSounds.map((x, j) => (j === i ? { ...x, match: v } : x)) })
+                }}
+              />
+              <SoundPicker {...common} value={r.sound} system={false} onChange={(v) => void props.onChange({ senderSounds: s.senderSounds.map((x, j) => (j === i ? { ...x, sound: v } : x)) })} />
+              <button
+                type="button"
+                className="ghost small"
+                title="Higher up wins"
+                aria-label="Move up"
+                disabled={i === 0}
+                onClick={() => {
+                  const next = [...s.senderSounds]
+                  ;[next[i - 1], next[i]] = [next[i], next[i - 1]]
+                  void props.onChange({ senderSounds: next })
+                }}
+              >
+                ↑
+              </button>
+              <button type="button" className="ghost small danger" onClick={() => void props.onChange({ senderSounds: s.senderSounds.filter((_, j) => j !== i) })}>
+                Remove
+              </button>
+            </div>
+          </div>
+        ))}
+        <div className="set-add">
+          <button type="button" className="ghost small" onClick={() => void props.onChange({ senderSounds: [...s.senderSounds, { match: '', sound: 'tone:sparkle' }] })}>
+            + Add a sender
           </button>
         </div>
-      ))}
-      <button type="button" className="ghost small fit" onClick={() => void props.onChange({ senderSounds: [...s.senderSounds, { match: '', sound: 'tone:sparkle' }] })}>
-        + Add a sender
-      </button>
+      </Card>
 
-      <h3>Quiet hours</h3>
-      <div className="row">
-        <label className="check">
-          <input type="checkbox" checked={s.quietHours.on} onChange={(e) => void props.onChange({ quietHours: { ...s.quietHours, on: e.target.checked } })} />
-          No sounds from
-        </label>
-        <select value={s.quietHours.start} onChange={(e) => void props.onChange({ quietHours: { ...s.quietHours, start: Number(e.target.value) } })}>
-          {HALF_HOURS.map((h) => (
-            <option key={h} value={h}>
-              {hourLabel(h)}
-            </option>
-          ))}
-        </select>
-        <span>to</span>
-        <select value={s.quietHours.end} onChange={(e) => void props.onChange({ quietHours: { ...s.quietHours, end: Number(e.target.value) } })}>
-          {HALF_HOURS.map((h) => (
-            <option key={h} value={h}>
-              {hourLabel(h)}
-            </option>
-          ))}
-        </select>
-      </div>
-      <p className="hint">Notifications still show, silently.</p>
-      <label className="check">
-        <input type="checkbox" checked={s.soundWhenFocused} onChange={(e) => void props.onChange({ soundWhenFocused: e.target.checked })} />
-        Play sounds while I'm using Letterwing (untick to only hear them when it's in the background)
-      </label>
+      <Card title="Quiet hours">
+        <Row name="No sounds during quiet hours" help="Notifications still show, silently." as="div">
+          <select aria-label="Quiet from" disabled={!s.quietHours.on} value={s.quietHours.start} onChange={(e) => void props.onChange({ quietHours: { ...s.quietHours, start: Number(e.target.value) } })}>
+            {HALF_HOURS.map((h) => (
+              <option key={h} value={h}>
+                {hourLabel(h)}
+              </option>
+            ))}
+          </select>
+          <span>to</span>
+          <select aria-label="Quiet until" disabled={!s.quietHours.on} value={s.quietHours.end} onChange={(e) => void props.onChange({ quietHours: { ...s.quietHours, end: Number(e.target.value) } })}>
+            {HALF_HOURS.map((h) => (
+              <option key={h} value={h}>
+                {hourLabel(h)}
+              </option>
+            ))}
+          </select>
+          <Switch label="Quiet hours" checked={s.quietHours.on} onChange={(on) => void props.onChange({ quietHours: { ...s.quietHours, on } })} />
+        </Row>
+        <Row name="Play sounds while I'm using Letterwing" help="Off: only when it's in the background.">
+          <Switch checked={s.soundWhenFocused} onChange={(soundWhenFocused) => void props.onChange({ soundWhenFocused })} />
+        </Row>
+      </Card>
 
       {files.length > 0 && (
-        <>
-          <h3>Your sound files</h3>
+        <Card title="Your sound files" aside={<AtOnce />}>
           {files.map((f) => (
-            <div key={f} className="row sound-file">
-              <span className="grow">{soundLabel(f)}</span>
-              <button type="button" className="ghost small" onClick={() => void playSound(f, volume).catch((err: Error) => setError(`Couldn't play that sound: ${err.message}`))}>
+            <Row key={f} name={soundLabel(f)} help={used(f) ? 'In use: places that use it play nothing once it is removed.' : undefined} as="div">
+              <button type="button" className="ghost small" aria-label={`Play ${soundLabel(f)}`} onClick={() => void playSound(f, volume).catch((err: Error) => setError(`Couldn't play that sound: ${err.message}`))}>
                 ▶
               </button>
               <button
                 type="button"
                 className="ghost small danger"
-                title={used(f) ? 'In use: places that use it will play nothing until you pick another' : ''}
                 onClick={() =>
                   void api.removeSound(f).then(() => {
                     forgetSound(f)
@@ -245,11 +249,11 @@ export function SoundSettings(props: {
                   })
                 }
               >
-                Remove{used(f) ? ' (in use)' : ''}
+                Remove
               </button>
-            </div>
+            </Row>
           ))}
-        </>
+        </Card>
       )}
     </>
   )

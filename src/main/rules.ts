@@ -118,6 +118,14 @@ export async function moveRule(account: Account, id: string, direction: -1 | 1):
   await g.call(`${RULES}/${b.id}`, { method: 'PATCH', body: JSON.stringify({ sequence: sb }) })
 }
 
+export async function orderRules(account: Account, ids: string[]): Promise<void> {
+  const rules = await fetchRules(account)
+  const order = [...ids.map((id) => rules.find((r) => r.id === id)).filter((r): r is GRule => !!r), ...rules.filter((r) => !ids.includes(r.id))]
+  // Renumber 1, 2, 3…, changing only the rules whose number is different
+  const g = graph(account)
+  for (const [i, r] of order.entries()) if (r.sequence !== i + 1) await g.call(`${RULES}/${r.id}`, { method: 'PATCH', body: JSON.stringify({ sequence: i + 1 }) })
+}
+
 async function fetchRules(account: Account): Promise<GRule[]> {
   const page = await graph(account).call<{ value: GRule[] }>(RULES)
   return [...page.value].sort((a, b) => a.sequence - b.sequence)

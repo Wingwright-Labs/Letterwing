@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { UpdateStatus } from '@shared/types'
 import { api, on } from '../api'
+import { Row, Switch } from './settingsUi'
 
 export function useUpdateStatus(): UpdateStatus | null {
   const [status, setStatus] = useState<UpdateStatus | null>(null)
@@ -49,56 +50,79 @@ function describe(s: UpdateStatus): string {
   }
 }
 
-export function UpdateSettings({ autoUpdate, onAutoUpdate }: { autoUpdate: boolean; onAutoUpdate(v: boolean): void }) {
+/** Settings sidebar, at the bottom: the version, how it stands, and the one thing to do about it */
+export function UpdateNav() {
   const status = useUpdateStatus()
   if (!status) return null
   const busy = status.state === 'checking' || status.state === 'downloading'
+  const short =
+    status.mode === 'disabled'
+      ? 'Development build'
+      : status.state === 'checking'
+        ? 'Checking for updates…'
+        : status.state === 'downloading'
+          ? `Downloading ${status.version}… ${status.progress ?? 0}%`
+          : status.state === 'ready'
+            ? `${status.version} is ready to install`
+            : status.state === 'available' || status.state === 'downloaded'
+              ? `${status.version} is available`
+              : status.state === 'up-to-date'
+                ? 'Up to date'
+                : status.state === 'error'
+                  ? "Couldn't check for updates"
+                  : ''
+  return (
+    <div className="settings-version" title={describe(status)}>
+      <div>
+        Letterwing <b>{status.currentVersion}</b>
+      </div>
+      {short && <small className={status.state === 'error' ? 'error' : 'hint'}>{short}</small>}
+      {status.state === 'ready' || status.state === 'available' || status.state === 'downloaded' ? (
+        <button className="primary small" onClick={() => void api.installUpdate()}>
+          {status.state === 'ready' ? 'Restart & update' : status.state === 'downloaded' ? 'Open installer' : status.assetName ? 'Download' : 'Release page'}
+        </button>
+      ) : (
+        status.mode !== 'disabled' && (
+          <button className="link" disabled={busy} onClick={() => void api.checkForUpdates()}>
+            Check now
+          </button>
+        )
+      )}
+    </div>
+  )
+}
+
+/** Settings → Storage and privacy → Updates. The version itself is at the bottom of the sidebar. */
+export function UpdateSettings({ autoUpdate, onAutoUpdate }: { autoUpdate: boolean; onAutoUpdate(v: boolean): void }) {
+  const status = useUpdateStatus()
+  if (!status) return null
   return (
     <>
-      <div className="row">
-        <span className="grow">
-          Letterwing <b>{status.currentVersion}</b>
-          {status.releaseUrl && status.version && (
-            <button className="link" style={{ marginLeft: 10 }} onClick={() => void api.openReleasePage()}>
-              What's new in {status.version}
+      {status.mode !== 'disabled' && (
+        <Row name="Check for updates automatically" help={describe(status)}>
+          <Switch checked={autoUpdate} onChange={onAutoUpdate} />
+        </Row>
+      )}
+      {status.mode === 'disabled' && <p className="hint">{describe(status)}</p>}
+      {status.releaseUrl && status.version && (
+        <Row name={`What's new in ${status.version}`} as="div">
+          <button className="ghost small" onClick={() => void api.openReleasePage()}>
+            Release notes
+          </button>
+        </Row>
+      )}
+      {status.state === 'downloaded' && (
+        <Row name="Install it yourself" help="Or run this command." as="div" wide>
+          <span className="row">
+            <input className="grow" readOnly aria-label="Install command" value={status.installCommand ?? ''} onFocus={(e) => e.target.select()} />
+            <button className="ghost small" onClick={() => void navigator.clipboard.writeText(status.installCommand ?? '')}>
+              Copy
             </button>
-          )}
-        </span>
-        {status.state === 'downloaded' ? (
-          <>
             <button className="ghost small" onClick={() => void api.showUpdateFile()}>
               Show in folder
             </button>
-            <button className="primary" onClick={() => void api.installUpdate()}>
-              Open installer
-            </button>
-          </>
-        ) : status.state === 'ready' || status.state === 'available' ? (
-          <button className="primary" onClick={() => void api.installUpdate()}>
-            {status.state === 'ready' ? 'Restart & update' : status.assetName ? `Download ${status.version}` : 'Open release page'}
-          </button>
-        ) : (
-          <button className="ghost small" disabled={busy || status.mode === 'disabled'} onClick={() => void api.checkForUpdates()}>
-            {busy ? 'Checking…' : 'Check now'}
-          </button>
-        )}
-      </div>
-      <p className="hint" style={status.state === 'error' ? { color: 'var(--danger)' } : undefined}>
-        {describe(status)}
-      </p>
-      {status.state === 'downloaded' && status.installCommand && (
-        <div className="row">
-          <input className="grow" readOnly value={status.installCommand} onFocus={(e) => e.target.select()} />
-          <button className="ghost small" onClick={() => void navigator.clipboard.writeText(status.installCommand!)}>
-            Copy
-          </button>
-        </div>
-      )}
-      {status.mode !== 'disabled' && (
-        <label className="check">
-          <input type="checkbox" checked={autoUpdate} onChange={(e) => onAutoUpdate(e.target.checked)} />
-          Check for updates automatically
-        </label>
+          </span>
+        </Row>
       )}
     </>
   )

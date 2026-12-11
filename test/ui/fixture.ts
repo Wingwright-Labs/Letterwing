@@ -41,6 +41,8 @@ db.applySync(A, 'Sent', {
   ],
   flagUpdates: [], deletes: [], reset: true, state: 'v:5001:5001:1'
 })
+// A calendar in red, to see "Colour events by: Mailbox" turn it the account's blue
+db.saveCalendars(A, [{ id: 'cal1', name: 'Work calendar', color: '#e5484d', readOnly: false, isDefault: true }])
 for (const i of [0, 1, 2]) {
   const body: MessageBody = {
     key: db.messageKey(A, 'INBOX', String(1000 - i)),

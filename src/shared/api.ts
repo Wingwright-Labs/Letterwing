@@ -195,6 +195,8 @@ export interface Api {
   deleteRule(accountId: string, id: string): Promise<void>
   /** Up (-1) or down (1) in the order rules run */
   moveRule(accountId: string, id: string, direction: -1 | 1): Promise<void>
+  /** Put the rules in this order (dragged into place); rules not listed keep their place after them */
+  orderRules(accountId: string, ids: string[]): Promise<void>
 }
 
 export type ApiMethod = keyof Api
