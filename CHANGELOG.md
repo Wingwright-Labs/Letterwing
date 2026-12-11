@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.40
+
+**New**
+- **Choose which Teams opens your meetings**: Settings → Accounts → Edit → *Open Teams meetings with*. Pick the Teams app, the browser, or on Linux one particular Teams launcher (handy with a separate Teams profile per organisation). *Join* in the calendar uses the event's account.
+- **Colour events by mailbox**: Settings → Calendars → *Colour events by* → *Mailbox* shows each account's events in its badge colour, so you can tell accounts apart at a glance. *Calendar* (the default) works as before.
+
+**Fixes**
+- Linux: joining a Teams meeting no longer fails with "Unknown protocol 'msteams'" when the Teams launcher can't be given the link. The meeting opens in the browser instead. (To open it in the app, its launcher needs `%u` in its Exec line.)
+
 ## 0.1.39
 
 **New**
