@@ -13,7 +13,7 @@ const MAX_INLINE_MIME = 2.8 * 1024 * 1024
 const MAX_SIMPLE_ATTACHMENT = 3 * 1024 * 1024
 const CHUNK = 3_932_160 // multiple of 320 KiB, as upload sessions require
 
-const SELECT = 'subject,from,toRecipients,receivedDateTime,bodyPreview,isRead,flag,hasAttachments,internetMessageId,conversationId'
+const SELECT = 'subject,from,toRecipients,receivedDateTime,bodyPreview,isRead,flag,hasAttachments,internetMessageId,conversationId,categories'
 /**
  * Outlook's hidden "last action" on a message (PidTagLastVerbExecuted): 102 reply, 103 reply all, 104 forward.
  * It's what draws Outlook's replied / forwarded arrows; Graph only gives it when asked for by name.
@@ -35,6 +35,7 @@ type GMessage = {
   conversationId?: string
   parentFolderId?: string
   singleValueExtendedProperties?: { id: string; value: string }[]
+  categories?: string[]
   '@removed'?: unknown
 }
 
@@ -182,6 +183,23 @@ export class GraphConnector implements MailConnector {
       if (e instanceof GraphError && (e.status === 410 || /SyncState|resync/i.test(e.code))) return this.syncFolder(folderId, null, limit)
       throw e
     }
+  }
+
+  /** Outlook categories on a message (replaces the list) */
+  async setCategories(remoteId: string, categories: string[]): Promise<void> {
+    await this.call(`/me/messages/${remoteId}`, { method: 'PATCH', body: JSON.stringify({ categories }) })
+  }
+
+  /** Every message in the mailbox that has a category: the ones older than a sync knows about included */
+  async categorised(): Promise<{ found: Map<string, string[]>; complete: boolean }> {
+    const out = new Map<string, string[]>()
+    let next: string | undefined = `/me/messages?$filter=categories/any(c:c ne '')&$select=id,categories&$top=500`
+    for (let pages = 0; next && pages < 40; pages++) {
+      const page: { value: { id: string; categories: string[] }[]; '@odata.nextLink'?: string } = await this.call(next)
+      for (const m of page.value) out.set(m.id, m.categories)
+      next = page['@odata.nextLink']
+    }
+    return { found: out, complete: !next }
   }
 
   /** Set Outlook's "last action" so Outlook (and Letterwing on other computers) show the arrow too */
@@ -664,6 +682,7 @@ function answeredOf(m: GMessage): RemoteSummary['answered'] {
 function summarise(m: GMessage): RemoteSummary {
   return {
     ...(answeredOf(m) ? { answered: answeredOf(m) } : {}),
+    ...(m.categories ? { categories: m.categories } : {}),
     remoteId: m.id,
     subject: m.subject || '(no subject)',
     from: m.from ? toAddr(m.from) : null,

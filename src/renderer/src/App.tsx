@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ACTIONS, effectiveKeymap, type ActionId } from '@shared/keys'
 import type { MenuItem } from '@shared/api'
-import type { MailtoRequest, OutboxItem } from '@shared/types'
+import type { Category, MailtoRequest, OutboxItem } from '@shared/types'
 import {
   prefKey,
   type Account,
@@ -79,6 +79,8 @@ export function App() {
   const [serverSearch, setServerSearch] = useState<{ busy: boolean; failed: string[] } | null>(null)
   const [status, setStatus] = useState<Record<string, SyncStatus>>({})
   const [dialog, setDialog] = useState<'account' | 'settings' | 'move' | null>(null)
+  const [categories, setCategories] = useState<Record<string, Category[]>>({})
+  const categoryColors = useMemo(() => Object.fromEntries(Object.entries(categories).map(([id, list]) => [id, Object.fromEntries(list.map((c) => [c.name, c.color]))])), [categories])
   /** "What's new" after an update: decided once settings and accounts have loaded, at start only */
   const [whatsNew, setWhatsNew] = useState<{ version: string; text: string }[] | null>(null)
   const whatsNewChecked = useRef(false)
@@ -156,6 +158,8 @@ export function App() {
   const loadAccounts = useCallback(async () => {
     const accs = await api.listAccounts()
     setAccounts(accs)
+    // Outlook categories and their colours, for the list and the Categorise menu (Microsoft 365 only)
+    void Promise.all(accs.filter((a) => a.kind === 'microsoft').map(async (a) => [a.id, await api.listCategories(a.id).catch(() => [])] as const)).then((e) => setCategories(Object.fromEntries(e)))
     const entries = await Promise.all(accs.map(async (a) => [a.id, await api.listFolders(a.id)] as const))
     setFolders(Object.fromEntries(entries))
   }, [])
@@ -616,6 +620,19 @@ export function App() {
       { id: 'read', label: 'Mark as read', enabled: rows.some(isUnread), shortcut: sc('markRead') },
       { id: 'unread', label: 'Mark as unread', enabled: rows.some((r) => !isUnread(r)), shortcut: sc('markUnread') },
       { id: allFlagged ? 'unflag' : 'flag', label: allFlagged ? 'Clear flag' : 'Flag', shortcut: sc('toggleFlag') },
+      ...(accountId && accountById[accountId]?.kind === 'microsoft'
+        ? [
+            {
+              label: 'Categorise',
+              submenu: [
+                ...(categories[accountId] ?? []).map((c) => ({ id: `cat:${c.name}`, label: c.name, checked: rows.every((r) => r.categories?.includes(c.name)) })),
+                ...((categories[accountId] ?? []).length ? [] : [{ label: 'No categories yet (make them in Outlook)', enabled: false }]),
+                SEP,
+                { id: 'cat:*clear', label: 'Clear categories', enabled: rows.some((r) => r.categories?.length) }
+              ]
+            }
+          ]
+        : []),
       SEP,
       accountId
         ? {
@@ -662,6 +679,17 @@ export function App() {
     if (!pick) return
     const all = () => expand(keys)
     if (pick.startsWith('move:')) return void removeAndAdvance((k) => api.moveMessages(k, pick.slice(5)), 'move', keys)
+    if (pick.startsWith('cat:')) {
+      const name = pick.slice(4)
+      const names = name === '*clear' ? [...new Set(rows.flatMap((r) => r.categories ?? []))] : [name]
+      const on = name !== '*clear' && !rows.every((r) => r.categories?.includes(name))
+      return void expand(keys)
+        .then(async (k) => {
+          for (const n of names) await api.setCategory(k, n, on)
+        })
+        .then(() => loadMessages())
+        .catch(fail)
+    }
     if (pick.startsWith('rule') && accountId) {
       const who = sender ?? `${ruleSenders.length} senders`
       const fromName = sender ? single?.from?.name || sender : who
@@ -1406,6 +1434,7 @@ export function App() {
               primary={primary}
               selected={selected}
               accounts={accountById}
+              categoryColors={categoryColors}
               showAccount={view.accountId === null || !!query}
               notice={
                 !query.trim() || !serverSearch

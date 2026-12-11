@@ -42,6 +42,21 @@ assert.deepEqual(db.missingBodies(150, 10).map((m) => m.remoteId), ['12', '11'])
 assert.deepEqual(db.missingBodies(950, 10), [], 'only since the date')
 assert.equal(db.cacheCounts().bodies, 1)
 
+// Categories: kept when a summary doesn't say (IMAP), replaced when it does, found by server id
+{
+  const k = db.messageKey(A, 'INBOX', '12')
+  db.setCategories(k, ['Red category'])
+  db.applySync(A, 'INBOX', { upserts: [msg('12', 900)], flagUpdates: [], deletes: [], reset: false, state: 'v:13:11:0' })
+  assert.deepEqual(db.getMessage(k)!.categories, ['Red category'], 'a summary without categories keeps them')
+  db.applySync(A, 'INBOX', { upserts: [{ ...msg('12', 900), categories: [] }], flagUpdates: [], deletes: [], reset: false, state: 'v:13:11:0' })
+  assert.equal(db.getMessage(k)!.categories, undefined, 'none on the server: none here')
+  assert.equal(db.setCategoriesByRemote(A, new Map([['13', ['Blue']]]), false), 1)
+  assert.deepEqual(db.getMessage(db.messageKey(A, 'INBOX', '13'))!.categories, ['Blue'])
+  assert.deepEqual(db.usedCategories(A), ['Blue'])
+  assert.equal(db.setCategoriesByRemote(A, new Map(), true), 1, 'a complete list clears what was removed elsewhere')
+  assert.deepEqual(db.usedCategories(A), [])
+}
+
 // each connector: where the folder now starts, and "older" can be fetched again
 const account = { id: A, kind: 'imap', name: 'X', email: 'me@x.co.za', label: 'X', color: '#000', auth: 'password' } as Account
 const imap = new ImapConnector(account, async () => ({ pass: 'pw' }))

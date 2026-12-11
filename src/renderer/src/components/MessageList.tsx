@@ -21,6 +21,8 @@ interface Props {
   onEndReached(): void
   /** A line above the list (search progress) */
   notice?: string | null
+  /** Outlook category colours, by account and category name */
+  categoryColors?: Record<string, Record<string, string>>
 }
 
 /** Date groups the user collapsed ("Today", "This week", "March 2026"...), remembered on this computer */
@@ -33,7 +35,7 @@ const loadGroups = (): Set<string> => {
   }
 }
 
-export function MessageList({ messages, primary, selected, accounts, showAccount, loadingMore, onSelect, onOpen, onFlag, onMenu, onEndReached, notice }: Props) {
+export function MessageList({ messages, primary, selected, accounts, showAccount, loadingMore, onSelect, onOpen, onFlag, onMenu, onEndReached, notice, categoryColors }: Props) {
   const listRef = useRef<HTMLDivElement>(null)
   const [shut, setShut] = useState(loadGroups)
   const saveShut = (next: Set<string>) => {
@@ -155,7 +157,14 @@ export function MessageList({ messages, primary, selected, accounts, showAccount
                     {m.hasAttachments && <span title="Has attachments">📎</span>}
                     <span className="date">{shortDate(m.date)}</span>
                   </div>
-                  <div className="subject">{m.subject}</div>
+                  <div className="subject">
+                    {m.categories?.map((c) => (
+                      <span key={c} className="category" style={{ ['--cat' as string]: categoryColors?.[m.accountId]?.[c] ?? '#7a7a7a' }} title={`Category: ${c}`}>
+                        {c}
+                      </span>
+                    ))}
+                    {m.subject}
+                  </div>
                   {m.preview && <div className="preview">{m.preview}</div>}
                 </div>
                 <div className="msg-side">

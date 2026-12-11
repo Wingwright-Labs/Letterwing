@@ -16,7 +16,7 @@ let dbPath = ''
 /** The database file, for its size in Settings */
 export const dbFile = (): string => dbPath
 
-const SCHEMA_VERSION = 5
+const SCHEMA_VERSION = 6
 
 export function openDb(path = join(dataDir(), 'mail.db')): void {
   db = new DatabaseSync(path)
@@ -83,6 +83,11 @@ function migrate(): void {
     if (!cols.includes('answered')) db.exec('ALTER TABLE messages ADD COLUMN answered TEXT')
     db.exec('UPDATE folders SET sync_state = NULL')
   }
+  if (version < 6) {
+    // v6: Outlook categories (JSON list of names). No resync: categorised mail is looked up separately.
+    const cols = (db.prepare('PRAGMA table_info(messages)').all() as Row[]).map((c) => c.name)
+    if (!cols.includes('categories')) db.exec('ALTER TABLE messages ADD COLUMN categories TEXT')
+  }
   db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`)
 }
 
@@ -105,6 +110,7 @@ function toSummary(r: Row): MessageSummary {
     flagged: !!r.flagged,
     hasAttachments: !!r.has_attachments,
     ...(r.answered ? { answered: r.answered as MessageSummary['answered'] } : {}),
+    ...(r.categories && r.categories !== '[]' ? { categories: JSON.parse(r.categories as string) as string[] } : {}),
     messageId: r.message_id as string,
     threadId: (r.thread_id as string) || (r.key as string),
     ...(r.thread_count !== undefined ? { threadCount: r.thread_count as number, threadUnread: (r.thread_unread as number) ?? 0 } : {})
@@ -196,18 +202,20 @@ export function getFolderState(accountId: string, folderId: string): string | nu
 
 function writeSummaries(accountId: string, folderId: string, upserts: RemoteSummary[]): void {
   // A summary that doesn't say whether it was answered (null) keeps what's known
-  const upsert = db.prepare(`INSERT INTO messages (key, account_id, folder_id, remote_id, subject, from_json, to_json, date, preview, unread, flagged, has_attachments, message_id, thread_id, answered)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  // Categories: a summary without them (IMAP: null) keeps what's known; Microsoft's always says ([] for none)
+  const upsert = db.prepare(`INSERT INTO messages (key, account_id, folder_id, remote_id, subject, from_json, to_json, date, preview, unread, flagged, has_attachments, message_id, thread_id, answered, categories)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (key) DO UPDATE SET subject = excluded.subject, from_json = excluded.from_json, to_json = excluded.to_json,
     date = excluded.date, preview = excluded.preview, unread = excluded.unread, flagged = excluded.flagged, has_attachments = excluded.has_attachments,
-    message_id = excluded.message_id, thread_id = excluded.thread_id, answered = COALESCE(excluded.answered, messages.answered)`)
+    message_id = excluded.message_id, thread_id = excluded.thread_id, answered = COALESCE(excluded.answered, messages.answered),
+    categories = COALESCE(excluded.categories, messages.categories)`)
   const delSearch = db.prepare('DELETE FROM search WHERE key = ?')
   const addSearch = db.prepare('INSERT INTO search (key, subject, people, body) VALUES (?, ?, ?, ?)')
   const sent = getFolder(accountId, folderId)?.role === 'sent'
   for (const m of upserts) {
     const key = messageKey(accountId, folderId, m.remoteId)
     upsert.run(key, accountId, folderId, m.remoteId, m.subject, m.from ? JSON.stringify(m.from) : null, JSON.stringify(m.to), m.date,
-      m.preview, m.unread ? 1 : 0, m.flagged ? 1 : 0, m.hasAttachments ? 1 : 0, m.messageId, m.threadId, m.answered ?? null)
+      m.preview, m.unread ? 1 : 0, m.flagged ? 1 : 0, m.hasAttachments ? 1 : 0, m.messageId, m.threadId, m.answered ?? null, m.categories ? JSON.stringify(m.categories) : null)
     const people = [m.from, ...m.to].filter(Boolean).map((a) => `${a!.name} ${a!.address}`).join(' ')
     delSearch.run(key)
     addSearch.run(key, m.subject, people, m.preview)
@@ -612,6 +620,36 @@ export function suggestContacts(prefix: string, limit: number): Contact[] {
 }
 
 /** Mark a message replied to or forwarded (after sending from Letterwing), adding to what it already shows */
+/** Category names used on an account's stored mail */
+export function usedCategories(accountId: string): string[] {
+  const rows = db.prepare("SELECT DISTINCT categories FROM messages WHERE account_id = ? AND categories IS NOT NULL AND categories != '[]'").all(accountId) as Row[]
+  return [...new Set(rows.flatMap((r) => JSON.parse(r.categories as string) as string[]))].sort((a, b) => a.localeCompare(b))
+}
+
+/** Categories set here or found on the server; keys not stored are ignored */
+export function setCategories(key: string, categories: string[]): void {
+  db.prepare('UPDATE messages SET categories = ? WHERE key = ?').run(JSON.stringify(categories), key)
+}
+
+/** Categories for messages found by their server id (a lookup of every categorised message in an account) */
+export function setCategoriesByRemote(accountId: string, found: Map<string, string[]>, complete: boolean): number {
+  const rows = db.prepare('SELECT key, remote_id, categories FROM messages WHERE account_id = ?').all(accountId) as Row[]
+  const up = db.prepare('UPDATE messages SET categories = ? WHERE key = ?')
+  let changed = 0
+  tx(() => {
+    for (const r of rows) {
+      // A complete list also clears categories removed elsewhere; a partial one only adds
+      const cats = found.get(r.remote_id as string)
+      if (!cats && !complete) continue
+      const next = JSON.stringify(cats ?? [])
+      if ((r.categories ?? '[]') === next) continue
+      up.run(next, r.key as string)
+      changed++
+    }
+  })
+  return changed
+}
+
 export function setAnswered(key: string, kind: 'reply' | 'forward'): MessageSummary['answered'] {
   const row = db.prepare('SELECT answered FROM messages WHERE key = ?').get(key) as Row | undefined
   if (!row) return undefined

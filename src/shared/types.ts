@@ -86,6 +86,8 @@ export interface MessageSummary {
   hasAttachments: boolean
   /** Replied to, forwarded, or both (the arrows in the list). Absent: neither, or not known. */
   answered?: 'reply' | 'forward' | 'both'
+  /** Outlook categories (Microsoft 365) */
+  categories?: string[]
   /** RFC 5322 Message-ID, used for threading and to de-duplicate copies across folders */
   messageId: string
   /** Conversation: Graph conversationId, Gmail thread ID, or the root of the References chain */
@@ -391,6 +393,12 @@ export interface UpdateStatus {
   file?: string
   /** Command to install a downloaded Linux package */
   installCommand?: string
+}
+
+/** An Outlook category and its colour */
+export interface Category {
+  name: string
+  color: string
 }
 
 export interface MailTemplate {

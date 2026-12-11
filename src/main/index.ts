@@ -16,6 +16,8 @@ import * as db from './db'
 import { adminConsentUrl, cancelSignIn, signIn, signInAgain, signInAs } from './oauth'
 import * as rules from './rules'
 import { getAutoReplies, setAutoReplies } from './autoReplies'
+import { listCategories, refreshCategorised } from './categories'
+import { GraphConnector } from './connectors/graph'
 import * as store from './store'
 import * as sync from './sync'
 import * as calendar from './calendar'
@@ -656,6 +658,23 @@ const api: Api = {
   async cancelSignIn() {
     cancelSignIn()
   },
+  listCategories: (accountId) => listCategories(account(accountId)),
+  async setCategory(keys, name, on) {
+    const changed = new Set<string>()
+    for (const key of keys) {
+      const m = db.getMessage(key)
+      const acc = m && store.getAccounts().find((a) => a.id === m.accountId)
+      const c = acc && sync.connector(acc)
+      if (!m || !(c instanceof GraphConnector)) continue
+      const now = m.categories ?? []
+      const next = on ? [...new Set([...now, name])] : now.filter((x) => x !== name)
+      if (next.length === now.length && next.every((x, i) => x === now[i])) continue
+      await c.setCategories(m.remoteId, next)
+      db.setCategories(key, next)
+      changed.add(m.accountId)
+    }
+    for (const accountId of changed) send('mail:changed', { accountId })
+  },
   getAutoReplies: (accountId) => getAutoReplies(account(accountId)),
   setAutoReplies: (accountId, replies) => setAutoReplies(account(accountId), replies),
   listRules: (accountId) => rules.listRules(account(accountId)),
@@ -1196,7 +1215,17 @@ app.whenReady().then(() => {
   // Then, in the background, older mail in every folder back to the chosen date (Settings → General)
   sync.onCycle(() => void sync.fillCache())
   sync.onCycle(() => void prefetchBodies())
-  void sync.syncAll().then(() => (void calendar.syncAll(), void sync.fillCache(), void prefetchBodies()))
+  void sync.syncAll().then(() => {
+    void calendar.syncAll()
+    void sync.fillCache()
+    void prefetchBodies()
+    // Categories on older mail (synced mail carries its own)
+    for (const acc of store.getAccounts())
+      void refreshCategorised(acc).then(
+        (any) => any && send('mail:changed', { accountId: acc.id }),
+        (e: Error) => console.warn('[categories]', e.message)
+      )
+  })
   // The Outbox tries again whenever the connection may be back
   setInterval(() => {
     if (outbox.count() && net.isOnline()) void flushOutbox()

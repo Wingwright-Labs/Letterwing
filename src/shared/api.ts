@@ -1,4 +1,4 @@
-import type { Account, MailRule, RulesResult, MailtoRequest, OutboxItem, AccountKind, ServerSettings, CalendarEvent, CalendarInfo, Contact, EventInput, Folder, MessageBody, MessageSummary, NewAccount, Outgoing, OutgoingAttachment, Settings, SyncStatus, UpdateStatus, CacheInfo, AutoReplies, AutoRepliesResult } from './types'
+import type { Account, MailRule, RulesResult, MailtoRequest, OutboxItem, AccountKind, ServerSettings, CalendarEvent, CalendarInfo, Contact, EventInput, Folder, MessageBody, MessageSummary, NewAccount, Outgoing, OutgoingAttachment, Settings, SyncStatus, UpdateStatus, CacheInfo, AutoReplies, AutoRepliesResult, Category } from './types'
 
 /** One entry of a right-click menu. The menu is drawn by the OS; the renderer gets back the id that was clicked. */
 export interface MenuItem {
@@ -159,6 +159,10 @@ export interface Api {
 
   // mail rules
   /** Microsoft 365 automatic replies (out of office) */
+  /** Outlook categories for an account (Microsoft 365), with their colours */
+  listCategories(accountId: string): Promise<Category[]>
+  /** Put a category on messages, or take it off */
+  setCategory(keys: string[], name: string, on: boolean): Promise<void>
   getAutoReplies(accountId: string): Promise<AutoRepliesResult>
   setAutoReplies(accountId: string, replies: AutoReplies): Promise<void>
   listRules(accountId: string): Promise<RulesResult>
