@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.41
+
+**New**
+- **Rule alerts**: a rule that moves mail can now *show a desktop alert* or *play a sound* when it does, like Outlook's *Set notification* (Settings → Rules → edit a rule → *When it moves a message*). Letterwing does this while it's running.
+- **Add a calendar from a link**: *+ Add calendar from a link* in the calendar sidebar takes a calendar someone shared or published as a link (.ics or webcal://).
+
+**Fixes**
+- Switching from the Calendar back to Mail no longer leaves the message list showing old mail (or nothing) until Letterwing is restarted. The list is where you left it.
+- Mail from Outlook no longer has a gap under every line: it's spaced as Outlook shows it.
+
 ## 0.1.40
 
 **New**
