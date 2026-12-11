@@ -243,8 +243,11 @@ export const api: Api = {
     return db.listFolders(accountId)
   },
   async listMessages(accountId, folderId, limit, before) {
+    // A view of an account that was just removed: nothing to show (the app moves to All inboxes)
+    const acc = accountId ? store.getAccounts().find((a) => a.id === accountId) : null
+    if (accountId && !acc) return []
     // Opening a folder that isn't synced in the background: bring it up to date now
-    if (accountId && folderId !== '*inbox' && !before) sync.syncOpened(account(accountId), folderId)
+    if (acc && folderId !== '*inbox' && !before) sync.syncOpened(acc, folderId)
     return db.listMessages(accountId, folderId, limit, before, store.getSettings().conversations)
   },
   async loadOlder(accountId, folderId) {

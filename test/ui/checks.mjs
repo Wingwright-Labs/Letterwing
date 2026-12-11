@@ -20,6 +20,10 @@ export const steps = [
   ['check', ['day headings', `return [...${$$('.day')}].some((d) => /today/i.test(d.textContent)) || 'no Today heading'`]],
   ['check', ['rows are announced to screen readers', `const r = ${$('.msg')}; return (r.getAttribute('role') === 'option' && /Retha/.test(r.getAttribute('aria-label'))) || r.outerHTML.slice(0, 200)`]],
   ['check', ['every control in the main window has a name', unnamed]],
+  // The test account can't reach a server, so its sync error shows: ✕ must close it
+  ['check', ['a sync error shows a banner with ✕', until(`return !!document.querySelector('.banner .banner-close') || 'no banner'`, 15000)]],
+  ['js', `document.querySelector('.banner .banner-close').click()`],
+  ['check', ['✕ closes the banner', until(`return !document.querySelector('.banner') || document.querySelector('.banner').textContent`)]],
   ['js', `${$('.msg')}.click()`],
   ['check', ['clicking a row opens it in the reader', until(`const h = ${$('.reader h1, .reader h2, .reader .subject-line')}; return (!!h && h.textContent.includes('Sure Retha')) || (h ? h.textContent : 'no heading')`)]],
   ['check', ['dark mode keeps emoji colours', until(`const f = ${$('.mail-frame')}; return (!!f && f.srcdoc.includes('lw-emoji')) || 'emoji not marked'`)]],

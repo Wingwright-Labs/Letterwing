@@ -71,6 +71,8 @@ export function App() {
   /** The server part of a search: running, or done (with accounts whose servers couldn't be searched) */
   const [serverSearch, setServerSearch] = useState<{ busy: boolean; failed: string[] } | null>(null)
   const [status, setStatus] = useState<Record<string, SyncStatus>>({})
+  // Sync errors closed with ✕: hidden until the error changes
+  const [dismissed, setDismissed] = useState<Set<string>>(new Set())
   const [dialog, setDialog] = useState<'account' | 'settings' | 'move' | null>(null)
   const [categories, setCategories] = useState<Record<string, Category[]>>({})
   const categoryColors = useMemo(() => Object.fromEntries(Object.entries(categories).map(([id, list]) => [id, Object.fromEntries(list.map((c) => [c.name, c.color]))])), [categories])
@@ -676,7 +678,7 @@ export function App() {
 
   if (!settings) return null
   const syncing = Object.values(status).some((s) => s.state === 'syncing')
-  const errors = Object.values(status).filter((s) => s.state === 'error')
+  const errors = Object.values(status).filter((s) => s.state === 'error' && accountById[s.accountId] && !dismissed.has(`${s.accountId}:${s.message}`))
   const moveAccount = current ? current.accountId : null
 
   const composeView = compose && (
@@ -790,6 +792,18 @@ export function App() {
 
       {(notice || errors.length > 0) && (
         <div className={`banner ${notice && !notice.error ? 'info' : ''}`} role={notice && !notice.error ? 'status' : 'alert'} onClick={() => setNotice(null)}>
+          <button
+            className="banner-close"
+            aria-label="Close"
+            title="Close"
+            onClick={(e) => {
+              e.stopPropagation()
+              if (notice) setNotice(null)
+              else setDismissed(new Set([...dismissed, ...errors.map((s) => `${s.accountId}:${s.message}`)]))
+            }}
+          >
+            ✕
+          </button>
           {notice?.text ??
             errors
               .map((s) => {
