@@ -1,5 +1,6 @@
 // Screen tests: builds the app (unless --no-build), makes a test mailbox, starts Letterwing on it hidden and
 // runs the checks in checks.mjs. Linux without a display: run under xvfb-run.
+// UI_KEYRING=gnome-libsecret (or kwallet6...) uses the real system keyring instead of none; UI_KEEP=1 keeps the test profile.
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -29,7 +30,7 @@ try {
       LETTERWING_CAPTURE: shots,
       LETTERWING_STEPS: JSON.stringify([['wait', 1500], ...steps]),
       LETTERWING_MENU_PICKS: menuPicks.join('|'),
-      LETTERWING_PASSWORD_STORE: 'basic',
+      LETTERWING_PASSWORD_STORE: process.env.UI_KEYRING || 'basic',
       ELECTRON_ENABLE_LOGGING: '0'
     }
   })
@@ -48,7 +49,8 @@ try {
     console.log(`✗ screen tests: ${want - ok} failed. Last screenshot: ${shots}/last.png`)
   }
 } finally {
-  rmSync(profile, { recursive: true, force: true })
+  if (process.env.UI_KEEP) console.log(`test profile kept: ${profile}`)
+  else rmSync(profile, { recursive: true, force: true })
   if (code === 0) rmSync(shots, { recursive: true, force: true })
 }
 process.exit(code)

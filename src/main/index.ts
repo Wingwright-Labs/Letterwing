@@ -18,6 +18,7 @@ import { applyTheme, caller, createWindow, openMailto, mainWindow, pendingMailto
 import { removeTempFiles } from './mail'
 import { checkReminders, flushOutbox, notifyNewMail, prefetchBodies, wakeForScheduled } from './background'
 import { api } from './api'
+import { applyMailEncryption } from './mailCrypto'
 
 useProfileOverride()
 
@@ -79,6 +80,8 @@ app.whenReady().then(() => {
   // (macOS needs a menu for copy/paste, so it keeps one there.)
   if (process.platform !== 'darwin') Menu.setApplicationMenu(null)
   db.openDb()
+  // Before anything reads or stores message text
+  applyMailEncryption()
   sync.init(send, notifyNewMail)
   createWindow()
   calendar.init(send, showWindow)

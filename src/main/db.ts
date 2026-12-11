@@ -1,3 +1,4 @@
+import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
 import type { Address, CalendarEvent, CalendarInfo, Contact, Folder, FolderRole, MessageBody, MessageSummary } from '@shared/types'
@@ -423,16 +424,101 @@ export function getMessage(key: string): MessageSummary | null {
   return r ? toSummary(r) : null
 }
 
+// ---------------------------------------------------------------- encrypted message text (Settings → General)
+
+/**
+ * With "Encrypt mail on this computer" on, message text is stored sealed with AES-256-GCM under a key kept in
+ * the system keyring, and isn't put in the search index. Subjects and senders stay readable, for the list.
+ * Without the key (keyring locked), sealed text reads as not downloaded: it's fetched from the server again.
+ */
+let bodyKey: Buffer | null = null
+let sealBodies = false
+const SEALED = 'enc1:'
+
+export function setBodyEncryption(on: boolean, key: Buffer | null): void {
+  sealBodies = on
+  bodyKey = key
+}
+
+export function seal(text: string, key: Buffer): string {
+  const iv = randomBytes(12)
+  const c = createCipheriv('aes-256-gcm', key, iv)
+  const data = Buffer.concat([c.update(text, 'utf8'), c.final()])
+  return SEALED + Buffer.concat([iv, c.getAuthTag(), data]).toString('base64')
+}
+
+/** Null when it can't be opened (no key, the wrong key, or damaged) */
+export function unseal(stored: string, key: Buffer | null): string | null {
+  if (!stored.startsWith(SEALED)) return stored
+  if (!key) return null
+  try {
+    const raw = Buffer.from(stored.slice(SEALED.length), 'base64')
+    const d = createDecipheriv('aes-256-gcm', key, raw.subarray(0, 12))
+    d.setAuthTag(raw.subarray(12, 28))
+    return Buffer.concat([d.update(raw.subarray(28)), d.final()]).toString('utf8')
+  } catch {
+    return null
+  }
+}
+
+/** The stored text as it is on disk (sealed or not): for tests */
+export function rawBodyForTest(key: string): string | null {
+  return ((db.prepare('SELECT json FROM bodies WHERE key = ?').get(key) as Row | undefined)?.json as string) ?? null
+}
+
+const searchText = (body: MessageBody) => (body.text ?? body.html?.replace(/<[^>]+>/g, ' ') ?? '').slice(0, 200_000)
+
 export function getCachedBody(key: string): MessageBody | null {
   const r = db.prepare('SELECT json FROM bodies WHERE key = ?').get(key) as Row | undefined
-  return r ? (JSON.parse(r.json as string) as MessageBody) : null
+  const json = r ? unseal(r.json as string, bodyKey) : null
+  return json ? (JSON.parse(json) as MessageBody) : null
 }
 
 export function cacheBody(body: MessageBody): void {
+  if (sealBodies) {
+    // No key (keyring locked): keep nothing rather than keep it readable
+    if (!bodyKey) return
+    db.prepare('INSERT OR REPLACE INTO bodies (key, json) VALUES (?, ?)').run(body.key, seal(JSON.stringify(body), bodyKey))
+    return
+  }
   db.prepare('INSERT OR REPLACE INTO bodies (key, json) VALUES (?, ?)').run(body.key, JSON.stringify(body))
   // Index the full text for search now that we have it
-  const text = (body.text ?? body.html?.replace(/<[^>]+>/g, ' ') ?? '').slice(0, 200_000)
-  db.prepare('UPDATE search SET body = ? WHERE key = ?').run(text, body.key)
+  db.prepare('UPDATE search SET body = ? WHERE key = ?').run(searchText(body), body.key)
+}
+
+/**
+ * Brings stored text in line with the setting, a batch at a time: seals readable text (and takes it out of the
+ * search index), or opens sealed text (and indexes it). Returns how many were changed; 0 when done.
+ * Sealed text that can't be opened is dropped, to be downloaded again.
+ */
+export function convertBodies(batch = 200): number {
+  const rows = (
+    sealBodies
+      ? db.prepare(`SELECT key, json FROM bodies WHERE json NOT LIKE '${SEALED}%' LIMIT ?`).all(batch)
+      : db.prepare(`SELECT key, json FROM bodies WHERE json LIKE '${SEALED}%' LIMIT ?`).all(batch)
+  ) as Row[]
+  if (sealBodies && !bodyKey) return 0
+  tx(() => {
+    const put = db.prepare('UPDATE bodies SET json = ? WHERE key = ?')
+    const drop = db.prepare('DELETE FROM bodies WHERE key = ?')
+    const index = db.prepare('UPDATE search SET body = ? WHERE key = ?')
+    for (const r of rows) {
+      const key = r.key as string
+      if (sealBodies) {
+        put.run(seal(r.json as string, bodyKey!), key)
+        index.run('', key)
+        continue
+      }
+      const json = unseal(r.json as string, bodyKey)
+      if (json === null) {
+        drop.run(key)
+        continue
+      }
+      put.run(json, key)
+      index.run(searchText(JSON.parse(json) as MessageBody), key)
+    }
+  })
+  return rows.length
 }
 
 // ---------------------------------------------------------------- local changes

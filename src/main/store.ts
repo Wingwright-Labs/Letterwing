@@ -45,6 +45,7 @@ export const DEFAULT_SETTINGS: Settings = {
   templates: [],
   keepMail: '3m',
   offlineDays: 30,
+  encryptMail: false,
   threadView: 'conversation',
   icsSubscriptions: [],
   hiddenCalendars: [],

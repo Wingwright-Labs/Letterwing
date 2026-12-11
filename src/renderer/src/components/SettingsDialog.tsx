@@ -213,6 +213,7 @@ export function SettingsDialog({ settings, accounts, onChange, onAccountChange, 
               </select>
               <small className="hint">A batch at each sync, newest first, so unread mail opens straight away and can be read without a connection. Junk and Deleted are skipped.</small>
             </label>
+            <EncryptMailSetting settings={settings} onChange={onChange} />
             {settings.conversations && (
               <label>
                 Clicking a conversation shows
@@ -1022,5 +1023,30 @@ function AutoRepliesEditor({ account, onClose }: { account: Account; onClose(): 
         )}
       </div>
     </fieldset>
+  )
+}
+
+/** Encrypt mail on this computer: its own error line, since turning it on needs the system keyring */
+function EncryptMailSetting({ settings, onChange }: { settings: Settings; onChange(patch: Partial<Settings>): Promise<void> }) {
+  const [error, setError] = useState<string | null>(null)
+  return (
+    <div>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={settings.encryptMail}
+          onChange={(e) => {
+            setError(null)
+            onChange({ encryptMail: e.target.checked }).catch((err: Error) => setError(err.message))
+          }}
+        />
+        Encrypt mail on this computer
+      </label>
+      <small className="hint">
+        Message text is stored encrypted, with a key kept in your system keyring, so it can't be read from Letterwing's files without your sign-in. Subjects, senders and the
+        one-line previews stay readable so the list works, and message text isn't searched on this computer (the server search still finds it). Mail already downloaded is converted in the background.
+      </small>
+      {error && <small className="hint error">{error}</small>}
+    </div>
   )
 }

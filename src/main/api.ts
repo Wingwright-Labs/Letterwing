@@ -28,6 +28,7 @@ import { captureMode } from './devcapture'
 import { applyTheme, here, mainWindow, openMessageWindow, send, showMenu, showWindow, takePendingMailto } from './windows'
 import { account, compiled, deliver, editableFolder, fetchAttachment, fromPath, groupByFolder, materialise, movePrefs, refreshFolders, relocate, reportOrMove, safeName, searchWhere, tempFile, withFlags, withSecurity } from './mail'
 import { checkReminders, dropServerDraft, flushOutbox, flushing, playSound, prefetchBodies, snoozedFolder, wakeForScheduled } from './background'
+import { applyMailEncryption, ensureMailKey } from './mailCrypto'
 
 /** What the app's page can ask for (see @shared/api): every call from the renderer lands here */
 
@@ -41,7 +42,9 @@ export const api: Api = {
     return { ...db.cacheCounts(), bytes: (await size(file)) + (await size(`${file}-wal`)), filling: sync.isFilling() }
   },
   async saveSettings(patch) {
+    if (patch.encryptMail) ensureMailKey()
     const s = store.saveSettings(patch)
+    if (patch.encryptMail !== undefined) applyMailEncryption()
     if (patch.theme) applyTheme()
     if (patch.syncInterval) sync.schedule(s.syncInterval)
     if (patch.keepMail) sync.keepMailChanged()

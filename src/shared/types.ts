@@ -298,6 +298,8 @@ export interface Settings {
   keepMail: KeepMail
   /** Also download the full text of mail from the last this-many days in the background, for reading offline (0: only when opened) */
   offlineDays: number
+  /** Store message text encrypted, with a key in the system keyring (subjects and senders stay readable) */
+  encryptMail: boolean
   /** The newest version whose "What's new" was dismissed with Got it (shown again after each update) */
   seenVersion?: string
   /** Saved texts to start a mail or reply with (Templates ▾ in compose, Quick reply in the reader) */
