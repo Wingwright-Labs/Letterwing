@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.42
+
+**New**
+- **Settings, redesigned**: sections in a sidebar (Appearance, Reading, Writing, Notifications, Storage and privacy, Sounds, Keyboard, Accounts, Rules, Calendars), one setting per row in titled cards, switches for on/off, and *What this changes* for the longer explanations. The search, sidebar and buttons stay put while a section scrolls, and the version and update status are at the bottom of the sidebar.
+- **Save and Cancel in Settings**: changes wait for *Save*, and a click outside no longer closes Settings. Closing with unsaved changes asks first. Colours, density and fonts preview as you change them. What can't wait (rules, blocking a sender, signing in again, removing an account, sound files) says *Applies at once*.
+- **Rules**: one row per rule with its folder as a pill and a single ⋯ menu (Edit, Duplicate, Move up/down, Delete). Drag rules to change their order.
+- **Calendars settings**: calendars grouped under their mailbox, square colour markers that follow *Colour events by*, and the default reminder time beside *Reminders*.
+- **Move a folder into another folder**: drop it on the middle of a folder (or on a mailbox heading for the top level). The top and bottom edges still reorder.
+- **Hide folders**: right-click → *Hide folder* (Sync Issues, say). *N hidden folders* under the mailbox shows them again, and right-click → *Unhide folder* brings one back.
+
+**Changes**
+- Favourite folders show a filled ★ in the folder list.
+- The Reply / Reply all / Forward / Original colours buttons under a message's addresses are gone: the toolbar has them.
+
 ## 0.1.41
 
 **New**
