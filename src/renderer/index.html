@@ -3,6 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <title>Letterwing</title>
+    <!-- The development server's two connect-src entries are removed by the build (electron.vite.config.ts,
+         strictCsp), which fails if it can't: installed copies have connect-src 'self' only -->
     <meta
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; frame-src 'self' about:; object-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'self' ws: http://localhost:*"

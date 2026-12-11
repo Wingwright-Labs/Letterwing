@@ -123,6 +123,13 @@ export function MessageList({ messages, primary, selected, accounts, showAccount
                   const keys = selected.has(m.key) ? [...selected] : [m.key]
                   e.dataTransfer.setData(DRAG_TYPE, JSON.stringify(keys))
                   e.dataTransfer.effectAllowed = 'move'
+                  // A small see-through label beside the pointer, not a picture of the whole row over the folders
+                  const ghost = document.createElement('div')
+                  ghost.className = 'drag-ghost'
+                  ghost.textContent = keys.length > 1 ? `📧 ${keys.length} messages` : `📧 ${m.subject || '(no subject)'}`
+                  document.body.appendChild(ghost)
+                  e.dataTransfer.setDragImage(ghost, -14, -10)
+                  setTimeout(() => ghost.remove(), 0)
                 }}
                 onClick={(e) => onSelect(m, e.shiftKey ? 'range' : e.ctrlKey || e.metaKey ? 'toggle' : 'single')}
                 onDoubleClick={() => onOpen(m)}

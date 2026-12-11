@@ -18,17 +18,24 @@ import { api, on } from './api'
 import { AccountDialog } from './components/AccountDialog'
 import { CalendarView, type CalendarHandle } from './components/calendar/CalendarView'
 import { Compose, type ComposeHandle } from './components/Compose'
-import { MessageList } from './components/MessageList'
+import { MessageList as MessageListPane } from './components/MessageList'
 import { MoveDialog } from './components/MoveDialog'
-import { Reader } from './components/Reader'
-import { SettingsDialog, type SettingsTab } from './components/SettingsDialog'
+import { Reader as ReaderPane } from './components/Reader'
+import { SettingsDialog as SettingsPane, type SettingsTab } from './components/SettingsDialog'
 import type { RuleDraft } from './components/RulesSettings'
 import { ColorDialog } from './components/ColorDialog'
 import { GearIcon, MenuIcon, MoonIcon, SunIcon, SyncIcon } from './components/Icons'
 import { OutboxView } from './components/OutboxView'
 import { PromptDialog } from './components/PromptDialog'
 import { colourMenu } from './menus'
-import { Sidebar, sortFolders } from './components/Sidebar'
+import { Sidebar as SidebarPane, sortFolders } from './components/Sidebar'
+import { guarded } from './components/ErrorBoundary'
+
+// A rendering bug in one part shows a message there instead of blanking the window
+const Sidebar = guarded(SidebarPane, 'the folder pane')
+const MessageList = guarded(MessageListPane, 'the message list')
+const Reader = guarded(ReaderPane, 'the reading pane', (p) => p.message?.key)
+const SettingsDialog = guarded(SettingsPane, 'Settings')
 import { useKeymap } from './keymap'
 import { UpdatePill } from './components/Updates'
 import { isBlocked } from '@shared/blocking'

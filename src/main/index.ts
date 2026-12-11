@@ -29,6 +29,7 @@ import { createTray, hasTray, iconPath, setTrayUnread } from './tray'
 import * as sounds from './sounds'
 import { resetBadge, setUnreadBadge } from './badge'
 import { keepWindowState, loadWindowState } from './windowState'
+import { openLink } from './links'
 import { checkForUpdates, getUpdateStatus, initUpdater, installUpdate, openReleasePage, showUpdateFile } from './updater'
 import { captureMode, devServerUrl, runCapture, useProfileOverride } from './devcapture'
 
@@ -115,13 +116,13 @@ function createWindow(): void {
 function guardWindow(w: BrowserWindow): void {
   // Links in mail open in the system browser, never inside the app
   w.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^(https?|mailto):/.test(url)) shell.openExternal(url)
+    void openLink(url)
     return { action: 'deny' }
   })
   w.webContents.on('will-navigate', (e, url) => {
     if (url !== w.webContents.getURL()) {
       e.preventDefault()
-      if (/^(https?|mailto):/.test(url)) shell.openExternal(url)
+      void openLink(url)
     }
   })
   // Text, links and spelling. Fires only where the app didn't show its own menu (it cancels the event when it does),
@@ -533,7 +534,7 @@ const api: Api = {
     return s
   },
   async openExternal(url) {
-    if (/^(https?|mailto):/.test(url)) await shell.openExternal(url)
+    await openLink(url)
   },
   showMenu: (items, at) => showMenu(items, at),
   async confirm({ message, detail, ok }) {
