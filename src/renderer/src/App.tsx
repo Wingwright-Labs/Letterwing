@@ -60,7 +60,8 @@ const UNIFIED: View = { accountId: null, folderId: '*inbox' }
 const FREE_MAIL = new Set(['gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'live.com', 'msn.com', 'yahoo.com', 'icloud.com', 'me.com', 'aol.com', 'proton.me', 'protonmail.com', 'gmx.com', 'gmx.net', 'mail.com', 'zoho.com', 'yandex.com', 'webmail.co.za', 'vodamail.co.za', 'mweb.co.za', 'telkomsa.net'])
 const PAGE = 100
 
-type Notice = { text: string; error: boolean } | null
+/** A message in the banner; `action` adds a button (Undo), `ms` how long it shows */
+type Notice = { text: string; error: boolean; action?: { label: string; run(): void }; ms?: number } | null
 
 export function App() {
   const [settings, setSettings] = useState<Settings | null>(null)
@@ -148,7 +149,7 @@ export function App() {
   // Info messages fade; errors stay until clicked
   useEffect(() => {
     if (!notice || notice.error) return
-    const t = setTimeout(() => setNotice(null), 4000)
+    const t = setTimeout(() => setNotice(null), notice.ms ?? (notice.action ? 8000 : 4000))
     return () => clearTimeout(t)
   }, [notice])
 
@@ -1164,9 +1165,22 @@ export function App() {
       initial={compose.initial}
       accounts={accounts}
       onClose={() => setCompose(null)}
-      onSent={(queued) => {
+      onSent={({ result, id, sendAt }, later) => {
         setCompose(null)
-        say(queued ? "No connection right now: it's in the Outbox and will send itself when you're back online." : 'Sent.')
+        if (result === 'queued') return say("No connection right now: it's in the Outbox and will send itself when you're back online.")
+        if (result === 'sent' || !id || !sendAt) return say('Sent.')
+        const when = new Date(sendAt).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+        // Undo takes it back out of the Outbox and opens it again to change
+        const undo = {
+          label: 'Undo',
+          run: () =>
+            void api.unsendMessage(id).then((m) => {
+              if (m) startCompose(m)
+              else say('Too late: it was already sent.', true)
+            }, fail)
+        }
+        if (later) setNotice({ text: `Scheduled for ${when}. It waits in the Outbox until then.`, error: false, action: undo })
+        else setNotice({ text: 'Sending…', error: false, action: undo, ms: Math.max(1500, sendAt - Date.now()) })
       }}
       onStatus={say}
       hidden={!writing}
@@ -1263,6 +1277,18 @@ export function App() {
                 return s.message?.startsWith(name) ? s.message : `${name}: ${s.message}`
               })
               .join(' · ')}
+          {notice?.action && (
+            <button
+              className="banner-action"
+              onClick={(e) => {
+                e.stopPropagation()
+                setNotice(null)
+                notice.action!.run()
+              }}
+            >
+              {notice.action.label}
+            </button>
+          )}
           {!notice &&
             errors
               .filter((s) => s.needsSignIn && accountById[s.accountId])

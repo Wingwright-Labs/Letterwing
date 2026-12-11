@@ -401,6 +401,15 @@ async function markAnswered(key: string, kind: 'reply' | 'forward'): Promise<voi
   await (acc && sync.connector(acc).markAnswered?.(m.folderId, m.remoteId, kind))?.catch((e: Error) => console.warn('[answered]', e.message))
 }
 
+/** Wake up when the next send-later (or undo-send) message is due, instead of waiting for the 20-second check */
+let wakeTimer: ReturnType<typeof setTimeout> | undefined
+function wakeForScheduled(): void {
+  clearTimeout(wakeTimer)
+  const next = outbox.nextScheduled()
+  if (next === null) return
+  wakeTimer = setTimeout(() => void flushOutbox().then(wakeForScheduled), Math.min(next - Date.now() + 200, 2 ** 31 - 1))
+}
+
 /**
  * Send what's waiting in the Outbox, one at a time. Runs when the connection might be back (every
  * 20 s while anything waits, on wake, after each sync); `force` also retries ones that failed for
@@ -411,14 +420,15 @@ function flushOutbox(force = false, only?: string): Promise<void> {
   if (flushing) return flushing
   flushing = (async () => {
     let sentCount = 0
-    for (const { id, message } of outbox.due(force).filter((x) => !only || x.id === only)) {
+    for (const { id, message, scheduled } of outbox.due(force).filter((x) => !only || x.id === only)) {
       if (!force && !net.isOnline()) break
       try {
         await deliver(message)
         sounds.playFor('sent', message.accountId, playSound)
         outbox.remove(id)
         outbox.cleanUp(id)
-        sentCount++
+        // Send later and undo-send messages went when planned: only mail that was stuck waiting is news
+        if (!scheduled) sentCount++
       } catch (e) {
         outbox.failed(id, e)
       }
@@ -897,23 +907,66 @@ const api: Api = {
     if (drafts) void sync.syncAccount(acc, drafts.id)
     return { ...out, serverDraft }
   },
-  async sendMessage(message) {
+  async unsubscribe(key) {
+    const m = db.getMessage(key)
+    const how = m && (await api.getBody(key)).unsubscribe
+    if (!m || !how) throw new Error("This message doesn't say how to unsubscribe.")
+    if (how.oneClick && how.http) {
+      // RFC 8058: a POST with this exact body, no cookies, nothing else from us
+      const res = await fetch(how.http, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'List-Unsubscribe=One-Click', signal: AbortSignal.timeout(20_000) })
+      if (res.ok) return 'oneClick'
+      if (!how.mailto) {
+        await openLink(how.http)
+        return 'browser'
+      }
+    }
+    if (how.mailto) {
+      const esc = (t: string) => t.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!)
+      await deliver({ accountId: m.accountId, to: [{ name: '', address: how.mailto.to }], cc: [], bcc: [], subject: how.mailto.subject, html: `<p>${esc(how.mailto.body)}</p>`, attachments: [] })
+      return 'email'
+    }
+    await openLink(how.http!)
+    return 'browser'
+  },
+  async sendMessage(message, sendAt) {
+    // Send later, or the seconds to undo a send: it waits in the Outbox (so a restart doesn't lose it)
+    const undo = store.getSettings().undoSendSeconds
+    const at = sendAt && sendAt > Date.now() ? sendAt : undo > 0 ? Date.now() + undo * 1000 : 0
+    if (at) {
+      const item = await outbox.add(message, '', at)
+      send('outbox:changed', {})
+      wakeForScheduled()
+      return { result: 'scheduled', id: item.id, sendAt: at }
+    }
     // No connection: straight to the Outbox rather than a long wait for a timeout
     if (!net.isOnline()) {
       await outbox.add(message, 'No internet connection')
       send('outbox:changed', {})
-      return 'queued'
+      return { result: 'queued' }
     }
     try {
       await deliver(message)
       sounds.playFor('sent', message.accountId, playSound)
-      return 'sent'
+      return { result: 'sent' }
     } catch (e) {
       if (!outbox.isConnectionError(e)) throw e
       await outbox.add(message, (e as Error).message)
       send('outbox:changed', {})
-      return 'queued'
+      return { result: 'queued' }
     }
+  },
+  async unsendMessage(id) {
+    // Gone already (or sending right now): too late to take it back
+    if (flushing && outbox.due(false).some((x) => x.id === id)) await flushing
+    const message = outbox.remove(id)
+    send('outbox:changed', {})
+    return message
+  },
+  async rescheduleOutbox(id, sendAt) {
+    outbox.reschedule(id, sendAt)
+    send('outbox:changed', {})
+    if (!sendAt) await flushOutbox(true, id)
+    else wakeForScheduled()
   },
   async listOutbox() {
     return outbox.list()
@@ -1118,6 +1171,8 @@ app.whenReady().then(() => {
     if (outbox.count() && net.isOnline()) void flushOutbox()
   }, 20_000)
   sync.onCycle(() => void flushOutbox())
+  // Send-later messages from before a restart
+  wakeForScheduled()
   pace.onWake(() => void flushOutbox())
   if (outbox.count()) setTimeout(() => void flushOutbox(), 5_000)
 })

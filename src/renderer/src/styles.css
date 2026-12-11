@@ -667,3 +667,12 @@ button.ghost.strong { border: 1px solid var(--border); font-weight: 600; }
 
 /* The hidden attribute always hides, whatever display a class sets */
 [hidden] { display: none !important; }
+/* One-click unsubscribe, under the sender of mailing-list mail */
+.unsubscribe-bar { display: flex; align-items: center; gap: 8px; padding: 2px 14px 6px; font-size: 12px; }
+.unsubscribe-bar .error-text { color: var(--danger); }
+/* Send with its Send later ▾ */
+.split-button { display: inline-flex; }
+.split-button > button:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.split-button > button.more { border-top-left-radius: 0; border-bottom-left-radius: 0; padding: 0 8px; margin-left: 1px; }
+.send-later-row { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--border); }
+.send-later-row label { display: flex; align-items: center; gap: 8px; }

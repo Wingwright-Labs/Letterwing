@@ -27,15 +27,16 @@ export function OutboxView({ items, accounts, onEdit, onStatus }: Props) {
                 {acc && <> · from {acc.email}</>}
               </div>
               <div className={m.stuck ? 'error' : 'dim'}>
-                {m.stuck ? `Couldn't send: ${m.error}` : m.attempts ? `Waiting for a connection (last try: ${m.error})` : 'Waiting for a connection'} · since {when(m.queuedAt)}
+                {m.sendAt && m.sendAt > Date.now() && !m.stuck
+                  ? `🕓 Sends ${new Date(m.sendAt).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`
+                  : `${m.stuck ? `Couldn't send: ${m.error}` : m.attempts ? `Waiting for a connection (last try: ${m.error})` : 'Waiting for a connection'} · since ${when(m.queuedAt)}`}
               </div>
             </div>
             <div className="outbox-actions">
               <button
                 className="ghost"
                 onClick={() =>
-                  void api
-                    .retryOutbox(m.id)
+                  void (m.sendAt ? api.rescheduleOutbox(m.id, null) : api.retryOutbox(m.id))
                     .then(() => api.listOutbox())
                     .then((left) => (left.some((x) => x.id === m.id) ? onStatus("Still couldn't send it; it stays in the Outbox.", true) : onStatus('Sent.')))
                 }

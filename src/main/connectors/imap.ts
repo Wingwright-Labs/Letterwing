@@ -1,3 +1,4 @@
+import { parseListUnsubscribe } from '@shared/unsubscribe'
 import { checkSecurity } from '../plaintext'
 import { ImapFlow, type FetchMessageObject, type ListResponse, type MessageStructureObject, type SearchObject } from 'imapflow'
 import type { SearchQuery } from '@shared/search'
@@ -257,7 +258,8 @@ export class ImapConnector implements MailConnector {
       messageId: p.messageId ?? '',
       references: typeof p.references === 'string' ? [p.references] : (p.references ?? []),
       replyTo: flatten(p.replyTo),
-      authResults: p.headerLines.filter((h) => h.key === 'authentication-results').map((h) => unfold(h.line.slice(h.line.indexOf(':') + 1)))
+      authResults: p.headerLines.filter((h) => h.key === 'authentication-results').map((h) => unfold(h.line.slice(h.line.indexOf(':') + 1))),
+      unsubscribe: parseListUnsubscribe(header(p.headerLines, 'list-unsubscribe'), header(p.headerLines, 'list-unsubscribe-post'))
     }
   }
 
@@ -538,4 +540,10 @@ export function readableImapError(e: unknown, account: Pick<Account, 'auth' | 'k
     )
   }
   return said && err.message === 'Command failed' ? new Error(`The mail server said: ${said}`) : err
+}
+
+/** One header's value from mailparser's raw header lines */
+function header(lines: readonly { key: string; line: string }[], key: string): string | undefined {
+  const h = lines.find((x) => x.key === key)
+  return h ? unfold(h.line.slice(h.line.indexOf(':') + 1)).trim() : undefined
 }

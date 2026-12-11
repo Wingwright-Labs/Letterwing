@@ -75,6 +75,11 @@ export interface Api {
    * `failed` names accounts whose server search didn't work (offline, or no search there).
    */
   searchServer(query: string, limit: number, scope?: { accountId: string; folderId: string } | null): Promise<{ messages: MessageSummary[]; failed: string[] }>
+  /**
+   * Leave the mailing list a message came from: one-click where the sender supports it, else an unsubscribe
+   * email from the account it came to, else the sender's unsubscribe page in the browser
+   */
+  unsubscribe(key: string): Promise<'oneClick' | 'email' | 'browser'>
   getBody(key: string): Promise<MessageBody>
   setRead(keys: string[], read: boolean): Promise<void>
   setFlagged(keys: string[], flagged: boolean): Promise<void>
@@ -126,7 +131,11 @@ export interface Api {
   /** Saves to the server's Drafts folder; returns the message with its new server copy recorded */
   saveDraft(message: Outgoing): Promise<Outgoing>
   /** 'queued' when there's no connection: it waits in the Outbox and sends itself later */
-  sendMessage(message: Outgoing): Promise<'sent' | 'queued'>
+  sendMessage(message: Outgoing, sendAt?: number): Promise<{ result: 'sent' | 'queued' | 'scheduled'; id?: string; sendAt?: number }>
+  /** Undo send / change a send-later message: it comes back out of the Outbox to edit */
+  unsendMessage(id: string): Promise<Outgoing | null>
+  /** A send-later message: send it now (null) or at another time */
+  rescheduleOutbox(id: string, sendAt: number | null): Promise<void>
   listOutbox(): Promise<OutboxItem[]>
   /** Try the Outbox now (one message, or all of them) */
   retryOutbox(id?: string): Promise<void>

@@ -221,6 +221,17 @@ export function SettingsDialog({ settings, accounts, onChange, onAccountChange, 
             </label>
             <FontSettings settings={settings} onChange={onChange} />
             <label>
+              Undo send
+              <select value={settings.undoSendSeconds} onChange={(e) => void onChange({ undoSendSeconds: Number(e.target.value) })}>
+                <option value={0}>Off: send at once</option>
+                {[5, 10, 20, 30].map((n) => (
+                  <option key={n} value={n}>
+                    {n} seconds to change my mind
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
               Mark messages as read
               <select
                 value={settings.markRead === 'delay' ? `delay:${settings.markReadAfter}` : settings.markRead}

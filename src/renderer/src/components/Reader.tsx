@@ -231,6 +231,32 @@ function MessageCard(props: {
   const [error, setError] = useState<string | null>(null)
   /** This one message as the sender designed it, for the rare email that looks wrong in dark colours */
   const [original, setOriginal] = useState(false)
+  const [unsub, setUnsub] = useState<{ busy?: boolean; done?: string; error?: string }>({})
+  const unsubscribe = async () => {
+    const who = m.from?.name || m.from?.address || 'this sender'
+    const how = body?.unsubscribe
+    if (!how) return
+    const ok = await api.confirm({
+      message: `Unsubscribe from ${who}?`,
+      detail: how.oneClick ? 'Letterwing tells the sender straight away.' : how.mailto ? `Letterwing sends an unsubscribe email to ${how.mailto.to} from this account.` : "The sender's unsubscribe page opens in your browser.",
+      ok: 'Unsubscribe'
+    })
+    if (!ok) return
+    setUnsub({ busy: true })
+    try {
+      const done = await api.unsubscribe(m.key)
+      setUnsub({
+        done:
+          done === 'oneClick'
+            ? `Unsubscribed. It can take the sender a few days to stop.`
+            : done === 'email'
+              ? 'Unsubscribe email sent. It can take the sender a few days to stop.'
+              : "The sender's unsubscribe page opened in your browser: finish there."
+      })
+    } catch (e) {
+      setUnsub({ error: (e as Error).message })
+    }
+  }
 
   useEffect(() => {
     if (!expanded || body) return
@@ -279,6 +305,21 @@ function MessageCard(props: {
           <div>{fullDate(m.date)}</div>
         </div>
       </div>
+      {body?.unsubscribe && (
+        <div className="unsubscribe-bar">
+          {unsub.done ? (
+            <span>✓ {unsub.done}</span>
+          ) : (
+            <>
+              <span className="hint">From a mailing list.</span>
+              <button className="ghost small" disabled={unsub.busy} onClick={() => void unsubscribe()}>
+                {unsub.busy ? 'Unsubscribing…' : 'Unsubscribe'}
+              </button>
+              {unsub.error && <span className="error-text">{unsub.error}</span>}
+            </>
+          )}
+        </div>
+      )}
       {body && (
         <div className="card-actions">
           <button className={"primary"} onClick={() => props.onReply('reply', m, body)}>

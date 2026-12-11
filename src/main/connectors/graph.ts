@@ -1,3 +1,4 @@
+import { parseListUnsubscribe } from '@shared/unsubscribe'
 import type { SearchQuery } from '@shared/search'
 import type { Account, Address, FolderRole, Invite } from '@shared/types'
 import { poll } from '../pace'
@@ -343,7 +344,11 @@ export class GraphConnector implements MailConnector {
       messageId: m.internetMessageId ?? '',
       references: refs,
       replyTo: (m.replyTo ?? []).map(toAddr),
-      authResults: (m.internetMessageHeaders ?? []).filter((h) => h.name.toLowerCase() === 'authentication-results').map((h) => unfold(h.value))
+      authResults: (m.internetMessageHeaders ?? []).filter((h) => h.name.toLowerCase() === 'authentication-results').map((h) => unfold(h.value)),
+      unsubscribe: parseListUnsubscribe(
+        m.internetMessageHeaders?.find((h) => h.name.toLowerCase() === 'list-unsubscribe')?.value,
+        m.internetMessageHeaders?.find((h) => h.name.toLowerCase() === 'list-unsubscribe-post')?.value
+      )
     }
   }
 

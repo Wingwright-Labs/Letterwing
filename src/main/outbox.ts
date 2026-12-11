@@ -60,7 +60,7 @@ export function isConnectionError(e: unknown): boolean {
 }
 
 /** Put a message in the Outbox. Attachments from disk are copied in, so moving or deleting the original doesn't matter. */
-export async function add(message: Outgoing, error: string): Promise<OutboxItem> {
+export async function add(message: Outgoing, error: string, sendAt?: number): Promise<OutboxItem> {
   const id = randomUUID()
   const own = join(dir(), id)
   mkdirSync(own, { recursive: true })
@@ -82,7 +82,8 @@ export async function add(message: Outgoing, error: string): Promise<OutboxItem>
     error,
     stuck: false,
     message: { ...message, attachments },
-    nextAt: 0
+    nextAt: sendAt ?? 0,
+    ...(sendAt ? { sendAt } : {})
   }
   load().push(item)
   save()
@@ -104,12 +105,15 @@ export function cleanUp(id: string): void {
   if (existsSync(own)) rmSync(own, { recursive: true, force: true })
 }
 
-/** Messages to try now: not given up on, and past their back-off. `force` tries everything, stuck ones too. */
-export function due(force: boolean): { id: string; message: Outgoing }[] {
+/**
+ * Messages to try now: not given up on, and past their back-off. `force` tries everything, stuck ones too,
+ * but never a message set to send later before its time (Send now clears that first).
+ */
+export function due(force: boolean): { id: string; message: Outgoing; scheduled: boolean }[] {
   const now = Date.now()
   return load()
-    .filter((x) => force || (!x.stuck && x.nextAt <= now))
-    .map((x) => ({ id: x.id, message: x.message }))
+    .filter((x) => !(x.sendAt && x.sendAt > now) && (force || (!x.stuck && x.nextAt <= now)))
+    .map((x) => ({ id: x.id, message: x.message, scheduled: !!x.sendAt }))
 }
 
 /** A try failed: wait longer next time (30 s, 1, 2, 4... up to 15 minutes); stop retrying by itself on a real error */
@@ -121,6 +125,25 @@ export function failed(id: string, e: unknown): void {
   item.stuck = !isConnectionError(e)
   item.nextAt = Date.now() + Math.min(15 * 60_000, 30_000 * 2 ** (item.attempts - 1))
   save()
+}
+
+/** Send a message set to send later now instead (or at another time) */
+export function reschedule(id: string, sendAt: number | null): boolean {
+  const item = load().find((x) => x.id === id)
+  if (!item) return false
+  if (sendAt) item.sendAt = sendAt
+  else delete item.sendAt
+  item.nextAt = sendAt ?? 0
+  save()
+  return true
+}
+
+/** When the next message set to send later is due, to wake up for it */
+export function nextScheduled(): number | null {
+  const times = load()
+    .map((x) => x.sendAt ?? 0)
+    .filter((t) => t > Date.now())
+  return times.length ? Math.min(...times) : null
 }
 
 /** For tests: forget the in-memory copy so the next call reads the file again */

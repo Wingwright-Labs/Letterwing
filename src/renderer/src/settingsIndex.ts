@@ -16,6 +16,7 @@ export const SETTINGS_INDEX: { tab: SettingsTab; name: string; find: string; wor
   { tab: 'general', name: 'Clicking a conversation shows', find: 'Clicking a conversation shows', words: 'thread newest latest expand' },
   { tab: 'general', name: 'Email colours', find: 'Email colours', words: 'dark emails as designed original' },
   { tab: 'general', name: 'Fonts and size', find: 'App font', words: 'typeface mail font size text' },
+  { tab: 'general', name: 'Undo send', find: 'Undo send', words: 'delay cancel take back sending seconds' },
   { tab: 'general', name: 'Mark messages as read', find: 'Mark messages as read', words: 'unread timer delay seconds minutes' },
   { tab: 'general', name: 'Desktop notifications for new mail', find: 'Desktop notification for new mail', words: 'alerts popups toasts' },
   { tab: 'general', name: 'Hide notifications by themselves', find: 'Hide notifications by themselves', words: 'auto-hide autohide timeout dismiss stay' },

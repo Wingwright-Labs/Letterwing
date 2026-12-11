@@ -1,6 +1,7 @@
 /** Renderer helpers with no window needed: the settings search and picking release notes after an update */
 import assert from 'node:assert/strict'
 import { searchSettings, SETTINGS_INDEX } from '../src/renderer/src/settingsIndex'
+import { sendLaterChoices } from '../src/renderer/src/sendLater'
 import { compareVersions, notesSince, releaseNotes } from '../src/renderer/src/whatsNew'
 
 // Settings search
@@ -20,4 +21,15 @@ assert.deepEqual(notesSince(log, '0.1.9', '0.1.35').map((s) => s.version), ['0.1
 assert.deepEqual(notesSince(log, undefined, '0.1.35').map((s) => s.version), ['0.1.35'], 'unknown: just this one')
 assert.deepEqual(notesSince(log, '0.1.35', '0.1.35'), [])
 assert.equal(notesSince(log, '0.1.34', '0.1.35')[0].text, '- New thing')
+// Send later choices
+{
+  const fri = new Date(2026, 11, 11, 10, 0) // a Friday morning
+  const c = sendLaterChoices(fri)
+  assert.deepEqual(c.map((x) => x.id), ['hour', 'evening', 'tomorrow', 'monday'])
+  assert.equal(new Date(c.find((x) => x.id === 'monday')!.at).getDay(), 1)
+  assert.equal(new Date(c.find((x) => x.id === 'monday')!.at).getDate(), 14)
+  const sunEvening = sendLaterChoices(new Date(2026, 11, 13, 18, 0))
+  assert.deepEqual(sunEvening.map((x) => x.id), ['hour', 'tomorrow'], 'tomorrow is Monday already; too late for this afternoon')
+  assert.ok(c.every((x) => x.at > fri.getTime()))
+}
 console.log('renderer helper tests passed')

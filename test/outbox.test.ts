@@ -50,4 +50,19 @@ assert.ok(outbox.remove(item.id))
 outbox.cleanUp(item.id)
 assert.equal(outbox.count(), 0)
 assert.ok(!existsSync(copied))
+// Send later (and undo send): waits until its time, even for Send now-style forcing; nothing else blocks it
+{
+  const later = await outbox.add({ ...msg, attachments: [] }, '', Date.now() + 3600_000)
+  assert.equal(later.sendAt! > Date.now(), true)
+  assert.equal(outbox.due(false).length, 0)
+  assert.equal(outbox.due(true).length, 0, 'not before its time, even forced')
+  assert.ok(outbox.nextScheduled()! > Date.now())
+  assert.equal(outbox.due(false).length, 0)
+  outbox.reschedule(later.id, null)
+  assert.deepEqual(outbox.due(false).map((x) => [x.id, x.scheduled]), [[later.id, false]], 'Send now: due, as an ordinary message')
+  assert.equal(outbox.nextScheduled(), null)
+  // Undo: it comes back out, ready to edit
+  assert.equal(outbox.remove(later.id)?.subject, 'Quote')
+  assert.equal(outbox.count(), 0)
+}
 console.log('outbox tests passed')

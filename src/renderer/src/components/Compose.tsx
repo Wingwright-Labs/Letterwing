@@ -1,3 +1,4 @@
+import { sendLaterChoices } from '../sendLater'
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import type { Account, Address, Contact, Outgoing, OutgoingAttachment } from '@shared/types'
 import { api } from '../api'
@@ -19,7 +20,7 @@ interface Props {
   accounts: Account[]
   onClose(): void
   /** queued: no connection, so it went to the Outbox */
-  onSent(queued: boolean): void
+  onSent(result: { result: 'sent' | 'queued' | 'scheduled'; id?: string; sendAt?: number }, later: boolean): void
   onStatus(message: string, error?: boolean): void
   /** Stepped aside so another message can be read: stays open (and keeps its undo history), just not shown */
   hidden?: boolean
@@ -88,7 +89,10 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
     return saving.current
   }
 
-  const send = async () => {
+  /** Send later → Pick a date and time: the picker row under the toolbar */
+  const [pickTime, setPickTime] = useState(false)
+  const [pickedTime, setPickedTime] = useState('')
+  const send = async (sendAt?: number) => {
     if (sending.current) return
     const msg = current()
     if (msg.to.length + msg.cc.length + msg.bcc.length === 0) {
@@ -107,9 +111,9 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
     setState('sending')
     try {
       // Use the latest server draft (an autosave may have just finished) so it gets removed after sending
-      const result = await api.sendMessage({ ...msg, serverDraft: latest.current.serverDraft })
+      const result = await api.sendMessage({ ...msg, serverDraft: latest.current.serverDraft }, sendAt)
       dirty.current = false
-      onSent(result === 'queued')
+      onSent(result, !!sendAt)
     } catch (e) {
       sending.current = false
       setState('idle')
@@ -185,9 +189,31 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
   return (
     <div className="compose" style={hidden ? { display: 'none' } : undefined} onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()} onDrop={onDrop}>
       <div className="compose-bar">
-        <button className="primary" onClick={() => void send()} disabled={state === 'sending'} title="Send (Ctrl+Enter)">
-          {state === 'sending' ? 'Sending…' : 'Send'}
-        </button>
+        <span className="split-button">
+          <button className="primary" onClick={() => void send()} disabled={state === 'sending'} title="Send (Ctrl+Enter)">
+            {state === 'sending' ? 'Sending…' : 'Send'}
+          </button>
+          <button
+            className="primary more"
+            disabled={state === 'sending'}
+            title="Send later"
+            aria-label="Send later"
+            onClick={async () => {
+              const choices = sendLaterChoices()
+              const pick = await api.showMenu([
+                { id: 'head', label: 'Send later', enabled: false },
+                ...choices.map((c) => ({ id: c.id, label: c.label })),
+                { type: 'separator' as const },
+                { id: 'pick', label: 'Pick a date and time…' }
+              ])
+              if (pick === 'pick') return setPickTime(true)
+              const c = choices.find((x) => x.id === pick)
+              if (c) void send(c.at)
+            }}
+          >
+            ▾
+          </button>
+        </span>
         <button className="ghost" onClick={async () => addAttachments(await api.pickFiles())}>
           📎 Attach
         </button>
@@ -237,6 +263,33 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
           ✕
         </button>
       </div>
+      {pickTime && (
+        <div className="send-later-row">
+          <label>
+            Send on
+            <input
+              type="datetime-local"
+              value={pickedTime}
+              min={new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 16)}
+              onChange={(e) => setPickedTime(e.target.value)}
+              autoFocus
+            />
+          </label>
+          <button
+            className="primary"
+            disabled={!pickedTime || new Date(pickedTime).getTime() <= Date.now()}
+            onClick={() => {
+              setPickTime(false)
+              void send(new Date(pickedTime).getTime())
+            }}
+          >
+            Schedule
+          </button>
+          <button className="ghost" onClick={() => setPickTime(false)}>
+            Cancel
+          </button>
+        </div>
+      )}
 
       <div className="compose-fields">
         <div className="field">

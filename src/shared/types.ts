@@ -1,3 +1,4 @@
+import type { Unsubscribe } from './unsubscribe'
 import type { Keymap, PresetId } from './keys'
 
 /** How an account connects. Each kind maps to one connector in src/main/connectors. */
@@ -120,6 +121,8 @@ export interface MessageBody {
   authResults?: string[]
   /** Whether the message is really from who it says (worked out from authResults and the sender) */
   security?: SecurityCheck
+  /** A mailing list's way to leave it, from its List-Unsubscribe header */
+  unsubscribe?: Unsubscribe
 }
 
 export interface SecurityCheck {
@@ -293,6 +296,8 @@ export interface Settings {
   keepMail: KeepMail
   /** The newest version whose "What's new" was dismissed with Got it (shown again after each update) */
   seenVersion?: string
+  /** Seconds to change your mind after Send (the message waits in the Outbox); 0 sends at once */
+  undoSendSeconds: number
   /** For markRead 'delay': how many seconds a message stays open before it counts as read */
   markReadAfter: number
   /** Group messages into conversations */
@@ -453,6 +458,8 @@ export interface OutboxItem {
   error: string
   /** Failed for a reason other than the connection: waits for you instead of retrying */
   stuck: boolean
+  /** Sends at this time (send later, or the few seconds you have to undo a send); unset sends when it can */
+  sendAt?: number
 }
 
 /**

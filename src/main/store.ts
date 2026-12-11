@@ -41,6 +41,7 @@ export const DEFAULT_SETTINGS: Settings = {
   conversations: true,
   markRead: 'leave',
   markReadAfter: 5,
+  undoSendSeconds: 5,
   keepMail: '3m',
   threadView: 'conversation',
   icsSubscriptions: [],
