@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.37
+
+**Fixes**
+- Removing an account no longer freezes Letterwing. Deleting its mail from this computer used to take a very long time for big mailboxes; it now takes a moment. If a removal was cut short (for example by quitting), Letterwing finishes it at the next start.
+- Syncs that delete mail are faster too.
+
 ## 0.1.36
 
 **Sending**
