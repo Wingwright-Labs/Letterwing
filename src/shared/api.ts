@@ -107,6 +107,8 @@ export interface Api {
   deleteFolder(accountId: string, folderId: string): Promise<void>
   openAttachment(key: string, attachmentId: string): Promise<void>
   saveAttachment(key: string, attachmentId: string): Promise<boolean>
+  /** Saves messages as .eml or Outlook .msg files (asks where). Returns how many were saved. */
+  saveMessages(keys: string[], format: 'eml' | 'msg'): Promise<number>
   syncNow(accountId?: string): Promise<void>
   syncStatus(): Promise<SyncStatus[]>
   getUpdateStatus(): Promise<UpdateStatus>

@@ -27,6 +27,7 @@ import { checkForUpdates, getUpdateStatus, installUpdate, openReleasePage, showU
 import { captureMode } from './devcapture'
 import { applyTheme, here, mainWindow, openMessageWindow, send, showMenu, showWindow, takePendingMailto } from './windows'
 import { account, compiled, deliver, editableFolder, fetchAttachment, fromPath, groupByFolder, materialise, movePrefs, refreshFolders, relocate, reportOrMove, safeName, searchWhere, tempFile, withFlags, withSecurity } from './mail'
+import { saveMessages } from './saveMail'
 import { checkReminders, dropServerDraft, flushOutbox, flushing, playSound, prefetchBodies, snoozedFolder, wakeForScheduled } from './background'
 import { applyMailEncryption, ensureMailKey } from './mailCrypto'
 import { identitySummary, importIdentity, missingCertificates, removeIdentity } from './smime'
@@ -432,6 +433,7 @@ export const api: Api = {
     const err = await shell.openPath(path)
     if (err) throw new Error(err)
   },
+  saveMessages: (keys, format) => saveMessages(keys, format),
   async saveAttachment(key, attachmentId) {
     const a = await fetchAttachment(key, attachmentId)
     const r = await dialog.showSaveDialog(here()!, { defaultPath: join(app.getPath('downloads'), safeName(a.filename)) })

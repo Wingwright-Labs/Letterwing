@@ -191,7 +191,13 @@ export function appMenus(ctx: MenuContext) {
       ...(single
         ? [
             { id: 'print', label: 'Print…', shortcut: sc('print') },
-            { id: 'printPdf', label: 'Save as PDF…' },
+            { id: 'printPdf', label: 'Save as PDF…' }
+          ]
+        : []),
+      { id: 'saveEml', label: single ? 'Save as EML…' : `Save ${keys.length} as EML…` },
+      { id: 'saveMsg', label: single ? 'Save as MSG (Outlook)…' : `Save ${keys.length} as MSG (Outlook)…` },
+      ...(single
+        ? [
             SEP,
             { id: 'copyFrom', label: 'Copy sender address', enabled: !!single.from?.address },
             { id: 'copySubject', label: 'Copy subject' }
@@ -329,6 +335,15 @@ export function appMenus(ctx: MenuContext) {
       case 'print':
       case 'printPdf':
         return void printMessages([single!], { pdf: pick === 'printPdf', loadRemoteImages: !!settings?.loadRemoteImages }).catch(report('print'))
+      case 'saveEml':
+      case 'saveMsg': {
+        const format = pick === 'saveEml' ? 'eml' : 'msg'
+        if (keys.length > 1) say(`Saving ${keys.length} messages…`)
+        return void api
+          .saveMessages(keys, format)
+          .then((n) => n > 1 && say(`Saved ${n} messages as ${format.toUpperCase()}.`))
+          .catch(report('save the message'))
+      }
       case 'copyFrom':
         return void api.copyText(single!.from!.address)
       case 'copySubject':

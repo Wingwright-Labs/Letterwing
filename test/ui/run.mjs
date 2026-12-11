@@ -36,6 +36,12 @@ try {
   })
   const out = `${r.stdout}\n${r.stderr}`
   const lines = out.split('\n').filter((l) => l.startsWith('[check]'))
+  // The message right-click menu (printed by the run): things that must be in it
+  const menu = out.slice(out.indexOf('[menu]'))
+  for (const [name, id] of [['right-click → Save as EML', 'saveEml'], ['right-click → Save as MSG', 'saveMsg']]) {
+    lines.push(`[check] ${menu.includes(`[${id}]`) ? 'ok' : 'FAIL'} ${name}`)
+    steps.push(['check'])
+  }
   for (const l of lines) console.log(l.replace('[check] ok', '  ✓').replace('[check] FAIL', '  ✗'))
   const want = steps.filter(([k]) => k === 'check').length
   const ok = lines.filter((l) => l.startsWith('[check] ok')).length

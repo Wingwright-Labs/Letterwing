@@ -24,6 +24,8 @@ export interface MailConnector {
    */
   trimState(state: string, oldest: { remoteId: string; date: number } | null, since: number): string
   fetchBody(folderId: string, remoteId: string): Promise<Omit<MessageBody, 'key'>>
+  /** The whole message as the server has it (MIME), for saving as a file */
+  fetchRaw(folderId: string, remoteId: string): Promise<Buffer>
   fetchAttachment(folderId: string, remoteId: string, attachmentId: string): Promise<AttachmentData>
   setFlags(folderId: string, remoteIds: string[], flags: { read?: boolean; flagged?: boolean }): Promise<void>
   move(folderId: string, remoteIds: string[], toFolderId: string): Promise<void>

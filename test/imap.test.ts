@@ -177,6 +177,10 @@ try {
     assert.equal(signed.smime?.signed?.by, 'Jo Bloggs')
     assert.notEqual(signed.smime?.signed?.status, 'bad')
     assert.equal(signed.text?.trim(), 'Signed body')
+    // Saving as a file: the message exactly as stored, signature and all
+    const raw = (await c.fetchRaw('Clients', '1')).toString()
+    assert.match(raw, /multipart\/signed/)
+    assert.match(raw, /Signed body/)
     assert.deepEqual(signed.attachments, [])
   }
   const inv = await c.fetchBody('INBOX', inviteUid)

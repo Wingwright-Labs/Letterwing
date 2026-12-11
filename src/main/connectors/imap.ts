@@ -207,19 +207,23 @@ export class ImapConnector implements MailConnector {
     }
   }
 
-  private async parsed(folderId: string, remoteId: string): Promise<{ p: ParsedMail; smime?: SmimeInfo }> {
+  async fetchRaw(folderId: string, remoteId: string): Promise<Buffer> {
     const c = await this.conn()
     const lock = await c.getMailboxLock(folderId, { readOnly: true })
     try {
       const msg = await c.fetchOne(remoteId, { source: true }, { uid: true })
       if (!msg || !msg.source) throw new Error('Message no longer exists on the server')
-      // Signed or encrypted (S/MIME): the content to show, and what the signature says
-      const opened = openRaw(msg.source, this.account.id)
-      // keepCidLinks: fetchBody embeds inline images itself, so it can cap their size and mark them inline
-      return { p: await simpleParser(opened.mime, { keepCidLinks: true }), ...(opened.info ? { smime: opened.info } : {}) }
+      return msg.source
     } finally {
       lock.release()
     }
+  }
+
+  private async parsed(folderId: string, remoteId: string): Promise<{ p: ParsedMail; smime?: SmimeInfo }> {
+    // Signed or encrypted (S/MIME): the content to show, and what the signature says
+    const opened = openRaw(await this.fetchRaw(folderId, remoteId), this.account.id)
+    // keepCidLinks: fetchBody embeds inline images itself, so it can cap their size and mark them inline
+    return { p: await simpleParser(opened.mime, { keepCidLinks: true }), ...(opened.info ? { smime: opened.info } : {}) }
   }
 
   async fetchBody(folderId: string, remoteId: string) {

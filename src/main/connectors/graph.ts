@@ -440,9 +440,13 @@ export class GraphConnector implements MailConnector {
   }
 
   /** The message as sent (MIME), opened if it's S/MIME */
-  private async rawParsed(remoteId: string): Promise<{ p: ParsedMail; smime?: SmimeInfo }> {
+  async fetchRaw(_folderId: string, remoteId: string): Promise<Buffer> {
     const res = await this.request(`/me/messages/${remoteId}/$value`)
-    const opened = openRaw(Buffer.from(await res.arrayBuffer()), this.account.id)
+    return Buffer.from(await res.arrayBuffer())
+  }
+
+  private async rawParsed(remoteId: string): Promise<{ p: ParsedMail; smime?: SmimeInfo }> {
+    const opened = openRaw(await this.fetchRaw('', remoteId), this.account.id)
     return { p: await simpleParser(opened.mime, { keepCidLinks: true }), ...(opened.info ? { smime: opened.info } : {}) }
   }
 

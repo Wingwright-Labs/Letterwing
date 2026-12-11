@@ -1,0 +1,209 @@
+/**
+ * Outlook .msg files (MS-OXMSG): a compound file (like old .doc files) holding the message's MAPI properties,
+ * one storage per recipient and one per attachment. Only what's needed to open the mail in Outlook (and in
+ * other programs that read .msg) is written: who, when, subject, the text and HTML, headers and attachments.
+ */
+import CFB from 'cfb'
+import type { ParsedMail, AddressObject, EmailAddress } from 'mailparser'
+
+// Property types
+const PT_LONG = 0x0003
+const PT_BOOLEAN = 0x000b
+const PT_SYSTIME = 0x0040
+const PT_UNICODE = 0x001f
+const PT_BINARY = 0x0102
+
+type Value = { type: typeof PT_LONG; v: number } | { type: typeof PT_BOOLEAN; v: boolean } | { type: typeof PT_SYSTIME; v: Date } | { type: typeof PT_UNICODE; v: string } | { type: typeof PT_BINARY; v: Buffer }
+type Props = Map<number, Value>
+
+const long = (v: number): Value => ({ type: PT_LONG, v })
+const bool = (v: boolean): Value => ({ type: PT_BOOLEAN, v })
+const time = (v: Date): Value => ({ type: PT_SYSTIME, v })
+const str = (v: string): Value => ({ type: PT_UNICODE, v })
+const bin = (v: Buffer): Value => ({ type: PT_BINARY, v })
+
+export interface MsgPerson {
+  name: string
+  address: string
+}
+
+export interface MsgInput {
+  subject: string
+  from: MsgPerson | null
+  to: MsgPerson[]
+  cc: MsgPerson[]
+  bcc: MsgPerson[]
+  date: Date | null
+  messageId?: string
+  inReplyTo?: string
+  references?: string
+  /** The message's headers as received */
+  headers: string
+  text: string
+  html: string | null
+  importance: 'high' | 'normal' | 'low'
+  read: boolean
+  attachments: { filename: string; contentType: string; content: Buffer; contentId?: string; inline: boolean }[]
+}
+
+const people = (a: AddressObject | AddressObject[] | undefined): MsgPerson[] =>
+  (Array.isArray(a) ? a : a ? [a] : [])
+    .flatMap((o) => o.value)
+    .flatMap(function flat(e: EmailAddress): EmailAddress[] {
+      return e.group ? e.group.flatMap(flat) : [e]
+    })
+    .filter((e) => e.address)
+    .map((e) => ({ name: e.name || e.address!, address: e.address! }))
+
+/** What a .msg needs, from a parsed message */
+export function msgInputFrom(p: ParsedMail, read: boolean): MsgInput {
+  const imp = String(p.headers.get('importance') ?? p.headers.get('x-priority') ?? '').toLowerCase()
+  const refs = p.references ? (Array.isArray(p.references) ? p.references.join(' ') : p.references) : undefined
+  return {
+    subject: p.subject ?? '',
+    from: people(p.from)[0] ?? null,
+    to: people(p.to),
+    cc: people(p.cc),
+    bcc: people(p.bcc),
+    date: p.date ?? null,
+    messageId: p.messageId,
+    inReplyTo: p.inReplyTo,
+    references: refs,
+    headers: p.headerLines.map((h) => h.line).join('\r\n') + '\r\n',
+    text: p.text ?? '',
+    html: typeof p.html === 'string' ? p.html : null,
+    importance: /high|^1|^2/.test(imp) ? 'high' : /low|^4|^5/.test(imp) ? 'low' : 'normal',
+    read,
+    attachments: p.attachments.map((a, i) => ({
+      filename: a.filename ?? `attachment-${i + 1}`,
+      contentType: a.contentType,
+      content: a.content,
+      contentId: a.contentId?.replace(/^<|>$/g, ''),
+      inline: a.contentDisposition === 'inline' && !!a.contentId
+    }))
+  }
+}
+
+const fileTime = (d: Date): Buffer => {
+  const b = Buffer.alloc(8)
+  b.writeBigUInt64LE((BigInt(d.getTime()) + 11644473600000n) * 10000n)
+  return b
+}
+
+const hex = (n: number, w: number) => n.toString(16).toUpperCase().padStart(w, '0')
+
+/** Writes a property list: fixed values go in the properties stream, the rest in a stream each */
+function writeProps(cfb: CFB.CFB$Container, dir: string, props: Props, header: Buffer): void {
+  const rows: Buffer[] = [header]
+  for (const [id, val] of props) {
+    const row = Buffer.alloc(16)
+    row.writeUInt32LE(((id << 16) | val.type) >>> 0, 0)
+    row.writeUInt32LE(6, 4) // readable | writable
+    switch (val.type) {
+      case PT_LONG:
+        row.writeInt32LE(val.v, 8)
+        break
+      case PT_BOOLEAN:
+        row.writeUInt16LE(val.v ? 1 : 0, 8)
+        break
+      case PT_SYSTIME:
+        fileTime(val.v).copy(row, 8)
+        break
+      default: {
+        const data = val.type === PT_UNICODE ? Buffer.from(val.v, 'utf16le') : val.v
+        CFB.utils.cfb_add(cfb, `${dir}__substg1.0_${hex(id, 4)}${hex(val.type, 4)}`, data)
+        // Strings count their (unwritten) closing null
+        row.writeUInt32LE(data.length + (val.type === PT_UNICODE ? 2 : 0), 8)
+      }
+    }
+    rows.push(row)
+  }
+  CFB.utils.cfb_add(cfb, `${dir}__properties_version1.0`, Buffer.concat(rows))
+}
+
+const display = (list: MsgPerson[]) => list.map((p) => p.name).join('; ')
+
+export function buildMsg(m: MsgInput): Buffer {
+  const cfb = CFB.utils.cfb_new()
+  CFB.utils.cfb_del(cfb, '/\u0001Sh33tJ5')
+
+  const props: Props = new Map()
+  props.set(0x001a, str('IPM.Note')) // message class
+  props.set(0x340d, long(0x00040000)) // store support mask: Unicode
+  props.set(0x0037, str(m.subject)) // subject
+  props.set(0x0e1d, str(m.subject.replace(/^((re|fw|fwd|aw|wg|sv)\s*:\s*)+/i, ''))) // normalised subject
+  props.set(0x0e07, long(m.read ? 1 : 0)) // flags: read
+  props.set(0x0017, long(m.importance === 'high' ? 2 : m.importance === 'low' ? 0 : 1))
+  props.set(0x0e1b, bool(m.attachments.some((a) => !a.inline))) // has attachments
+  if (m.date) {
+    props.set(0x0039, time(m.date)) // sent
+    props.set(0x0e06, time(m.date)) // delivered
+  }
+  if (m.from)
+    for (const [name, type, address, smtp] of [
+      [0x0c1a, 0x0c1e, 0x0c1f, 0x5d01], // sender
+      [0x0042, 0x0064, 0x0065, 0x5d02] // sent representing
+    ]) {
+      props.set(name, str(m.from.name))
+      props.set(type, str('SMTP'))
+      props.set(address, str(m.from.address))
+      props.set(smtp, str(m.from.address))
+    }
+  props.set(0x0e04, str(display(m.to))) // display to
+  props.set(0x0e03, str(display(m.cc))) // display cc
+  props.set(0x0e02, str(display(m.bcc))) // display bcc
+  props.set(0x1000, str(m.text)) // plain text
+  if (m.html) {
+    props.set(0x1013, bin(Buffer.from(m.html, 'utf8'))) // HTML
+    props.set(0x3fde, long(65001)) // ... in UTF-8
+  }
+  props.set(0x007d, str(m.headers)) // internet headers
+  if (m.messageId) props.set(0x1035, str(m.messageId))
+  if (m.inReplyTo) props.set(0x1042, str(m.inReplyTo))
+  if (m.references) props.set(0x1039, str(m.references))
+
+  const recipients = [...m.to.map((p) => [p, 1] as const), ...m.cc.map((p) => [p, 2] as const), ...m.bcc.map((p) => [p, 3] as const)]
+  recipients.forEach(([p, kind], i) => {
+    const r: Props = new Map()
+    r.set(0x0c15, long(kind)) // to / cc / bcc
+    r.set(0x3000, long(i)) // row id
+    r.set(0x0ffe, long(6)) // a mail user
+    r.set(0x3900, long(0))
+    r.set(0x3001, str(p.name))
+    r.set(0x3002, str('SMTP'))
+    r.set(0x3003, str(p.address))
+    r.set(0x39fe, str(p.address))
+    writeProps(cfb, `/__recip_version1.0_#${hex(i, 8)}/`, r, Buffer.alloc(8))
+  })
+
+  m.attachments.forEach((a, i) => {
+    const r: Props = new Map()
+    r.set(0x0ffe, long(7)) // an attachment
+    r.set(0x0e21, long(i)) // number
+    r.set(0x3705, long(1)) // by value
+    r.set(0x3701, bin(a.content))
+    r.set(0x0e20, long(a.content.length))
+    r.set(0x3001, str(a.filename))
+    r.set(0x3704, str(a.filename))
+    r.set(0x3707, str(a.filename))
+    r.set(0x370e, str(a.contentType))
+    if (a.contentId) r.set(0x3712, str(a.contentId))
+    if (a.inline) {
+      r.set(0x7ffe, bool(true)) // hidden: a picture in the text
+      r.set(0x3714, long(4)) // referenced by the HTML
+    }
+    writeProps(cfb, `/__attach_version1.0_#${hex(i, 8)}/`, r, Buffer.alloc(8))
+  })
+
+  // Named properties: none, but the storage must be there
+  for (const s of ['00020102', '00030102', '00040102']) CFB.utils.cfb_add(cfb, `/__nameid_version1.0/__substg1.0_${s}`, Buffer.alloc(0))
+
+  const header = Buffer.alloc(32)
+  header.writeUInt32LE(recipients.length, 8) // next recipient id
+  header.writeUInt32LE(m.attachments.length, 12) // next attachment id
+  header.writeUInt32LE(recipients.length, 16)
+  header.writeUInt32LE(m.attachments.length, 20)
+  writeProps(cfb, '/', props, header)
+
+  return Buffer.from(CFB.write(cfb, { type: 'buffer' }) as Uint8Array)
+}
