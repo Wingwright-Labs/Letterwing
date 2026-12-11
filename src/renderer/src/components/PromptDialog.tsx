@@ -30,7 +30,7 @@ export function PromptDialog({ title, label, initial = '', ok, onSubmit, onClose
 
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
-      <div className="dialog prompt-dialog">
+      <div className="dialog prompt-dialog" role="dialog" aria-modal="true" aria-label={title}>
         <h2>{title}</h2>
         <label>
           {label}

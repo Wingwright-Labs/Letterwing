@@ -117,10 +117,18 @@ export function MessageList(props: Props) {
   useEffect(() => {
     const el = listRef.current
     if (!el) return
-    const ro = new ResizeObserver(readView)
+    // A frame later, so the redraw it causes isn't inside the resize notification (that warns of a loop)
+    let frame = 0
+    const ro = new ResizeObserver(() => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(readView)
+    })
     ro.observe(el)
     readView()
-    return () => ro.disconnect()
+    return () => {
+      ro.disconnect()
+      cancelAnimationFrame(frame)
+    }
   }, [messages.length > 0])
 
   // Measure what was drawn

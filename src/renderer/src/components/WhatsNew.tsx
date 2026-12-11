@@ -47,7 +47,7 @@ function Notes({ text }: { text: string }) {
 export function WhatsNew({ notes, onGotIt, onLater }: { notes: { version: string; text: string }[]; onGotIt(): void; onLater(): void }) {
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onLater()}>
-      <div className="dialog wide whats-new" role="dialog" aria-labelledby="whats-new-title">
+      <div className="dialog wide whats-new" role="dialog" aria-modal="true" aria-labelledby="whats-new-title">
         <h2 id="whats-new-title">What's new in Letterwing {notes[0]?.version}</h2>
         <div className="whats-new-body">
           {notes.map((n) => (

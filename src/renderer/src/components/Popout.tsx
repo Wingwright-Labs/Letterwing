@@ -81,7 +81,7 @@ export function Popout({ messageKey }: { messageKey: string }) {
   return (
     <div className="popout">
       {notice && (
-        <div className={`banner ${notice.error ? '' : 'info'}`} onClick={() => setNotice(null)}>
+        <div className={`banner ${notice.error ? '' : 'info'}`} role={notice.error ? 'alert' : 'status'} onClick={() => setNotice(null)}>
           {notice.text}
         </div>
       )}

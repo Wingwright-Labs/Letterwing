@@ -17,7 +17,7 @@ export function MoveDialog({ folders, currentFolderId, onPick, onClose }: Props)
 
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="dialog move-dialog">
+      <div className="dialog move-dialog" role="dialog" aria-modal="true" aria-label="Move to folder">
         <h2>Move to folder</h2>
         <input
           autoFocus

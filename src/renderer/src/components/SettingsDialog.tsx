@@ -99,7 +99,7 @@ export function SettingsDialog({ settings, accounts, onChange, onAccountChange, 
 
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="dialog wide" ref={body}>
+      <div className="dialog wide" ref={body} role="dialog" aria-modal="true" aria-label="Settings">
         <div className="settings-head">
           <h2>Settings</h2>
           <input
@@ -711,6 +711,7 @@ function BlockedSenders({ list, onChange }: { list: string[]; onChange(patch: Pa
       <div className="row">
         <input
           placeholder="Block an address or domain"
+          aria-label="Block an address or domain"
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => {

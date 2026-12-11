@@ -15,6 +15,9 @@ export function ColorDialog({ title, initial, onPick, onClose }: Props) {
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div
         className="dialog color-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
         onKeyDown={(e) => {
           if (e.key === 'Escape') onClose()
           else if (e.key === 'Enter') onPick(color)

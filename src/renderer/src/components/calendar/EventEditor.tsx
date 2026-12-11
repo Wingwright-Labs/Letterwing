@@ -38,6 +38,9 @@ export function EventEditor({ initial, calendars, accounts, occurrence, onSave, 
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
       <form
         className="dialog wide event-editor"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Event"
         onSubmit={(e) => {
           e.preventDefault()
           void save()

@@ -789,7 +789,7 @@ export function App() {
       </header>
 
       {(notice || errors.length > 0) && (
-        <div className={`banner ${notice && !notice.error ? 'info' : ''}`} onClick={() => setNotice(null)}>
+        <div className={`banner ${notice && !notice.error ? 'info' : ''}`} role={notice && !notice.error ? 'status' : 'alert'} onClick={() => setNotice(null)}>
           {notice?.text ??
             errors
               .map((s) => {

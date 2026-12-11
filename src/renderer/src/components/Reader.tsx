@@ -278,7 +278,12 @@ function MessageCard(props: {
 
   if (!expanded)
     return (
-      <div className="card collapsed" onClick={onToggle}>
+      <div className="card collapsed" role="button" tabIndex={0} aria-expanded={false} aria-label={`${who(m.from)}, ${shortDate(m.date)}: show this message`} onClick={onToggle} onKeyDown={(e) => {
+        if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault()
+          onToggle()
+        }
+      }}>
         <div className="avatar" style={{ ['--h' as string]: hue(m.from?.address ?? '') }}>
           {initials(m.from)}
         </div>
@@ -291,7 +296,12 @@ function MessageCard(props: {
   const files = body?.attachments.filter((a) => !a.inline) ?? []
   return (
     <div className="card">
-      <div className="card-head" onClick={onToggle}>
+      <div className="card-head" role="button" tabIndex={0} aria-expanded onClick={onToggle} onKeyDown={(e) => {
+          if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+            e.preventDefault()
+            onToggle()
+          }
+        }}>
         <div className="avatar big" style={{ ['--h' as string]: hue(m.from?.address ?? '') }}>
           {initials(m.from)}
         </div>

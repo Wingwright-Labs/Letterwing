@@ -5,12 +5,21 @@ const $$ = (sel) => `document.querySelectorAll(${JSON.stringify(sel)})`
 const until = (cond, ms = 5000) =>
   `(async () => { const t = Date.now(); while (Date.now() - t < ${ms}) { const r = (() => { ${cond} })(); if (r === true) return true; await new Promise((f) => setTimeout(f, 100)) } return (() => { ${cond} })() })()`
 
+// Visible controls a screen reader can't name: buttons with no text or label, fields with no label
+const unnamed = `const bad = [...document.querySelectorAll('button, [role=button], a[href], input, select, textarea')].filter((el) => {
+  if (!el.getClientRects().length) return false
+  if (el.matches('input, select, textarea')) return !(el.labels && el.labels.length) && !el.getAttribute('aria-label') && !el.title
+  const n = (el.getAttribute('aria-label') || el.title || el.textContent || '').trim()
+  return !/[\\p{L}\\p{N}]/u.test(n)
+}).map((el) => el.outerHTML.slice(0, 80)); return bad.length === 0 || bad.slice(0, 5)`
+
 export const steps = [
   ['size', '1300x800'],
   ['check', ['the message list shows the mailbox', until(`const n = ${$$('.msg')}.length; return n > 5 || 'rows: ' + n`, 10000)]],
   ['check', ['only the rows on screen are drawn', `const n = ${$$('.msg')}.length; return n < 80 || 'drew ' + n + ' of 300 rows'`]],
   ['check', ['day headings', `return [...${$$('.day')}].some((d) => /today/i.test(d.textContent)) || 'no Today heading'`]],
   ['check', ['rows are announced to screen readers', `const r = ${$('.msg')}; return (r.getAttribute('role') === 'option' && /Retha/.test(r.getAttribute('aria-label'))) || r.outerHTML.slice(0, 200)`]],
+  ['check', ['every control in the main window has a name', unnamed]],
   ['js', `${$('.msg')}.click()`],
   ['check', ['clicking a row opens it in the reader', until(`const h = ${$('.reader h1, .reader h2, .reader .subject-line')}; return (!!h && h.textContent.includes('Sure Retha')) || (h ? h.textContent : 'no heading')`)]],
   ['check', ['dark mode keeps emoji colours', until(`const f = ${$('.mail-frame')}; return (!!f && f.srcdoc.includes('lw-emoji')) || 'emoji not marked'`)]],
@@ -23,6 +32,8 @@ export const steps = [
   ['check', ['right-click → Select all', until(`const a = ${$$('.msg.active')}.length, n = ${$$('.msg')}.length; return a === n || a + ' of ' + n`)]],
   ['js', `${$('[title*="Settings"]')}.click()`],
   ['check', ['Settings opens', until(`return !!${$('.settings-head input')} || 'no settings search'`)]],
+  ['check', ['Settings is announced as a dialog', `return ${$('[role=dialog][aria-label=Settings]')} !== null || 'no dialog role'`]],
+  ['check', ['every control in Settings has a name', unnamed]],
   ['js', `(() => { const i = ${$('.settings-head input')}; const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, 'notif'); i.dispatchEvent(new Event('input', { bubbles: true })) })()`],
   ['check', ['searching Settings finds things', until(`const n = ${$$('.settings-found button, .settings-found li')}.length; return n > 0 || 'no results'`)]],
   ['js', `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`],
@@ -31,6 +42,7 @@ export const steps = [
   ['wait', 400],
   ['js', `[...document.querySelectorAll('button')].find((b) => /new mail/i.test(b.textContent)).click()`],
   ['check', ['New mail opens the editor', until(`return !!${$('.editor[contenteditable="true"], .compose [contenteditable="true"]')} || 'no editor'`)]],
+  ['check', ['every control in the editor has a name', unnamed]],
   ['check', ['the editor has Templates', `return [...document.querySelectorAll('button')].some((b) => /templates/i.test(b.textContent)) || 'no Templates button'`]],
   ['shot', 'last']
 ]

@@ -112,7 +112,7 @@ export function AccountDialog({ onClose, onAdded }: Props) {
   if (!detected)
     return (
       <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
-        <form className="dialog" onSubmit={detect} noValidate>
+        <form className="dialog" role="dialog" aria-modal="true" aria-label="Add an account" onSubmit={detect} noValidate>
           <h2>Add account</h2>
           <label>
             Email address
@@ -141,7 +141,7 @@ export function AccountDialog({ onClose, onAdded }: Props) {
   // Step 2: sign in (Google / Microsoft) or server details (anything else)
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
-      <form className="dialog" onSubmit={add}>
+      <form className="dialog" role="dialog" aria-modal="true" aria-label="Add an account" onSubmit={add}>
         <h2>{email}</h2>
         {!manual && (
           <p className="hint">

@@ -374,6 +374,7 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
         <div className="field">
           <span className="field-label">From</span>
           <select
+            aria-label="From"
             value={out.accountId}
             onChange={(e) => {
               const next = accounts.find((a) => a.id === e.target.value)!
@@ -412,7 +413,7 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
         {showCc && <RecipientField label="Cc" value={out.cc} onChange={(cc) => change({ cc })} />}
         {showBcc && <RecipientField label="Bcc" value={out.bcc} onChange={(bcc) => change({ bcc })} />}
         <div className="field">
-          <input className="subject-input" placeholder="Add a subject" value={out.subject} onChange={(e) => change({ subject: e.target.value })} />
+          <input className="subject-input" aria-label="Subject" placeholder="Add a subject" value={out.subject} onChange={(e) => change({ subject: e.target.value })} />
         </div>
       </div>
 
@@ -466,6 +467,9 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
         ref={editor}
         className={`editor ${bodyLook === 'dark' ? 'dark-view' : bodyLook === 'light' ? 'light-view' : ''}`}
         contentEditable
+        role="textbox"
+        aria-multiline="true"
+        aria-label="Message"
         suppressContentEditableWarning
         spellCheck
         onInput={() => change()}
@@ -541,12 +545,18 @@ export function RecipientField({ label, value, onChange, extra }: { label: strin
         {value.map((a) => (
           <span key={a.address} className={`chip ${isEmail(a.address) ? '' : 'invalid'}`} title={a.address}>
             {a.name || a.address}
-            <button className="chip-x" onClick={() => onChange(value.filter((v) => v !== a))}>
+            <button className="chip-x" aria-label={`Remove ${a.name || a.address}`} onClick={() => onChange(value.filter((v) => v !== a))}>
               ×
             </button>
           </span>
         ))}
         <input
+          aria-label={label}
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={suggestions.length > 0}
+          aria-controls={`suggest-${label}`}
+          aria-activedescendant={suggestions.length ? `suggest-${label}-${active}` : undefined}
           value={text}
           onChange={(e) => {
             const v = e.target.value
@@ -583,10 +593,13 @@ export function RecipientField({ label, value, onChange, extra }: { label: strin
       </div>
       {extra}
       {suggestions.length > 0 && (
-        <div className="suggestions">
+        <div className="suggestions" role="listbox" id={`suggest-${label}`}>
           {suggestions.map((c, i) => (
             <div
               key={c.address}
+              id={`suggest-${label}-${i}`}
+              role="option"
+              aria-selected={i === active}
               className={`suggestion ${i === active ? 'active' : ''}`}
               onMouseDown={(e) => {
                 e.preventDefault()
