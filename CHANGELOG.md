@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.38
+
+**Fixes**
+- Removing an account no longer ends with "Couldn't remove the account: Account not found" (the account was removed; showing its folder afterwards failed).
+- Messages at the top of the window have a ✕ to close them. A closed sync error stays hidden until it changes, and errors from removed accounts no longer show.
+
 ## 0.1.37
 
 **Fixes**
