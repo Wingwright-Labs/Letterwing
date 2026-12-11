@@ -490,6 +490,8 @@ export interface FolderPref {
   color?: string
   /** Position among its sibling folders, once you've dragged them into your own order */
   order?: number
+  /** Left out of the folder list (with its subfolders) until "Show hidden folders"; still synced and searchable */
+  hidden?: boolean
 }
 
 /** Key for per-folder and per-calendar preferences */

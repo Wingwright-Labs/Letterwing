@@ -536,7 +536,7 @@ export function App() {
     setSettingsTab('rules')
     setDialog('settings')
   }
-  const { accountMenu, folderMenu, messageMenu, reorderFolder, setFolderPref, unifiedMenu } = appMenus({ SEP, accountById, anchor, categories, draftRule, expand, fail, folderOf, folders, handMarked, loadAccounts, loadMessages, messages, newRule, open, openMove, remove, removeAndAdvance, reply, report, say, sc, selected, setColorPick, setDialog, setPrimary, setPrompt, setSelected, setSettings, setSettingsTab, setView, settings, view })
+  const { accountMenu, folderMenu, messageMenu, moveFolderInto, reorderFolder, setFolderPref, unifiedMenu } = appMenus({ SEP, accountById, anchor, categories, draftRule, expand, fail, folderOf, folders, handMarked, loadAccounts, loadMessages, messages, newRule, open, openMove, remove, removeAndAdvance, reply, report, say, sc, selected, setColorPick, setDialog, setPrimary, setPrompt, setSelected, setSettings, setSettingsTab, setView, settings, view })
 
   /** A mail link clicked anywhere (Letterwing as the default mail app): a new message, filled in */
   const fromLink = useRef<(link: MailtoRequest) => void>(() => {})
@@ -881,6 +881,7 @@ export function App() {
           onAccountMenu={(e, a) => void accountMenu(e, a)}
           onUnifiedMenu={(e) => void unifiedMenu(e)}
           onReorder={(where, moved, target) => void reorderFolder(where, moved, target).catch(fail)}
+          onMoveInto={(a, f, parent) => void moveFolderInto(a, f, parent).catch(fail)}
           onFavourite={(a, f, on) => {
             const last = Math.max(0, ...Object.values(settings.folderPrefs).map((p) => p.favourite ?? 0))
             void setFolderPref(a, f, { favourite: on ? last + 1 : undefined })

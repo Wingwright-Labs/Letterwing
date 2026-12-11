@@ -235,8 +235,6 @@ function MessageCard(props: {
   const { message: m, account, expanded, onToggle, remoteImages } = props
   const [body, setBody] = useState<MessageBody | null>(null)
   const [error, setError] = useState<string | null>(null)
-  /** This one message as the sender designed it, for the rare email that looks wrong in dark colours */
-  const [original, setOriginal] = useState(false)
   const [unsub, setUnsub] = useState<{ busy?: boolean; done?: string; error?: string }>({})
   const unsubscribe = async () => {
     const who = m.from?.name || m.from?.address || 'this sender'
@@ -337,24 +335,6 @@ function MessageCard(props: {
           )}
         </div>
       )}
-      {body && (
-        <div className="card-actions">
-          <button className={"primary"} onClick={() => props.onReply('reply', m, body)}>
-            ↩ Reply
-          </button>
-          <button className={"ghost strong"} onClick={() => props.onReply('replyAll', m, body)}>
-            ↩↩ Reply all
-          </button>
-          <button className={"ghost strong"} onClick={() => props.onReply('forward', m, body)}>
-            ↪ Forward
-          </button>
-          {props.look?.dark && (
-            <button className="ghost small push-right" onClick={() => setOriginal((o) => !o)} title="Show this email in the colours it was sent with, or in your theme's">
-              {original ? 'Theme colours' : 'Original colours'}
-            </button>
-          )}
-        </div>
-      )}
       {body?.security && (body.security.level === 'danger' || body.security.level === 'warn') && (
         <div className={`security-banner ${body.security.level}`} role="alert">
           <b>{body.security.level === 'danger' ? '⚠ Be careful with this message.' : '⚠ This message may not be what it seems.'}</b>{' '}
@@ -402,7 +382,7 @@ function MessageCard(props: {
       ) : !body ? (
         <div className="reader-loading">Loading…</div>
       ) : (
-        <MailFrame body={body} remoteImages={remoteImages} look={original ? null : props.look} />
+        <MailFrame body={body} remoteImages={remoteImages} look={props.look} />
       )}
     </div>
   )

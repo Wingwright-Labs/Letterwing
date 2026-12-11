@@ -44,6 +44,8 @@ export interface MailConnector {
   emptyFolder(folderId: string): Promise<void>
   createFolder(parentId: string | null, name: string): Promise<void>
   renameFolder(folderId: string, name: string): Promise<void>
+  /** Put the folder (with what's in it) inside another one, or at the top level when parentId is null */
+  moveFolder(folderId: string, parentId: string | null): Promise<void>
   deleteFolder(folderId: string): Promise<void>
   /** Send, and keep a copy in Sent when the server doesn't do that itself */
   send(message: CompiledMessage, sentFolderId: string | null): Promise<void>

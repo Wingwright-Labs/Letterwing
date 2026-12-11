@@ -428,6 +428,14 @@ export function appMenus(ctx: MenuContext) {
     setSettings(await api.saveSettings({ folderPrefs: all }))
   }
 
+  /** A folder dragged into another folder, or onto the mailbox heading (the top level) */
+  const moveFolderInto = async (a: Account, f: Folder, parent: Folder | null) => {
+    // On IMAP servers a moved folder gets a new ID, so step out of it first
+    leaveIfShowing(a.id, f.id)
+    await api.moveFolder(a.id, f.id, parent?.id ?? null)
+    say(parent ? `${f.name} moved into ${parent.name}.` : `${f.name} moved to the top of ${a.email}.`)
+  }
+
   const folderMenu = async (e: React.MouseEvent, a: Account, f: Folder) => {
     e.preventDefault()
     const special = f.role !== 'other'
@@ -471,6 +479,7 @@ export function appMenus(ctx: MenuContext) {
       ...(a.kind === 'microsoft' && f.role !== 'drafts' && f.role !== 'sent' ? [{ id: 'ruleHere', label: `New rule to move mail into ${f.name}…` }, SEP] : []),
       { id: 'new', label: 'New subfolder…' },
       { id: 'rename', label: 'Rename…', enabled: !special },
+      ...(f.role === 'inbox' ? [] : [{ id: 'hide', label: pref?.hidden ? 'Unhide folder' : 'Hide folder' }]),
       { id: 'delete', label: 'Delete folder…', enabled: !special }
     ])
     if (pick === 'ruleHere') return draftRule(a.id, { name: `Into ${f.name}`, moveTo: f.id })
@@ -491,6 +500,9 @@ export function appMenus(ctx: MenuContext) {
       case 'favUp':
       case 'favDown':
         return void moveFavourite(a, f, pick === 'favUp' ? -1 : 1)
+      case 'hide':
+        if (!pref?.hidden) say(`${f.name} is hidden. It's still synced; "hidden folders" under ${a.email} shows it again.`)
+        return void setFolderPref(a, f, { hidden: pref?.hidden ? undefined : true })
       case 'read':
         return markFolderRead(a.id, f.id, f.name)
       case 'sync':
@@ -608,5 +620,5 @@ export function appMenus(ctx: MenuContext) {
     else if (pick === 'sync') void api.syncNow().catch(report('sync'))
   }
 
-  return { accountMenu, folderMenu, messageMenu, reorderFolder, setFolderPref, unifiedMenu }
+  return { accountMenu, folderMenu, messageMenu, moveFolderInto, reorderFolder, setFolderPref, unifiedMenu }
 }

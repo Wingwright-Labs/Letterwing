@@ -587,6 +587,10 @@ export class GraphConnector implements MailConnector {
     await this.call(`/me/mailFolders/${folderId}`, { method: 'PATCH', body: JSON.stringify({ displayName: n }) })
   }
 
+  async moveFolder(folderId: string, parentId: string | null): Promise<void> {
+    await this.call(`/me/mailFolders/${folderId}/move`, { method: 'POST', body: JSON.stringify({ destinationId: parentId ?? 'msgfolderroot' }) })
+  }
+
   async deleteFolder(folderId: string): Promise<void> {
     // Like the web client: the folder goes to Deleted Items with its contents
     await this.call(`/me/mailFolders/${folderId}`, { method: 'DELETE' })

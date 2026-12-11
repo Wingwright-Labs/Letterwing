@@ -37,6 +37,19 @@ import { identitySummary, importIdentity, missingCertificates, removeIdentity } 
 /** The certificate file last chosen in Settings, waiting for its password */
 let smimeFile: string | null = null
 
+/**
+ * After a rename or move: Graph keeps the folder's ID, but on IMAP the folder (and everything under it) has a new
+ * path, so its colour, favourite and other preferences move to the new one.
+ */
+function followFolder(accountId: string, folderId: string, parentId: string | null, name: string): void {
+  const after = db.listFolders(accountId).find((f) => f.parentId === parentId && f.name === name)
+  if (!after || after.id === folderId) return
+  // The hierarchy separator, read off a subfolder's new path ("Projects/Acme" -> "/")
+  const child = db.listFolders(accountId).find((f) => f.parentId === after.id)
+  const sep = child ? child.id.charAt(after.id.length) : null
+  movePrefs(accountId, (id) => (id === folderId ? after.id : sep && id.startsWith(folderId + sep) ? after.id + id.slice(folderId.length) : id))
+}
+
 export const api: Api = {
   async getSettings() {
     return store.getSettings()
@@ -393,14 +406,22 @@ export const api: Api = {
     const acc = account(accountId)
     await sync.connector(acc).renameFolder(folderId, name)
     await refreshFolders(acc)
-    // Graph keeps the ID; on IMAP the folder (and everything under it) has a new path
-    const after = db.listFolders(accountId).find((f) => f.parentId === before.parentId && f.name === name.trim())
-    if (after && after.id !== folderId) {
-      // The hierarchy separator, read off a subfolder's new path ("Projects/Acme" -> "/")
-      const child = db.listFolders(accountId).find((f) => f.parentId === after.id)
-      const sep = child ? child.id.charAt(after.id.length) : null
-      movePrefs(accountId, (id) => (id === folderId ? after.id : sep && id.startsWith(folderId + sep) ? after.id + id.slice(folderId.length) : id))
-    }
+    followFolder(accountId, folderId, before.parentId, name.trim())
+  },
+  async moveFolder(accountId, folderId, parentId) {
+    const before = editableFolder(accountId, folderId)
+    if (parentId === before.parentId) return
+    const all = db.listFolders(accountId)
+    for (let p: string | null = parentId; p; p = all.find((f) => f.id === p)?.parentId ?? null)
+      if (p === folderId) throw new Error(`${before.name} can't go inside itself.`)
+    const into = parentId ? all.find((f) => f.id === parentId) : null
+    if (parentId && !into) throw new Error('That folder no longer exists.')
+    if (all.some((f) => f.parentId === parentId && f.name.toLowerCase() === before.name.toLowerCase()))
+      throw new Error(`${into ? into.name : 'The top level'} already has a folder called ${before.name}.`)
+    const acc = account(accountId)
+    await sync.connector(acc).moveFolder(folderId, parentId)
+    await refreshFolders(acc)
+    followFolder(accountId, folderId, parentId, before.name)
   },
   async deleteFolder(accountId, folderId) {
     editableFolder(accountId, folderId)

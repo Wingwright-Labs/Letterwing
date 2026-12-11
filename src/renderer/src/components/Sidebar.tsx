@@ -32,10 +32,16 @@ interface Props {
   onFavourite(account: Account, folder: Folder, on: boolean): void
   /** A folder dragged onto another in the same list: put it in that one's place */
   onReorder(where: 'fav' | 'tree', moved: { account: Account; folder: Folder }, target: { account: Account; folder: Folder }): void
+  /** A folder dropped onto the middle of another folder (or the account heading: the top level) goes inside it */
+  onMoveInto(account: Account, folder: Folder, parent: Folder | null): void
 }
 
-export function Sidebar({ accounts, folders, status, prefs, drawerOpen, outboxCount, view, onView, onAddAccount, onDropMessages, onFolderMenu, onAccountMenu, onUnifiedMenu, onFavourite, onReorder }: Props) {
+export function Sidebar({ accounts, folders, status, prefs, drawerOpen, outboxCount, view, onView, onAddAccount, onDropMessages, onFolderMenu, onAccountMenu, onUnifiedMenu, onFavourite, onReorder, onMoveInto }: Props) {
   const [dropTarget, setDropTarget] = useState<string | null>(null)
+  /** Dropping on a folder's middle puts the dragged folder inside it; its top and bottom edges reorder */
+  const [dropInto, setDropInto] = useState(false)
+  /** Mailboxes whose hidden folders are on show, to find or unhide them */
+  const [showHidden, setShowHidden] = useState<Set<string>>(new Set())
   /** The folder being dragged to a new place, and which list it's in (folders only move among their siblings) */
   const [dragging, setDragging] = useState<{ where: 'fav' | 'tree'; account: Account; folder: Folder; group: string } | null>(null)
   const orderOf = (accountId: string) => (f: Folder) => prefs[prefKey(accountId, f.id)]?.order
@@ -48,11 +54,26 @@ export function Sidebar({ accounts, folders, status, prefs, drawerOpen, outboxCo
     .filter((x): x is { a: Account; f: Folder; order: number } => x.order !== undefined)
     .sort((x, y) => x.order - y.order)
 
-  const folderButton = (a: Account, f: Folder, depth: number, where: 'fav' | 'tree', tree?: { parent: boolean; inside: number; group: string }) => {
+  /** Can the folder being dragged go inside this one? Not into itself, a folder inside it, or where it already is */
+  const canNest = (a: Account, into: Folder | null): boolean => {
+    if (!dragging || dragging.where !== 'tree' || dragging.account.id !== a.id || dragging.folder.role !== 'other') return false
+    if ((into?.id ?? null) === dragging.folder.parentId) return false
+    const all = folders[a.id] ?? []
+    for (let p: string | null = into?.id ?? null; p; p = all.find((x) => x.id === p)?.parentId ?? null) if (p === dragging.folder.id) return false
+    return true
+  }
+  /** The middle half of a row, rather than its top or bottom edge */
+  const middle = (e: React.DragEvent) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    return e.clientY > r.top + r.height / 4 && e.clientY < r.bottom - r.height / 4
+  }
+
+  const folderButton = (a: Account, f: Folder, depth: number, where: 'fav' | 'tree', tree?: { parent: boolean; inside: number; group: string; hidden?: boolean }) => {
     const id = `${where}${a.id}${f.id}`
     // Favourites all share one list; folders only among their siblings in the same mailbox
     const group = where === 'fav' ? 'fav' : `${a.id}\u0000${tree?.group ?? ''}`
     const canDropFolder = !!dragging && dragging.group === group && dragging.folder.id !== f.id
+    const canMoveInto = where === 'tree' && canNest(a, f)
     const color = prefs[prefKey(a.id, f.id)]?.color
     const key = folderKey(prefKey(a.id, f.id))
     const shut = !!tree?.parent && collapsed.has(key)
@@ -65,7 +86,7 @@ export function Sidebar({ accounts, folders, status, prefs, drawerOpen, outboxCo
           if (e.key === 'ArrowLeft' && !shut) (e.preventDefault(), setCollapsed([key], true))
           if (e.key === 'ArrowRight' && shut) (e.preventDefault(), setCollapsed([key], false))
         }}
-        className={`folder ${view.accountId === a.id && view.folderId === f.id ? 'active' : ''} ${dropTarget === id ? (dragging ? 'drop-place' : 'drop') : ''} ${color ? 'colored' : ''}`}
+        className={`folder ${view.accountId === a.id && view.folderId === f.id ? 'active' : ''} ${dropTarget === id ? (dragging && !dropInto ? 'drop-place' : 'drop') : ''} ${color ? 'colored' : ''} ${tree?.hidden ? 'is-hidden' : ''}`}
         style={{ paddingLeft: 14 + depth * 14, ...(color ? { ['--fc' as string]: color } : {}) }}
         title={where === 'fav' ? `${a.name} (${a.email}) · ${f.name}` : undefined}
         onClick={() => onView({ accountId: a.id, folderId: f.id })}
@@ -79,17 +100,21 @@ export function Sidebar({ accounts, folders, status, prefs, drawerOpen, outboxCo
         onDragEnd={() => (setDragging(null), setDropTarget(null))}
         onDragOver={(e) => {
           const messages = e.dataTransfer.types.includes(DRAG_TYPE)
-          if (!messages && !(e.dataTransfer.types.includes(FOLDER_DRAG) && canDropFolder)) return
+          const folder = e.dataTransfer.types.includes(FOLDER_DRAG)
+          const into = folder && canMoveInto && (!canDropFolder || middle(e))
+          if (!messages && !(folder && (canDropFolder || into))) return
           e.preventDefault()
           e.dataTransfer.dropEffect = 'move'
           setDropTarget(id)
+          setDropInto(into)
         }}
         onDragLeave={() => setDropTarget(null)}
         onDrop={(e) => {
           setDropTarget(null)
           const raw = e.dataTransfer.getData(DRAG_TYPE)
           if (raw) return onDropMessages(JSON.parse(raw) as string[], a.id, f.id)
-          if (dragging && canDropFolder) onReorder(where, dragging, { account: a, folder: f })
+          if (dragging && canMoveInto && (!canDropFolder || middle(e))) onMoveInto(dragging.account, dragging.folder, f)
+          else if (dragging && canDropFolder) onReorder(where, dragging, { account: a, folder: f })
           setDragging(null)
         }}
       >
@@ -182,10 +207,17 @@ export function Sidebar({ accounts, folders, status, prefs, drawerOpen, outboxCo
         const byParent = new Map<string, Folder[]>()
         for (const f of all) if (f.parentId) byParent.set(f.parentId, [...(byParent.get(f.parentId) ?? []), f])
         const inside = (id: string): number => (byParent.get(id) ?? []).reduce((n, c) => n + (c.role === 'sent' || c.role === 'trash' ? 0 : c.unread) + inside(c.id), 0)
+        // Hidden folders (and everything in them) stay out unless they're on show
+        const hiddenCount = all.filter((f) => prefs[prefKey(a.id, f.id)]?.hidden).length
+        const isHidden = (f: Folder): boolean => {
+          for (let p: Folder | undefined = f; p; p = p.parentId ? all.find((x) => x.id === p!.parentId) : undefined) if (prefs[prefKey(a.id, p.id)]?.hidden) return true
+          return false
+        }
+        const showingHidden = showHidden.has(a.id)
         // Leave out everything under a collapsed folder
         const shown: { folder: Folder; depth: number; parent: string | null }[] = []
         let hideBelow = Infinity
-        for (const item of list) {
+        for (const item of showingHidden ? list : list.filter((x) => !isHidden(x.folder))) {
           if (item.depth > hideBelow) continue
           hideBelow = Infinity
           shown.push(item)
@@ -193,7 +225,25 @@ export function Sidebar({ accounts, folders, status, prefs, drawerOpen, outboxCo
         }
         return (
           <section key={a.id} className="account" style={{ ['--acct' as string]: a.color }}>
-            <button className="account-head" aria-expanded={!shutAccount} onClick={() => setCollapsed([accountKey(a.id)], !shutAccount)} onContextMenu={(e) => onAccountMenu(e, a)}>
+            <button
+              className={`account-head ${dropTarget === `acct${a.id}` ? 'drop' : ''}`}
+              aria-expanded={!shutAccount}
+              onClick={() => setCollapsed([accountKey(a.id)], !shutAccount)}
+              onContextMenu={(e) => onAccountMenu(e, a)}
+              // A folder dropped on the mailbox's heading goes to the top level
+              onDragOver={(e) => {
+                if (!e.dataTransfer.types.includes(FOLDER_DRAG) || !canNest(a, null)) return
+                e.preventDefault()
+                e.dataTransfer.dropEffect = 'move'
+                setDropTarget(`acct${a.id}`)
+              }}
+              onDragLeave={() => setDropTarget(null)}
+              onDrop={() => {
+                setDropTarget(null)
+                if (dragging && canNest(a, null)) onMoveInto(dragging.account, dragging.folder, null)
+                setDragging(null)
+              }}
+            >
               <span className="twisty">{shutAccount ? '▸' : '▾'}</span>
               <span className="badge">{a.label}</span>
               {/* The address tells accounts apart (three Gmail accounts would all be called "Gmail") */}
@@ -202,7 +252,24 @@ export function Sidebar({ accounts, folders, status, prefs, drawerOpen, outboxCo
               </span>
               <span className={`dot ${st?.state ?? 'idle'}`} title={st?.message ?? st?.state ?? ''} />
             </button>
-            {!shutAccount && shown.map(({ folder: f, depth, parent }) => folderButton(a, f, depth, 'tree', { parent: parents.has(f.id), inside: parents.has(f.id) ? inside(f.id) : 0, group: parent ?? '' }))}
+            {!shutAccount && shown.map(({ folder: f, depth, parent }) => folderButton(a, f, depth, 'tree', { parent: parents.has(f.id), inside: parents.has(f.id) ? inside(f.id) : 0, group: parent ?? '', hidden: showingHidden && isHidden(f) }))}
+            {!shutAccount && hiddenCount > 0 && (
+              <button
+                className="hidden-folders"
+                aria-pressed={showingHidden}
+                title={showingHidden ? 'Hide them again' : 'Show them, to open or unhide one (right-click → Unhide folder)'}
+                onClick={() =>
+                  setShowHidden((s) => {
+                    const next = new Set(s)
+                    if (next.has(a.id)) next.delete(a.id)
+                    else next.add(a.id)
+                    return next
+                  })
+                }
+              >
+                {showingHidden ? 'Hide hidden folders' : `${hiddenCount} hidden folder${hiddenCount === 1 ? '' : 's'}`}
+              </button>
+            )}
           </section>
         )
       })}

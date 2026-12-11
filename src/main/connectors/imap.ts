@@ -310,6 +310,13 @@ export class ImapConnector implements MailConnector {
     await c.mailboxRename(folderId, box.parentPath ? box.parentPath + delimiter + n : n)
   }
 
+  async moveFolder(folderId: string, parentId: string | null): Promise<void> {
+    const c = await this.conn()
+    const { delimiter, box } = await this.delimiter(c, folderId)
+    if (!box) throw new Error('That folder no longer exists on the server.')
+    await c.mailboxRename(folderId, parentId ? parentId + delimiter + box.name : box.name)
+  }
+
   async deleteFolder(folderId: string): Promise<void> {
     const c = await this.conn()
     await c.mailboxDelete(folderId)

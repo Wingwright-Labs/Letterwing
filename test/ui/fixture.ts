@@ -33,6 +33,14 @@ const msg = (i: number) => {
   }
 }
 db.applySync(A, 'INBOX', { upserts: Array.from({ length: 300 }, (_, i) => msg(i)), flagUpdates: [], deletes: [], reset: true, state: 'v:1000:701:1' })
+// A conversation: my reply to message 1, in Sent (newer than message 1, older than message 0)
+db.applySync(A, 'Sent', {
+  upserts: [
+    { remoteId: '5001', subject: 'Re: Test message 1', from: { name: 'Me', address: 'me@example.test' }, to: [{ name: 'Sipho Dlamini', address: 'sipho@example.test' }], date: now - 2 * 3600_000, preview: 'My reply to message 1', unread: false, flagged: false, hasAttachments: false, messageId: '<r1@example.test>', threadId: '<m1@example.test>' },
+    { remoteId: '5000', subject: 'Re: Test message 1', from: { name: 'Me', address: 'me@example.test' }, to: [{ name: 'Sipho Dlamini', address: 'sipho@example.test' }], date: now - 30 * 3600_000, preview: 'An earlier reply to message 1', unread: false, flagged: false, hasAttachments: false, messageId: '<r0@example.test>', threadId: '<m1@example.test>' }
+  ],
+  flagUpdates: [], deletes: [], reset: true, state: 'v:5001:5001:1'
+})
 for (const i of [0, 1, 2]) {
   const body: MessageBody = {
     key: db.messageKey(A, 'INBOX', String(1000 - i)),

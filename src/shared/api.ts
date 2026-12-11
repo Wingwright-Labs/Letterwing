@@ -106,6 +106,8 @@ export interface Api {
   emptyFolder(accountId: string, folderId: string): Promise<void>
   createFolder(accountId: string, parentId: string | null, name: string): Promise<void>
   renameFolder(accountId: string, folderId: string, name: string): Promise<void>
+  /** Put a folder inside another (null: at the top of the mailbox) */
+  moveFolder(accountId: string, folderId: string, parentId: string | null): Promise<void>
   /** Deletes the folder and everything in it */
   deleteFolder(accountId: string, folderId: string): Promise<void>
   openAttachment(key: string, attachmentId: string): Promise<void>

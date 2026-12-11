@@ -41,6 +41,15 @@ export const steps = [
   ['check', ['dark mode keeps emoji colours', until(`const f = ${$('.mail-frame')}; return (!!f && f.srcdoc.includes('lw-emoji')) || 'emoji not marked'`)]],
   ['js', `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))`],
   ['check', ['arrow down moves to the next message', until(`const p = ${$('.msg.primary')}; return (!!p && /Test message 1(?!\\d)/.test(p.textContent)) || (p ? p.textContent.slice(0, 80) : 'none')`)]],
+  ['check', ['the reader shows the whole conversation', until(`const n = ${$$('.reader .card')}.length; return n === 3 || n + ' messages'`)]],
+  ['check', ['no second row of Reply buttons under the addresses', `return !${$('.reader .card-actions')} || 'card buttons still there'`]],
+  ['js', `${$('.msg.primary')}.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`],
+  ['wait', 2500],
+  ['window', 'popout'],
+  ['check', ['a message window shows the whole conversation', until(`const n = ${$$('.reader .card')}.length; return n === 3 || n + ' messages'`)]],
+  ['js', 'window.close()'],
+  ['window', 'main'],
+  ['wait', 300],
   ['js', `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))`],
   ['check', ['a signed message says who signed it', until(`const b = ${$('.smime-bar')}; return (!!b && /Signed by Anna Smit, but/.test(b.textContent) && b.classList.contains('warning')) || (b ? b.textContent : 'no signature line')`)]],
   ['js', `[...${$$('.day')}].find((d) => /today/i.test(d.textContent)).click()`],
@@ -48,6 +57,16 @@ export const steps = [
   ['js', `[...${$$('.day')}].find((d) => /today/i.test(d.textContent)).click()`],
   ['js', `${$$('.msg')}[2].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 400, clientY: 300 }))`],
   ['check', ['right-click → Select all', until(`const a = ${$$('.msg.active')}.length, n = ${$$('.msg')}.length; return a === n || a + ' of ' + n`)]],
+  // Folders: hide and unhide, and the favourite star
+  ['js', `[...document.querySelectorAll('.account .folder')].find((f) => /Projects/.test(f.textContent)).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))`],
+  ['check', ['right-click → Hide folder takes it out of the list', until(`return (![...document.querySelectorAll('.account .folder')].find((f) => /Projects/.test(f.textContent)) && /1 hidden folder/.test(document.querySelector('.hidden-folders')?.textContent)) || 'still listed'`)]],
+  ['js', `document.querySelector('.hidden-folders').click()`],
+  ['check', ['"1 hidden folder" shows it again, faded', until(`const f = [...document.querySelectorAll('.account .folder')].find((f) => /Projects/.test(f.textContent)); return (!!f && f.classList.contains('is-hidden')) || 'not shown'`)]],
+  ['js', `[...document.querySelectorAll('.account .folder')].find((f) => /Projects/.test(f.textContent)).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))`],
+  ['check', ['right-click → Unhide folder', until(`return (!document.querySelector('.hidden-folders') && !![...document.querySelectorAll('.account .folder')].find((f) => /Projects/.test(f.textContent)) && ![...document.querySelectorAll('.account .folder')].find((f) => /Projects/.test(f.textContent)).classList.contains('is-hidden')) || 'still hidden'`)]],
+  ['js', `[...document.querySelectorAll('.account .folder')].find((f) => /Projects/.test(f.textContent)).querySelector('.pin').click()`],
+  ['check', ['a favourite folder shows a filled star', until(`const p = [...document.querySelectorAll('.account .folder')].find((f) => /Projects/.test(f.textContent)).querySelector('.pin'); return (p.textContent === '★' && getComputedStyle(p).visibility === 'visible') || p.textContent + ' ' + getComputedStyle(p).visibility`)]],
+  ['js', `[...document.querySelectorAll('.account .folder')].find((f) => /Projects/.test(f.textContent)).querySelector('.pin').click()`],
   ['js', `${$('[title*="Settings"]')}.click()`],
   ['check', ['Settings opens', until(`return !!${$('.settings-head input')} || 'no settings search'`)]],
   ['check', ['Settings is announced as a dialog', `return ${$('[role=dialog][aria-label=Settings]')} !== null || 'no dialog role'`]],
@@ -76,4 +95,4 @@ export const steps = [
   ['shot', 'last']
 ]
 // Right-click menu answers, in order (capture runs only)
-export const menuPicks = ['selectAll']
+export const menuPicks = ['selectAll', 'hide', 'hide']
