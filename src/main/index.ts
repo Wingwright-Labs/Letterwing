@@ -28,6 +28,7 @@ import { parseQuery, type SearchQuery } from '@shared/search'
 import { createTray, hasTray, iconPath, setTrayUnread } from './tray'
 import * as sounds from './sounds'
 import { resetBadge, setUnreadBadge } from './badge'
+import { keepWindowState, loadWindowState } from './windowState'
 import { checkForUpdates, getUpdateStatus, initUpdater, installUpdate, openReleasePage, showUpdateFile } from './updater'
 import { captureMode, devServerUrl, runCapture, useProfileOverride } from './devcapture'
 
@@ -53,9 +54,12 @@ function applyTheme(): void {
 }
 
 function createWindow(): void {
+  // Where it was last time (not in capture mode: screenshots want the same size every run)
+  const last = captureMode ? null : loadWindowState()
   win = new BrowserWindow({
-    width: 1480,
-    height: 920,
+    width: last?.width ?? 1480,
+    height: last?.height ?? 920,
+    ...(last?.x !== undefined ? { x: last.x, y: last.y } : {}),
     // Small on purpose: tiling window managers size windows freely, and the layout adapts down to phone-like widths
     minWidth: 360,
     minHeight: 400,
@@ -67,7 +71,12 @@ function createWindow(): void {
     webPreferences: { preload: join(__dirname, '../preload/index.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, offscreen: captureMode, devTools: !app.isPackaged }
   })
   if (captureMode) win.webContents.once('did-finish-load', () => void runCapture(win!))
-  else win.once('ready-to-show', () => win?.show())
+  else
+    win.once('ready-to-show', () => {
+      if (last?.maximized) win?.maximize()
+      win?.show()
+    })
+  if (!captureMode) keepWindowState(win)
   guardWindow(win)
   win.webContents.on('before-input-event', (_e, input) => {
     if (input.type !== 'keyDown') return
@@ -510,10 +519,16 @@ const api: Api = {
   async getSettings() {
     return store.getSettings()
   },
+  async cacheInfo() {
+    const size = async (p: string) => (await stat(p).catch(() => null))?.size ?? 0
+    const file = db.dbFile()
+    return { ...db.cacheCounts(), bytes: (await size(file)) + (await size(`${file}-wal`)), filling: sync.isFilling() }
+  },
   async saveSettings(patch) {
     const s = store.saveSettings(patch)
     if (patch.theme) applyTheme()
     if (patch.syncInterval) sync.schedule(s.syncInterval)
+    if (patch.keepMail) sync.keepMailChanged()
     if (patch.icsSubscriptions) void calendar.syncAll()
     return s
   },
@@ -1092,7 +1107,9 @@ app.whenReady().then(() => {
   sync.schedule(store.getSettings().syncInterval)
   // Calendars refresh with the mail, after it so the inbox comes first
   sync.onCycle(() => void calendar.syncAll())
-  void sync.syncAll().then(() => calendar.syncAll())
+  // Then, in the background, older mail in every folder back to the chosen date (Settings → General)
+  sync.onCycle(() => void sync.fillCache())
+  void sync.syncAll().then(() => (void calendar.syncAll(), void sync.fillCache()))
   // The Outbox tries again whenever the connection may be back
   setInterval(() => {
     if (outbox.count() && net.isOnline()) void flushOutbox()

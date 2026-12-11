@@ -12,11 +12,15 @@ import { dataDir } from './store'
  * Search uses an FTS5 index over subject, sender, recipients and body text.
  */
 let db: DatabaseSync
+let dbPath = ''
+/** The database file, for its size in Settings */
+export const dbFile = (): string => dbPath
 
 const SCHEMA_VERSION = 5
 
 export function openDb(path = join(dataDir(), 'mail.db')): void {
   db = new DatabaseSync(path)
+  dbPath = path
   db.exec(`
     PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS folders (
@@ -236,6 +240,44 @@ export function applyOlder(accountId: string, folderId: string, upserts: RemoteS
     writeSummaries(accountId, folderId, upserts)
     db.prepare('UPDATE folders SET sync_state = ? WHERE account_id = ? AND id = ?').run(state, accountId, folderId)
   })
+}
+
+/**
+ * Remove mail older than `since` from this computer (it stays on the server). Flagged messages and drafts stay.
+ * Returns the folders that lost messages, with the oldest message each still has.
+ */
+export function pruneOlderThan(since: number): { accountId: string; folderId: string; oldest: { remoteId: string; date: number } | null }[] {
+  return tx(() => {
+    const hit = db
+      .prepare(`SELECT DISTINCT m.account_id, m.folder_id FROM messages m JOIN folders f ON f.account_id = m.account_id AND f.id = m.folder_id
+        WHERE m.date < ? AND m.flagged = 0 AND f.role != 'drafts'`)
+      .all(since) as Row[]
+    const out: ReturnType<typeof pruneOlderThan> = []
+    for (const r of hit) {
+      const [accountId, folderId] = [r.account_id as string, r.folder_id as string]
+      const keys = db.prepare('SELECT key FROM messages WHERE account_id = ? AND folder_id = ? AND date < ? AND flagged = 0').all(accountId, folderId, since) as Row[]
+      deleteKeys(keys.map((k) => k.key as string))
+      out.push({ accountId, folderId, oldest: oldestIn(accountId, folderId) })
+    }
+    return out
+  })
+}
+
+/** The oldest message stored for a folder */
+export function oldestIn(accountId: string, folderId: string): { remoteId: string; date: number } | null {
+  const r = db.prepare('SELECT remote_id, date FROM messages WHERE account_id = ? AND folder_id = ? ORDER BY date ASC LIMIT 1').get(accountId, folderId) as Row | undefined
+  return r ? { remoteId: r.remote_id as string, date: r.date as number } : null
+}
+
+export function setFolderState(accountId: string, folderId: string, state: string): void {
+  db.prepare('UPDATE folders SET sync_state = ? WHERE account_id = ? AND id = ?').run(state, accountId, folderId)
+}
+
+/** For Settings: how much mail is stored */
+export function cacheCounts(): { messages: number; bodies: number; oldest: number | null } {
+  const m = db.prepare('SELECT COUNT(*) AS n, MIN(date) AS oldest FROM messages').get() as Row
+  const b = db.prepare('SELECT COUNT(*) AS n FROM bodies').get() as Row
+  return { messages: Number(m.n), bodies: Number(b.n), oldest: (m.oldest as number) ?? null }
 }
 
 // ---------------------------------------------------------------- reading

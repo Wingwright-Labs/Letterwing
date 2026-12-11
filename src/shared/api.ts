@@ -1,4 +1,4 @@
-import type { Account, MailRule, RulesResult, MailtoRequest, OutboxItem, AccountKind, ServerSettings, CalendarEvent, CalendarInfo, Contact, EventInput, Folder, MessageBody, MessageSummary, NewAccount, Outgoing, OutgoingAttachment, Settings, SyncStatus, UpdateStatus } from './types'
+import type { Account, MailRule, RulesResult, MailtoRequest, OutboxItem, AccountKind, ServerSettings, CalendarEvent, CalendarInfo, Contact, EventInput, Folder, MessageBody, MessageSummary, NewAccount, Outgoing, OutgoingAttachment, Settings, SyncStatus, UpdateStatus, CacheInfo } from './types'
 
 /** One entry of a right-click menu. The menu is drawn by the OS; the renderer gets back the id that was clicked. */
 export interface MenuItem {
@@ -25,6 +25,8 @@ export interface Cursor {
  */
 export interface Api {
   getSettings(): Promise<Settings>
+  /** How much mail is stored on this computer */
+  cacheInfo(): Promise<CacheInfo>
   saveSettings(patch: Partial<Settings>): Promise<Settings>
   openExternal(url: string): Promise<void>
   /** Show a native right-click menu at the mouse (or at x/y in window coordinates). Resolves with the chosen id, or null if dismissed. */

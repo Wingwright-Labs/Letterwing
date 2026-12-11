@@ -1,4 +1,4 @@
-import type { Account, MessageSummary, SyncStatus } from '@shared/types'
+import { keepSince, type Account, type MessageSummary, type SyncStatus } from '@shared/types'
 import { connectorFor } from './connectors'
 import type { MailConnector } from './connectors/types'
 import * as db from './db'
@@ -165,13 +165,87 @@ export async function syncAll(): Promise<void> {
   await Promise.all(getAccounts().map((a) => syncAccount(a)))
 }
 
-let afterCycle: () => void = () => {}
-/** Something to run after each scheduled sync (the calendar refresh) */
+const afterCycle: (() => void)[] = []
+/** Something to run after each scheduled sync (the calendar refresh, the Outbox) */
 export function onCycle(fn: () => void): void {
-  afterCycle = fn
+  afterCycle.push(fn)
 }
 
 export function schedule(minutes: number): void {
   if (timer) clearInterval(timer)
-  timer = setInterval(() => void syncAll().then(() => afterCycle()), Math.max(1, minutes) * 60_000)
+  timer = setInterval(() => void syncAll().then(() => afterCycle.forEach((fn) => fn())), Math.max(1, minutes) * 60_000)
+}
+
+// ---------------------------------------------------------------- keeping mail on this computer
+
+/** Folders already holding everything back to the chosen date (or the start of the folder), this run */
+const filled = new Set<string>()
+let filling: Promise<void> | null = null
+let lastPrune = 0
+
+export const isFilling = (): boolean => filling !== null
+
+/** The chosen period changed: look at every folder again, and remove what's now too old */
+export function keepMailChanged(): void {
+  filled.clear()
+  lastPrune = 0
+  void fillCache()
+}
+
+/**
+ * Settings → "Keep mail on this computer": every folder of every account gets its mail back to the chosen date,
+ * a few hundred messages at a time in the background, and mail older than that is removed (it stays on the
+ * server, and scrolling down or searching still finds it). With "newest only" folders keep what they have.
+ */
+export function fillCache(): Promise<void> {
+  if (filling) return filling
+  // .finally runs after this assignment, even when there's nothing to do (cleared inside, it would be set again)
+  filling = (async () => {
+    {
+      const since = keepSince(getSettings().keepMail)
+      if (since === null) return
+      if (since > 0 && Date.now() - lastPrune > 12 * 3600_000) {
+        lastPrune = Date.now()
+        prune(since)
+      }
+      for (const account of getAccounts()) {
+        for (const f of db.listFolders(account.id)) {
+          const key = `${account.id}\u0000${f.id}`
+          // Stop if the choice changed meanwhile, or the account was removed
+          if (filled.has(key) || keepSince(getSettings().keepMail) !== since || !getAccounts().some((a) => a.id === account.id)) continue
+          try {
+            if (db.getFolderState(account.id, f.id) === null) await syncAccount(account, f.id, true)
+            // At most 10 pages (about 2,000 messages) per folder per round, so every folder gets a turn soon
+            for (let page = 0; page < 10; page++) {
+              const oldest = db.oldestIn(account.id, f.id)
+              if (oldest && oldest.date < since) {
+                filled.add(key)
+                break
+              }
+              if (!(await loadOlder(account, f.id))) {
+                filled.add(key)
+                break
+              }
+            }
+          } catch (e) {
+            // One folder failing (offline, a folder the server won't open) doesn't stop the rest
+            console.warn('[keep mail]', f.name, (e as Error).message)
+          }
+        }
+      }
+    }
+  })().finally(() => {
+    filling = null
+  })
+  return filling
+}
+
+/** Remove mail older than `since`, and tell each folder where its mail now starts */
+function prune(since: number): void {
+  for (const p of db.pruneOlderThan(since)) {
+    const account = getAccounts().find((a) => a.id === p.accountId)
+    const state = db.getFolderState(p.accountId, p.folderId)
+    if (account && state) db.setFolderState(p.accountId, p.folderId, connector(account).trimState(state, p.oldest, since))
+    notify('mail:changed', { accountId: p.accountId, folderId: p.folderId })
+  }
 }

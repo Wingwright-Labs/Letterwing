@@ -280,6 +280,11 @@ export class GraphConnector implements MailConnector {
     return { found, gone }
   }
 
+  trimState(state: string, oldest: { remoteId: string; date: number } | null, since: number): string {
+    const prev = parseState(state)
+    return prev ? JSON.stringify({ ...prev, oldest: oldest?.date ?? since, done: false }) : state
+  }
+
   async fetchOlder(folderId: string, state: string, limit: number) {
     const prev = parseState(state)
     if (!prev || prev.done) return { upserts: [], state, done: true }

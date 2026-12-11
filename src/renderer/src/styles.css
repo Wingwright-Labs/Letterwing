@@ -627,3 +627,8 @@ body.resizing-x iframe, body.resizing-y iframe { pointer-events: none; }
 .answered.reply { color: #a78bfa; }
 .answered.forward { color: #60a5fa; }
 .answered.both { color: #a78bfa; letter-spacing: -1px; }
+.actions.left { justify-content: flex-start; }
+/* Favourites: which mailbox, in its colour */
+.fav-acct { color: color-mix(in srgb, var(--acct) 80%, var(--text)); font-weight: 600; }
+/* Dragging a folder into a new place: a line where it will go */
+.folder.drop-place { box-shadow: inset 0 2px 0 var(--accent); }

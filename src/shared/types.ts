@@ -286,8 +286,20 @@ export interface Settings {
   themeVarsLight: Record<string, string>
   /** When an unread message counts as read: when you move off it (default), as soon as it's open, after 5 seconds, or only by hand */
   markRead: 'leave' | 'open' | 'delay' | 'manual'
+  /**
+   * How much mail is kept on this computer, in every folder: only the newest of each folder (the rest loads
+   * when you scroll or search), or everything from the last month(s) / year, or all of it
+   */
+  keepMail: KeepMail
+  /** For markRead 'delay': how many seconds a message stays open before it counts as read */
+  markReadAfter: number
   /** Group messages into conversations */
   conversations: boolean
+  /**
+   * What the reading pane shows for a conversation: only its newest message, the conversation with the
+   * newest (and anything unread) open, or every message open
+   */
+  threadView: 'newest' | 'conversation' | 'all'
   /** Desktop notification for new mail in an inbox */
   notifications: boolean
   /** What plays for each event (see shared/sounds.ts for the format) */
@@ -366,11 +378,36 @@ export interface UpdateStatus {
   installCommand?: string
 }
 
+export type KeepMail = 'recent' | '1m' | '3m' | '6m' | '1y' | 'all'
+
+/** The oldest date kept for a keepMail choice: 0 keeps everything, null means just the newest of each folder */
+export function keepSince(keep: KeepMail, now = Date.now()): number | null {
+  if (keep === 'recent') return null
+  if (keep === 'all') return 0
+  const d = new Date(now)
+  d.setMonth(d.getMonth() - { '1m': 1, '3m': 3, '6m': 6, '1y': 12 }[keep])
+  return d.getTime()
+}
+
+/** What's stored on this computer, for Settings */
+export interface CacheInfo {
+  messages: number
+  /** Of those, how many have their full text downloaded */
+  bodies: number
+  oldest: number | null
+  /** Size of the mail database on disk */
+  bytes: number
+  /** Still downloading older mail to reach the chosen period */
+  filling: boolean
+}
+
 export interface FolderPref {
   /** Set when the folder is a favourite; favourites are listed in this order */
   favourite?: number
   /** CSS colour */
   color?: string
+  /** Position among its sibling folders, once you've dragged them into your own order */
+  order?: number
 }
 
 /** Key for per-folder and per-calendar preferences */

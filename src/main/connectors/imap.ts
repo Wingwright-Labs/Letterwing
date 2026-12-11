@@ -174,6 +174,14 @@ export class ImapConnector implements MailConnector {
     return found.filter(({ message }) => !q.attachment || message.hasAttachments).sort((a, b) => b.message.date - a.message.date).slice(0, limit)
   }
 
+  trimState(state: string, oldest: { remoteId: string; date: number } | null): string {
+    const prev = parseState(state)
+    if (!prev) return state
+    // Nothing kept: start "older" from the top again; otherwise from the oldest kept message's UID
+    const low = oldest ? Number(oldest.remoteId) || prev.low : prev.high + 1
+    return formatState(prev.validity, prev.high, Math.max(prev.low, low), false)
+  }
+
   async fetchOlder(folderId: string, state: string, limit: number) {
     const prev = parseState(state)
     if (!prev || prev.done || prev.low <= 1) return { upserts: [], state, done: true }

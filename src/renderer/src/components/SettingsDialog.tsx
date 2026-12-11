@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Account, Settings } from '@shared/types'
+import type { Account, CacheInfo, KeepMail, Settings } from '@shared/types'
 import { KeybindingsEditor } from './KeybindingsEditor'
 import { UpdateSettings } from './Updates'
 import { api } from '../api'
@@ -15,6 +15,7 @@ interface Props {
   onChange(patch: Partial<Settings>): Promise<void>
   onAccountChange(id: string, patch: Partial<Account>): Promise<void>
   onRemoveAccount(id: string): Promise<void>
+  onAddAccount(): void
   onClose(): void
   /** Open on this tab instead of General */
   initialTab?: SettingsTab
@@ -62,7 +63,7 @@ const PRESETS: Record<'dark' | 'light', Record<string, Record<string, string>>> 
   }
 }
 
-export function SettingsDialog({ settings, accounts, onChange, onAccountChange, onRemoveAccount, onClose, initialTab, ruleDraft }: Props) {
+export function SettingsDialog({ settings, accounts, onChange, onAccountChange, onRemoveAccount, onAddAccount, onClose, initialTab, ruleDraft }: Props) {
   // Custom colours belong to a mode: the Theme tab edits the set for the mode showing now
   const dark = matchMedia('(prefers-color-scheme: dark)').matches
   const varsKey = dark ? 'themeVars' : 'themeVarsLight'
@@ -155,6 +156,17 @@ export function SettingsDialog({ settings, accounts, onChange, onAccountChange, 
               <input type="checkbox" checked={settings.conversations} onChange={(e) => void onChange({ conversations: e.target.checked })} />
               Show messages as conversations
             </label>
+            <KeepMailSetting settings={settings} onChange={onChange} />
+            {settings.conversations && (
+              <label>
+                Clicking a conversation shows
+                <select value={settings.threadView} onChange={(e) => void onChange({ threadView: e.target.value as Settings['threadView'] })}>
+                  <option value="newest">Only its newest message</option>
+                  <option value="conversation">The whole conversation, newest message open</option>
+                  <option value="all">The whole conversation, every message open</option>
+                </select>
+              </label>
+            )}
             <label>
               Email colours
               <select value={settings.mailColors} onChange={(e) => void onChange({ mailColors: e.target.value as Settings['mailColors'] })}>
@@ -165,11 +177,23 @@ export function SettingsDialog({ settings, accounts, onChange, onAccountChange, 
             <FontSettings settings={settings} onChange={onChange} />
             <label>
               Mark messages as read
-              <select value={settings.markRead} onChange={(e) => void onChange({ markRead: e.target.value as Settings['markRead'] })}>
-                <option value="leave">When I move off them</option>
+              <select
+                value={settings.markRead === 'delay' ? `delay:${settings.markReadAfter}` : settings.markRead}
+                onChange={(e) => {
+                  const [markRead, after] = e.target.value.split(':')
+                  void onChange({ markRead: markRead as Settings['markRead'], ...(after ? { markReadAfter: Number(after) } : {}) })
+                }}
+              >
                 <option value="open">As soon as I open them</option>
-                <option value="delay">After 5 seconds</option>
-                <option value="manual">Only when I mark them (Ctrl+Q)</option>
+                <option value="leave">When I move off them</option>
+                {[...new Set([5, 10, 30, 60, 120, 300, settings.markReadAfter])]
+                  .sort((x, y) => x - y)
+                  .map((s) => (
+                    <option key={s} value={`delay:${s}`}>
+                      After {s < 60 ? `${s} seconds` : s === 60 ? '1 minute' : `${s / 60} minutes`} open
+                    </option>
+                  ))}
+                <option value="manual">Never: only when I mark them (Ctrl+Q)</option>
               </select>
             </label>
             <label className="check">
@@ -261,6 +285,11 @@ export function SettingsDialog({ settings, accounts, onChange, onAccountChange, 
             {accounts.map((a) => (
               <AccountSettings key={a.id} account={a} onChange={(patch) => onAccountChange(a.id, patch)} onRemove={() => onRemoveAccount(a.id)} />
             ))}
+            <div className="actions left">
+              <button className="primary" onClick={onAddAccount}>
+                + Add account
+              </button>
+            </div>
             <details className="advanced">
               <summary>Advanced: use your own sign-in app registration</summary>
               <p className="hint">Leave these empty to use the sign-in built into Letterwing. Only for testing a different Microsoft or Google app registration.</p>
@@ -709,5 +738,45 @@ function FontSettings({ settings, onChange }: { settings: Settings; onChange(pat
       </div>
       <small className="hint">Recipients see your mail font if they have it installed, otherwise their closest match. Pick from the list, or type any font name.</small>
     </>
+  )
+}
+
+/** Settings → General: how much mail stays on this computer, and what's stored now */
+function KeepMailSetting({ settings, onChange }: { settings: Settings; onChange(patch: Partial<Settings>): Promise<void> }) {
+  const [info, setInfo] = useState<CacheInfo | null>(null)
+  useEffect(() => {
+    let live = true
+    const load = () => void api.cacheInfo().then((i) => live && setInfo(i))
+    load()
+    const t = setInterval(load, 3000)
+    return () => {
+      live = false
+      clearInterval(t)
+    }
+  }, [])
+  const mb = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1e6))} MB`)
+  return (
+    <label>
+      Keep mail on this computer
+      <select value={settings.keepMail} onChange={(e) => void onChange({ keepMail: e.target.value as KeepMail })}>
+        <option value="recent">Only the newest in each folder (older loads when I scroll)</option>
+        <option value="1m">The last month, every folder</option>
+        <option value="3m">The last 3 months, every folder</option>
+        <option value="6m">The last 6 months, every folder</option>
+        <option value="1y">The last year, every folder</option>
+        <option value="all">All mail, every folder</option>
+      </select>
+      <small className="hint">
+        Older mail stays on the server: scroll down in a folder or search to see it. Flagged mail and drafts are always kept.
+        {info && (
+          <>
+            {' '}
+            Now: {info.messages.toLocaleString()} messages
+            {info.oldest ? ` back to ${new Date(info.oldest).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}, {mb(info.bytes)}
+            {info.filling ? ' · downloading older mail…' : ''}
+          </>
+        )}
+      </small>
+    </label>
   )
 }

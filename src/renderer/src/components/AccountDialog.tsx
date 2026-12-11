@@ -41,7 +41,7 @@ export function AccountDialog({ onClose, onAdded }: Props) {
 
   async function detect(e: React.FormEvent) {
     e.preventDefault()
-    if (!valid) return
+    if (!valid) return setError(email.trim() ? `"${email.trim()}" isn't a whole email address: it needs to look like name@company.co.za.` : 'Type the email address of the account to add.')
     setBusy('detecting')
     setError(null)
     try {
@@ -112,11 +112,11 @@ export function AccountDialog({ onClose, onAdded }: Props) {
   if (!detected)
     return (
       <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
-        <form className="dialog" onSubmit={detect}>
+        <form className="dialog" onSubmit={detect} noValidate>
           <h2>Add account</h2>
           <label>
             Email address
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.co.za" required autoFocus />
+            <input type="email" value={email} onChange={(e) => (setEmail(e.target.value), setError(null))} placeholder="you@company.co.za" autoFocus />
           </label>
           <label>
             Your name <small>(what people see when you send)</small>
@@ -127,7 +127,7 @@ export function AccountDialog({ onClose, onAdded }: Props) {
             <button type="button" className="ghost" onClick={onClose}>
               Cancel
             </button>
-            <button className="primary" disabled={!valid || !!busy}>
+            <button className="primary" disabled={!!busy}>
               {busy ? 'Checking…' : 'Continue'}
             </button>
           </div>

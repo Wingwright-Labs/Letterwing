@@ -18,6 +18,11 @@ export interface MailConnector {
   syncFolder(folderId: string, state: string | null, limit: number): Promise<FolderSync>
   /** The next `limit` messages older than anything fetched so far. `done` when the folder is exhausted. */
   fetchOlder(folderId: string, state: string, limit: number): Promise<{ upserts: RemoteSummary[]; state: string; done: boolean }>
+  /**
+   * Mail older than `oldest` was removed from this computer: the folder's sync state, changed so older mail
+   * can be fetched again (scrolling down) and isn't expected to be here. `oldest` is the oldest message kept.
+   */
+  trimState(state: string, oldest: { remoteId: string; date: number } | null, since: number): string
   fetchBody(folderId: string, remoteId: string): Promise<Omit<MessageBody, 'key'>>
   fetchAttachment(folderId: string, remoteId: string, attachmentId: string): Promise<AttachmentData>
   setFlags(folderId: string, remoteIds: string[], flags: { read?: boolean; flagged?: boolean }): Promise<void>

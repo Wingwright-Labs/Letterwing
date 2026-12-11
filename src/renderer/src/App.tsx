@@ -349,8 +349,8 @@ export function App() {
         if (openNow.current?.key !== showing.key) return
         void markShownRead(showing).catch(fail)
         openNow.current = null
-      }, 5000)
-  }, [showing?.key, settings?.markRead])
+      }, Math.max(1, settings?.markReadAfter ?? 5) * 1000)
+  }, [showing?.key, settings?.markRead, settings?.markReadAfter])
   useEffect(() => () => clearTimeout(readTimer.current), [])
 
   /** A read/unread change by hand wins over the automatic marking */
@@ -787,6 +787,29 @@ export function App() {
     setSettings(await api.saveSettings({ folderPrefs: all }))
   }
 
+  /** A folder dragged onto another: it takes that one's place, among Favourites or among its sibling folders */
+  const reorderFolder = async (where: 'fav' | 'tree', moved: { account: Account; folder: Folder }, target: { account: Account; folder: Folder }) => {
+    const a = moved.account
+    const all = { ...(await api.getSettings()).folderPrefs }
+    const keys =
+      where === 'fav'
+        ? Object.entries(all)
+            .filter(([, v]) => v.favourite !== undefined)
+            .sort((x, y) => x[1].favourite! - y[1].favourite!)
+            .map(([k]) => k)
+        : (() => {
+            const list = sortFolders(folders[a.id] ?? [], (f) => all[prefKey(a.id, f.id)]?.order)
+            const parent = list.find((x) => x.folder.id === moved.folder.id)?.parent
+            return list.filter((x) => x.parent === parent).map((x) => prefKey(a.id, x.folder.id))
+          })()
+    const from = keys.indexOf(prefKey(a.id, moved.folder.id))
+    const to = keys.indexOf(prefKey(target.account.id, target.folder.id))
+    if (from < 0 || to < 0) return
+    keys.splice(to, 0, ...keys.splice(from, 1))
+    keys.forEach((k, n) => (all[k] = where === 'fav' ? { ...all[k], favourite: n + 1 } : { ...all[k], order: n }))
+    setSettings(await api.saveSettings({ folderPrefs: all }))
+  }
+
   const folderMenu = async (e: React.MouseEvent, a: Account, f: Folder) => {
     e.preventDefault()
     const special = f.role !== 'other'
@@ -899,6 +922,7 @@ export function App() {
       SEP,
       { id: 'collapseAll', label: 'Collapse all folders', enabled: parentKeys.length > 0 },
       { id: 'expandAll', label: 'Expand all folders', enabled: parentKeys.length > 0 },
+      { id: 'resetOrder', label: 'Put folders back in the usual order', enabled: (folders[a.id] ?? []).some((f) => settings?.folderPrefs[prefKey(a.id, f.id)]?.order !== undefined) },
       SEP,
       { id: 'settings', label: 'Account settings…' },
       { id: 'copy', label: 'Copy address' },
@@ -915,6 +939,17 @@ export function App() {
       case 'collapseAll':
       case 'expandAll':
         return setCollapsed(parentKeys, pick === 'collapseAll')
+      case 'resetOrder': {
+        const all = { ...(await api.getSettings()).folderPrefs }
+        for (const f of folders[a.id] ?? []) {
+          const k = prefKey(a.id, f.id)
+          if (all[k]?.order === undefined) continue
+          const { order: _, ...rest } = all[k]
+          if (Object.keys(rest).length) all[k] = rest
+          else delete all[k]
+        }
+        return void setSettings(await api.saveSettings({ folderPrefs: all }))
+      }
       case 'settings':
         setSettingsTab('accounts')
         return setDialog('settings')
@@ -1255,6 +1290,7 @@ export function App() {
           onFolderMenu={(e, a, f) => void folderMenu(e, a, f)}
           onAccountMenu={(e, a) => void accountMenu(e, a)}
           onUnifiedMenu={(e) => void unifiedMenu(e)}
+          onReorder={(where, moved, target) => void reorderFolder(where, moved, target).catch(fail)}
           onFavourite={(a, f, on) => {
             const last = Math.max(0, ...Object.values(settings.folderPrefs).map((p) => p.favourite ?? 0))
             void setFolderPref(a, f, { favourite: on ? last + 1 : undefined })
@@ -1424,6 +1460,10 @@ export function App() {
             if (view.accountId === id) setView(UNIFIED)
             await loadAccounts()
             await loadMessages()
+          }}
+          onAddAccount={() => {
+            setSettingsTab(undefined)
+            setDialog('account')
           }}
           onClose={() => {
             setDialog(null)

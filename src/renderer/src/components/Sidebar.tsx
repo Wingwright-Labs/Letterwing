@@ -2,9 +2,11 @@ import { useState } from 'react'
 import { prefKey, type Account, type Folder, type FolderPref, type FolderRole, type SyncStatus } from '@shared/types'
 import type { View } from '../App'
 import { DRAG_TYPE } from './MessageList'
-import { accountKey, FAVOURITES, folderKey, parentsOf, setCollapsed, useCollapsed } from '../folderTree'
+import { accountKey, FAVOURITES, folderKey, parentsOf, setCollapsed, sortFolders, useCollapsed } from '../folderTree'
 
-const ORDER: FolderRole[] = ['inbox', 'drafts', 'sent', 'archive', 'junk', 'trash']
+export { sortFolders }
+
+const FOLDER_DRAG = 'application/x-letterwing-folder'
 const ICON: Record<FolderRole, string> = { inbox: '📥', drafts: '📝', sent: '📤', archive: '🗄', junk: '⚠', trash: '🗑', other: '📁' }
 
 interface Props {
@@ -28,10 +30,15 @@ interface Props {
   onUnifiedMenu(e: React.MouseEvent): void
   /** Pin a folder to Favourites (or unpin it) */
   onFavourite(account: Account, folder: Folder, on: boolean): void
+  /** A folder dragged onto another in the same list: put it in that one's place */
+  onReorder(where: 'fav' | 'tree', moved: { account: Account; folder: Folder }, target: { account: Account; folder: Folder }): void
 }
 
-export function Sidebar({ accounts, folders, status, prefs, drawerOpen, outboxCount, view, onView, onAddAccount, onDropMessages, onFolderMenu, onAccountMenu, onUnifiedMenu, onFavourite }: Props) {
+export function Sidebar({ accounts, folders, status, prefs, drawerOpen, outboxCount, view, onView, onAddAccount, onDropMessages, onFolderMenu, onAccountMenu, onUnifiedMenu, onFavourite, onReorder }: Props) {
   const [dropTarget, setDropTarget] = useState<string | null>(null)
+  /** The folder being dragged to a new place, and which list it's in (folders only move among their siblings) */
+  const [dragging, setDragging] = useState<{ where: 'fav' | 'tree'; account: Account; folder: Folder; group: string } | null>(null)
+  const orderOf = (accountId: string) => (f: Folder) => prefs[prefKey(accountId, f.id)]?.order
   const collapsed = useCollapsed()
   const totalUnread = accounts.reduce((n, a) => n + (folders[a.id]?.find((f) => f.role === 'inbox')?.unread ?? 0), 0)
 
@@ -41,8 +48,11 @@ export function Sidebar({ accounts, folders, status, prefs, drawerOpen, outboxCo
     .filter((x): x is { a: Account; f: Folder; order: number } => x.order !== undefined)
     .sort((x, y) => x.order - y.order)
 
-  const folderButton = (a: Account, f: Folder, depth: number, where: 'fav' | 'tree', tree?: { parent: boolean; inside: number }) => {
+  const folderButton = (a: Account, f: Folder, depth: number, where: 'fav' | 'tree', tree?: { parent: boolean; inside: number; group: string }) => {
     const id = `${where}${a.id}${f.id}`
+    // Favourites all share one list; folders only among their siblings in the same mailbox
+    const group = where === 'fav' ? 'fav' : `${a.id}\u0000${tree?.group ?? ''}`
+    const canDropFolder = !!dragging && dragging.group === group && dragging.folder.id !== f.id
     const color = prefs[prefKey(a.id, f.id)]?.color
     const key = folderKey(prefKey(a.id, f.id))
     const shut = !!tree?.parent && collapsed.has(key)
@@ -55,13 +65,21 @@ export function Sidebar({ accounts, folders, status, prefs, drawerOpen, outboxCo
           if (e.key === 'ArrowLeft' && !shut) (e.preventDefault(), setCollapsed([key], true))
           if (e.key === 'ArrowRight' && shut) (e.preventDefault(), setCollapsed([key], false))
         }}
-        className={`folder ${view.accountId === a.id && view.folderId === f.id ? 'active' : ''} ${dropTarget === id ? 'drop' : ''} ${color ? 'colored' : ''}`}
+        className={`folder ${view.accountId === a.id && view.folderId === f.id ? 'active' : ''} ${dropTarget === id ? (dragging ? 'drop-place' : 'drop') : ''} ${color ? 'colored' : ''}`}
         style={{ paddingLeft: 14 + depth * 14, ...(color ? { ['--fc' as string]: color } : {}) }}
-        title={where === 'fav' ? `${f.name} · ${a.email}` : undefined}
+        title={where === 'fav' ? `${a.name} (${a.email}) · ${f.name}` : undefined}
         onClick={() => onView({ accountId: a.id, folderId: f.id })}
         onContextMenu={(e) => onFolderMenu(e, a, f)}
+        draggable
+        onDragStart={(e) => {
+          e.dataTransfer.setData(FOLDER_DRAG, f.id)
+          e.dataTransfer.effectAllowed = 'move'
+          setDragging({ where, account: a, folder: f, group })
+        }}
+        onDragEnd={() => (setDragging(null), setDropTarget(null))}
         onDragOver={(e) => {
-          if (!e.dataTransfer.types.includes(DRAG_TYPE)) return
+          const messages = e.dataTransfer.types.includes(DRAG_TYPE)
+          if (!messages && !(e.dataTransfer.types.includes(FOLDER_DRAG) && canDropFolder)) return
           e.preventDefault()
           e.dataTransfer.dropEffect = 'move'
           setDropTarget(id)
@@ -70,7 +88,9 @@ export function Sidebar({ accounts, folders, status, prefs, drawerOpen, outboxCo
         onDrop={(e) => {
           setDropTarget(null)
           const raw = e.dataTransfer.getData(DRAG_TYPE)
-          if (raw) onDropMessages(JSON.parse(raw) as string[], a.id, f.id)
+          if (raw) return onDropMessages(JSON.parse(raw) as string[], a.id, f.id)
+          if (dragging && canDropFolder) onReorder(where, dragging, { account: a, folder: f })
+          setDragging(null)
         }}
       >
         {where === 'tree' && (
@@ -87,12 +107,15 @@ export function Sidebar({ accounts, folders, status, prefs, drawerOpen, outboxCo
           </span>
         )}
         <span className="ficon">{ICON[f.role]}</span>
-        <span className="fname">{f.name}</span>
-        {where === 'fav' && accounts.length > 1 && (
-          <span className="badge small" style={{ ['--acct' as string]: a.color }}>
-            {a.label}
-          </span>
-        )}
+        {/* Favourites say which mailbox they're from: "ISS - Inbox" */}
+        <span className="fname">
+          {where === 'fav' && (
+            <span className="fav-acct" style={{ ['--acct' as string]: a.color }}>
+              {a.label} -{' '}
+            </span>
+          )}
+          {f.name}
+        </span>
         {f.unread > 0 && f.role !== 'sent' && f.role !== 'trash' && <span className="count">{f.unread}</span>}
         {(() => {
           const pinned = prefs[prefKey(a.id, f.id)]?.favourite !== undefined
@@ -151,7 +174,7 @@ export function Sidebar({ accounts, folders, status, prefs, drawerOpen, outboxCo
 
       {accounts.map((a) => {
         const all = folders[a.id] ?? []
-        const list = sortFolders(all)
+        const list = sortFolders(all, orderOf(a.id))
         const parents = parentsOf(all)
         const st = status[a.id]
         const shutAccount = collapsed.has(accountKey(a.id))
@@ -160,7 +183,7 @@ export function Sidebar({ accounts, folders, status, prefs, drawerOpen, outboxCo
         for (const f of all) if (f.parentId) byParent.set(f.parentId, [...(byParent.get(f.parentId) ?? []), f])
         const inside = (id: string): number => (byParent.get(id) ?? []).reduce((n, c) => n + (c.role === 'sent' || c.role === 'trash' ? 0 : c.unread) + inside(c.id), 0)
         // Leave out everything under a collapsed folder
-        const shown: { folder: Folder; depth: number }[] = []
+        const shown: { folder: Folder; depth: number; parent: string | null }[] = []
         let hideBelow = Infinity
         for (const item of list) {
           if (item.depth > hideBelow) continue
@@ -179,7 +202,7 @@ export function Sidebar({ accounts, folders, status, prefs, drawerOpen, outboxCo
               </span>
               <span className={`dot ${st?.state ?? 'idle'}`} title={st?.message ?? st?.state ?? ''} />
             </button>
-            {!shutAccount && shown.map(({ folder: f, depth }) => folderButton(a, f, depth, 'tree', { parent: parents.has(f.id), inside: parents.has(f.id) ? inside(f.id) : 0 }))}
+            {!shutAccount && shown.map(({ folder: f, depth, parent }) => folderButton(a, f, depth, 'tree', { parent: parents.has(f.id), inside: parents.has(f.id) ? inside(f.id) : 0, group: parent ?? '' }))}
           </section>
         )
       })}
@@ -189,35 +212,4 @@ export function Sidebar({ accounts, folders, status, prefs, drawerOpen, outboxCo
       </button>
     </nav>
   )
-}
-
-/** Special folders first in a fixed order (with their subfolders under them), then the rest as a tree */
-export function sortFolders(folders: Folder[]): { folder: Folder; depth: number }[] {
-  const special = ORDER.flatMap((r) => folders.filter((f) => f.role === r))
-  const rest = folders.filter((f) => f.role === 'other')
-  const children = new Map<string | null, Folder[]>()
-  const ids = new Set(folders.map((f) => f.id))
-  for (const f of rest) {
-    const parent = f.parentId && ids.has(f.parentId) ? f.parentId : null
-    children.set(parent, [...(children.get(parent) ?? []), f])
-  }
-  const out: { folder: Folder; depth: number }[] = []
-  const seen = new Set<string>()
-  const walk = (parent: string | null, depth: number): void => {
-    for (const f of (children.get(parent) ?? []).sort((a, b) => a.name.localeCompare(b.name))) {
-      if (seen.has(f.id)) continue // a loop in the server's folder list
-      seen.add(f.id)
-      out.push({ folder: f, depth })
-      walk(f.id, depth + 1)
-    }
-  }
-  for (const f of special) {
-    out.push({ folder: f, depth: 0 })
-    seen.add(f.id)
-    walk(f.id, 1)
-  }
-  walk(null, 0)
-  // Anything only reachable through a loop still shows
-  for (const f of rest) if (!seen.has(f.id)) out.push({ folder: f, depth: 0 })
-  return out
 }

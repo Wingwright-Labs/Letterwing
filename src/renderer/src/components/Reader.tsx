@@ -63,15 +63,18 @@ export function Reader({ message, selectedCount, accounts, settings, isDraft, im
     const load = settings.conversations ? api.getThread(message.key) : Promise.resolve([message])
     load.then((t) => {
       if (!live) return
-      const list = t.length ? t : [message]
+      const all = t.length ? t : [message]
+      const newest = all.reduce((a, b) => (b.date > a.date ? b : a))
+      // "Only its newest message": no conversation list, just the latest mail in it
+      const list = settings.threadView === 'newest' ? [newest] : all
       setThread(list)
-      // Open the selected message and anything unread; collapse the rest
-      setExpanded(new Set(list.filter((m) => m.key === message.key || m.unread).map((m) => m.key)))
+      // Open the newest, the one clicked and anything unread (or everything); collapse the rest
+      setExpanded(new Set(list.filter((m) => settings.threadView !== 'conversation' || m.key === newest.key || m.key === message.key || m.unread).map((m) => m.key)))
     })
     return () => {
       live = false
     }
-  }, [message?.key, message?.threadCount, settings.conversations])
+  }, [message?.key, message?.threadCount, settings.conversations, settings.threadView])
 
   useEffect(() => {
     if (imagesRequest > 0) setAllowImages(true)
