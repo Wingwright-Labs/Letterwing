@@ -46,6 +46,20 @@ export interface Account {
   smimeSign?: boolean
   /** This account's own sounds; a missing or '' entry uses Settings → Sounds */
   sounds?: Partial<Record<'newMail' | 'reminder' | 'sent', string>>
+  /**
+   * What opens this account's Teams meeting links: 'browser', or (Linux) the desktop entry of one Teams app, such as
+   * "teams-work.desktop". Absent: the Teams app when it's installed, otherwise the browser.
+   */
+  teamsApp?: string
+}
+
+/** A Teams app on this computer that meeting links can open in (Linux: one per launcher) */
+export interface TeamsApp {
+  /** Desktop entry id, e.g. "teams-for-linux.desktop" */
+  id: string
+  name: string
+  /** Its launcher passes the link on (%u in Exec); without that it can't open a meeting */
+  takesLinks: boolean
 }
 
 /** What the renderer sends to create an account. The secret goes to the keyring, never to disk in plain text. */
@@ -376,6 +390,8 @@ export interface Settings {
   calendarScope: string
   /** Calendar colours chosen in Letterwing, by "accountId\u0000calendarId"; otherwise the server's colour */
   calendarColors: Record<string, string>
+  /** Events in their calendar's colour, or in their mailbox's badge colour (subscribed calendars keep their own) */
+  calendarColorBy: 'calendar' | 'mailbox'
   /** Favourite folders and folder colours, by "accountId\u0000folderId". Kept locally: servers have nothing for this. */
   folderPrefs: Record<string, FolderPref>
   calendarView: CalendarView

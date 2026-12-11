@@ -50,6 +50,7 @@ export const DEFAULT_SETTINGS: Settings = {
   icsSubscriptions: [],
   hiddenCalendars: [],
   calendarColors: {},
+  calendarColorBy: 'calendar',
   calendarScope: 'all',
   folderPrefs: {},
   calendarView: 'workweek',

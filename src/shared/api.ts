@@ -1,4 +1,4 @@
-import type { Account, MailRule, RulesResult, MailtoRequest, OutboxItem, AccountKind, ServerSettings, CalendarEvent, CalendarInfo, Contact, EventInput, Folder, MessageBody, MessageSummary, NewAccount, Outgoing, OutgoingAttachment, Settings, SyncStatus, UpdateStatus, CacheInfo, AutoReplies, AutoRepliesResult, Category, SmimeCert } from './types'
+import type { Account, MailRule, RulesResult, MailtoRequest, OutboxItem, AccountKind, ServerSettings, CalendarEvent, CalendarInfo, Contact, EventInput, Folder, MessageBody, MessageSummary, NewAccount, Outgoing, OutgoingAttachment, Settings, SyncStatus, UpdateStatus, CacheInfo, AutoReplies, AutoRepliesResult, Category, SmimeCert, TeamsApp } from './types'
 
 /** One entry of a right-click menu. The menu is drawn by the OS; the renderer gets back the id that was clicked. */
 export interface MenuItem {
@@ -28,7 +28,10 @@ export interface Api {
   /** How much mail is stored on this computer */
   cacheInfo(): Promise<CacheInfo>
   saveSettings(patch: Partial<Settings>): Promise<Settings>
-  openExternal(url: string): Promise<void>
+  /** Open a link outside Letterwing. `accountId`: whose link it is, so Teams meetings open in that account's choice of app. */
+  openExternal(url: string, accountId?: string): Promise<void>
+  /** Teams apps meeting links can open in, to choose one per account (Linux; empty elsewhere) */
+  teamsApps(): Promise<TeamsApp[]>
   /** Show a native right-click menu at the mouse (or at x/y in window coordinates). Resolves with the chosen id, or null if dismissed. */
   showMenu(items: MenuItem[], at?: { x: number; y: number }): Promise<string | null>
   /** Native yes/no question. Resolves true when the user picks `ok`. */

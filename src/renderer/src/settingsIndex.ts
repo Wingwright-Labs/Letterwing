@@ -41,10 +41,12 @@ export const SETTINGS_INDEX: { tab: SettingsTab; name: string; find: string; wor
   { tab: 'accounts', name: 'Add account', find: '+ Add account', words: 'new mailbox gmail microsoft imap' },
   { tab: 'accounts', name: 'Sign in again', find: 'Sign in again', words: 'password login token expired' },
   { tab: 'accounts', name: 'Out of office (automatic replies)', find: 'Accounts', words: 'ooo vacation holiday away leave automatic reply' },
+  { tab: 'accounts', name: 'Open Teams meetings with', find: 'Open Teams meetings with', words: 'teams meeting join link app profile launcher browser msteams' },
   { tab: 'accounts', name: 'Signatures', find: 'Signature for new mails', words: 'signature replies forwards' },
   { tab: 'accounts', name: 'Mailbox name, badge and colour', find: 'Accounts', words: 'label tag three letter colour color' },
   { tab: 'rules', name: 'Mail rules', find: '+ New rule', words: 'filters move automatically inbox rules' },
   { tab: 'calendars', name: 'Working hours', find: 'Working hours', words: 'day start end' },
+  { tab: 'calendars', name: 'Colour events by calendar or mailbox', find: 'Colour events by', words: 'color colour event account mailbox badge calendar' },
   { tab: 'calendars', name: 'Reminders', find: 'Reminders', words: 'minutes before alert' },
   { tab: 'calendars', name: 'Reminder notifications per calendar', find: 'Reminder notifications', words: 'which calendars notify' },
   { tab: 'calendars', name: 'Subscribed calendars', find: 'Subscribed calendars', words: 'ics webcal holidays' }

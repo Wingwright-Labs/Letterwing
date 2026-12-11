@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { searchSettings, type SettingsTab } from '../settingsIndex'
-import { prefKey, type Account, type AutoReplies, type AutoRepliesResult, type CacheInfo, type CalendarInfo, type KeepMail, type Settings, type SmimeCert } from '@shared/types'
+import { prefKey, type Account, type AutoReplies, type AutoRepliesResult, type CacheInfo, type CalendarInfo, type KeepMail, type Settings, type SmimeCert, type TeamsApp } from '@shared/types'
 import { KeybindingsEditor } from './KeybindingsEditor'
 import { UpdateSettings } from './Updates'
 import { api } from '../api'
@@ -528,10 +528,43 @@ function AccountSettings({ account: a, onChange, onRemove }: { account: Account;
               />
             </label>
           )}
+          <TeamsAppSetting account={a} onChange={onChange} />
           <SmimeSettings account={a} onChange={onChange} />
         </div>
       )}
     </div>
+  )
+}
+
+/** Settings → Accounts → Edit: which Teams app opens this account's meeting links (several on Linux: one per profile) */
+function TeamsAppSetting({ account: a, onChange }: { account: Account; onChange(patch: Partial<Account>): Promise<void> }) {
+  const [apps, setApps] = useState<TeamsApp[]>([])
+  useEffect(() => {
+    void api.teamsApps().then(setApps, () => setApps([]))
+  }, [])
+  const chosen = a.teamsApp ? apps.find((t) => t.id === a.teamsApp) : undefined
+  const unusable = apps.filter((t) => !t.takesLinks)
+  return (
+    <label>
+      Open Teams meetings with
+      <select value={a.teamsApp ?? ''} onChange={(e) => void onChange({ teamsApp: e.target.value || undefined })}>
+        <option value="">The Teams app if it's installed, otherwise the browser</option>
+        <option value="browser">The browser</option>
+        {apps.map((t) => (
+          <option key={t.id} value={t.id} disabled={!t.takesLinks && t.id !== a.teamsApp}>
+            {t.name}
+            {t.takesLinks ? '' : ' (its launcher doesn\'t pass links on)'}
+          </option>
+        ))}
+        {a.teamsApp && a.teamsApp !== 'browser' && apps.length > 0 && !chosen && <option value={a.teamsApp}>{a.teamsApp} (not found)</option>}
+      </select>
+      {unusable.length > 0 && (
+        <small className="hint">
+          To pick {unusable.map((t) => t.name).join(', ')}, its launcher (.desktop file) needs %u in its Exec line, so the meeting link reaches Teams: for
+          example Exec=sh -c 'teams-for-linux … "$@"' sh %u
+        </small>
+      )}
+    </label>
   )
 }
 
@@ -579,6 +612,14 @@ function CalendarSettings({ settings, accounts, onChange }: { settings: Settings
           </select>
         </label>
       </div>
+
+      <label>
+        Colour events by
+        <select value={settings.calendarColorBy} onChange={(e) => void onChange({ calendarColorBy: e.target.value as Settings['calendarColorBy'] })}>
+          <option value="calendar">Calendar (the server's colour, or one you pick by right-clicking a calendar)</option>
+          <option value="mailbox">Mailbox (the account's badge colour, so you can tell accounts apart)</option>
+        </select>
+      </label>
 
       {calendars.length > 0 && settings.reminderMinutes > 0 && (
         <>

@@ -22,7 +22,7 @@ import { detectProvider } from './signin'
 import { blockEntry, isBlocked } from '@shared/blocking'
 import { parseQuery } from '@shared/search'
 import * as sounds from './sounds'
-import { openLink } from './links'
+import { openLink, teamsApps } from './links'
 import { checkForUpdates, getUpdateStatus, installUpdate, openReleasePage, showUpdateFile } from './updater'
 import { captureMode } from './devcapture'
 import { applyTheme, here, mainWindow, openMessageWindow, send, showMenu, showWindow, takePendingMailto } from './windows'
@@ -57,9 +57,10 @@ export const api: Api = {
     if (patch.icsSubscriptions) void calendar.syncAll()
     return s
   },
-  async openExternal(url) {
-    await openLink(url)
+  async openExternal(url, accountId) {
+    await openLink(url, accountId ? store.getAccounts().find((a) => a.id === accountId)?.teamsApp : undefined)
   },
+  teamsApps: () => teamsApps(),
   showMenu: (items, at) => showMenu(items, at),
   async confirm({ message, detail, ok }) {
     const over = here()

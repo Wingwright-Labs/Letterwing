@@ -68,14 +68,15 @@ export const CalendarView = forwardRef<CalendarHandle, Props>(function CalendarV
 
   useEffect(() => on('calendar:changed', () => void load()), [load])
 
-  // A colour picked in Letterwing wins over the server's
+  // A colour picked in Letterwing wins over the server's; coloured by mailbox, every calendar takes its mailbox's colour
+  const byMailbox = settings.calendarColorBy === 'mailbox'
   const calendars = useMemo(
     () =>
       serverCalendars.map((c) => ({
         ...c,
-        color: settings.calendarColors[calKey(c)] ?? c.color
+        color: (byMailbox && accountById[c.accountId]?.color) || (settings.calendarColors[calKey(c)] ?? c.color)
       })),
-    [serverCalendars, settings.calendarColors]
+    [serverCalendars, settings.calendarColors, byMailbox, accountById]
   )
   const calById = useMemo(() => new Map(calendars.map((c) => [calKey(c), c])), [calendars])
 
@@ -302,7 +303,7 @@ export const CalendarView = forwardRef<CalendarHandle, Props>(function CalendarV
         case 'edit':
           return editEvent(ev)
         case 'join':
-          return void api.openExternal(ev.joinUrl!)
+          return void api.openExternal(ev.joinUrl!, ev.accountId)
         case 'accepted':
         case 'tentative':
         case 'declined':
@@ -391,7 +392,9 @@ export const CalendarView = forwardRef<CalendarHandle, Props>(function CalendarV
         enabled: grouped.some(([, cs]) => cs.some((x) => hidden.has(calKey(x))))
       },
       { type: 'separator' },
-      { label: 'Colour', submenu: colourMenu(own, 'Colour from the server') }
+      byMailbox && accountById[c.accountId]
+        ? { label: 'Colour (events use the mailbox colour: Settings → Calendars)', enabled: false }
+        : { label: 'Colour', submenu: colourMenu(own, 'Colour from the server') }
     ])
     if (pick === 'only') showOnly([calKey(c)])
     else if (pick === 'all') setHidden(calendars.map(calKey), false)
@@ -591,7 +594,7 @@ export const CalendarView = forwardRef<CalendarHandle, Props>(function CalendarV
               calendar={calById.get(calKey(current))}
               accountName={accountById[current.accountId]?.name}
               onClose={() => setSelected(null)}
-              onOpenUrl={(u) => void api.openExternal(u)}
+              onOpenUrl={(u) => void api.openExternal(u, current.accountId)}
               onEdit={() => editEvent(current)}
               onDelete={() => void deleteEvent(current)}
               onRespond={(a) => void run(api.respondToEvent(current.key, a), 'Response sent.')}
