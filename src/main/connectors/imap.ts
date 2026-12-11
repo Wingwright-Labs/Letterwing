@@ -2,12 +2,14 @@ import { parseListUnsubscribe } from '@shared/unsubscribe'
 import { checkSecurity } from '../plaintext'
 import { ImapFlow, type FetchMessageObject, type ListResponse, type MessageStructureObject, type SearchObject } from 'imapflow'
 import type { SearchQuery } from '@shared/search'
-import { simpleParser, type AddressObject, type ParsedMail } from 'mailparser'
+import { simpleParser, type ParsedMail } from 'mailparser'
 import nodemailer from 'nodemailer'
-import type { Account, Address, FolderRole, Invite } from '@shared/types'
+import type { Account, Address, FolderRole, Invite, SmimeInfo } from '@shared/types'
 import { parseInvite } from '../ical'
 import { unfold } from '../security'
 import type { AttachmentData, CompiledMessage, FolderSync, MailConnector, RemoteSummary } from './types'
+import { bodyFromParsed, flatten, header } from './mimeBody'
+import { openRaw } from '../smime'
 
 type Auth = { pass: string } | { accessToken: string }
 
@@ -205,66 +207,28 @@ export class ImapConnector implements MailConnector {
     }
   }
 
-  private async parsed(folderId: string, remoteId: string): Promise<ParsedMail> {
+  private async parsed(folderId: string, remoteId: string): Promise<{ p: ParsedMail; smime?: SmimeInfo }> {
     const c = await this.conn()
     const lock = await c.getMailboxLock(folderId, { readOnly: true })
     try {
       const msg = await c.fetchOne(remoteId, { source: true }, { uid: true })
       if (!msg || !msg.source) throw new Error('Message no longer exists on the server')
+      // Signed or encrypted (S/MIME): the content to show, and what the signature says
+      const opened = openRaw(msg.source, this.account.id)
       // keepCidLinks: fetchBody embeds inline images itself, so it can cap their size and mark them inline
-      return await simpleParser(msg.source, { keepCidLinks: true })
+      return { p: await simpleParser(opened.mime, { keepCidLinks: true }), ...(opened.info ? { smime: opened.info } : {}) }
     } finally {
       lock.release()
     }
   }
 
   async fetchBody(folderId: string, remoteId: string) {
-    const p = await this.parsed(folderId, remoteId)
-    let html = typeof p.html === 'string' ? p.html : null
-    const embedded = new Set<number>()
-    // Inline images (cid:) become data: URIs so the sandboxed viewer can show them
-    if (html)
-      p.attachments.forEach((a, i) => {
-        if (!a.cid || a.size > MAX_INLINE) return
-        const re = new RegExp(`cid:${a.cid.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'gi')
-        if (!re.test(html!)) return
-        html = html!.replace(re, `data:${a.contentType};base64,${a.content.toString('base64')}`)
-        embedded.add(i)
-      })
-    // Meeting invitations, updates and cancellations carry a text/calendar part
-    let invite: Invite | undefined
-    const calIndex = p.attachments.findIndex((a) => a.contentType === 'text/calendar' || /\.ics$/i.test(a.filename ?? ''))
-    if (calIndex >= 0) {
-      try {
-        invite = parseInvite(p.attachments[calIndex].content.toString('utf8'), this.account.email) ?? undefined
-        if (invite) embedded.add(calIndex) // shown as the invite card, not as a file
-      } catch {
-        // Not a calendar we can read: leave it as a plain attachment
-      }
-    }
-    return {
-      ...(invite ? { invite } : {}),
-      html,
-      text: p.text ?? null,
-      cc: flatten(p.cc),
-      attachments: p.attachments.map((a, i) => ({
-        id: String(i),
-        filename: a.filename ?? `attachment-${i + 1}`,
-        contentType: a.contentType,
-        size: a.size,
-        inline: embedded.has(i)
-      })),
-      hasRemoteContent: !!html && /\b(src|background)\s*=\s*["']?https?:/i.test(html),
-      messageId: p.messageId ?? '',
-      references: typeof p.references === 'string' ? [p.references] : (p.references ?? []),
-      replyTo: flatten(p.replyTo),
-      authResults: p.headerLines.filter((h) => h.key === 'authentication-results').map((h) => unfold(h.line.slice(h.line.indexOf(':') + 1))),
-      unsubscribe: parseListUnsubscribe(header(p.headerLines, 'list-unsubscribe'), header(p.headerLines, 'list-unsubscribe-post'))
-    }
+    const { p, smime } = await this.parsed(folderId, remoteId)
+    return bodyFromParsed(p, this.account.email, smime)
   }
 
   async fetchAttachment(folderId: string, remoteId: string, attachmentId: string): Promise<AttachmentData> {
-    const p = await this.parsed(folderId, remoteId)
+    const { p } = await this.parsed(folderId, remoteId)
     const a = p.attachments[Number(attachmentId)]
     if (!a) throw new Error('Attachment not found')
     return { filename: a.filename ?? `attachment-${Number(attachmentId) + 1}`, contentType: a.contentType, content: a.content }
@@ -514,10 +478,6 @@ function addr(a: { name?: string; address?: string }): Address {
   return { name: a.name ?? '', address: a.address ?? '' }
 }
 
-function flatten(a: AddressObject | AddressObject[] | undefined): Address[] {
-  if (!a) return []
-  return (Array.isArray(a) ? a : [a]).flatMap((o) => o.value.map((v) => ({ name: v.name, address: v.address ?? '' })))
-}
 
 function hasAttachment(s: MessageStructureObject): boolean {
   if (s.disposition === 'attachment') return true
@@ -542,8 +502,3 @@ export function readableImapError(e: unknown, account: Pick<Account, 'auth' | 'k
   return said && err.message === 'Command failed' ? new Error(`The mail server said: ${said}`) : err
 }
 
-/** One header's value from mailparser's raw header lines */
-function header(lines: readonly { key: string; line: string }[], key: string): string | undefined {
-  const h = lines.find((x) => x.key === key)
-  return h ? unfold(h.line.slice(h.line.indexOf(':') + 1)).trim() : undefined
-}

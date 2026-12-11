@@ -688,3 +688,13 @@ button.ghost.strong { border: 1px solid var(--border); font-weight: 600; }
 .vlist { position: relative; }
 .day-pin { position: sticky; top: 0; z-index: 1; height: 0; }
 .day-pin > .day { position: static; width: 100%; }
+/* Settings → Accounts → S/MIME */
+.smime { margin-top: 14px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.smime .field-title { font-weight: 600; }
+.smime form.row { align-self: stretch; align-items: flex-end; }
+/* S/MIME line under a message's header */
+.smime-bar { margin: 6px 16px 0; padding: 6px 10px; border-radius: 6px; font-size: 12.5px; border: 1px solid; }
+.smime-bar.good { color: color-mix(in srgb, #16a34a 80%, var(--text)); background: color-mix(in srgb, #16a34a 10%, transparent); border-color: color-mix(in srgb, #16a34a 35%, transparent); }
+.smime-bar.warning { color: color-mix(in srgb, #d97706 85%, var(--text)); background: color-mix(in srgb, #d97706 10%, transparent); border-color: color-mix(in srgb, #d97706 35%, transparent); }
+.smime-bar.bad { color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
+.smime-missing { margin: 4px 12px; }

@@ -78,6 +78,8 @@ export interface CompiledMessage {
   mimeWithoutAttachments(): Promise<Buffer>
   attachments: AttachmentData[]
   envelope: { from: string; to: string[] }
+  /** Signed or encrypted (S/MIME): must be sent byte for byte as `mime()` makes it */
+  sealed?: boolean
   /** Importance and receipts, for connectors that set them as message properties (Microsoft 365) */
   options: { important: boolean; readReceipt: boolean; deliveryReceipt: boolean }
 }

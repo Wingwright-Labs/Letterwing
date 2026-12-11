@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { searchSettings, type SettingsTab } from '../settingsIndex'
-import { prefKey, type Account, type AutoReplies, type AutoRepliesResult, type CacheInfo, type CalendarInfo, type KeepMail, type Settings } from '@shared/types'
+import { prefKey, type Account, type AutoReplies, type AutoRepliesResult, type CacheInfo, type CalendarInfo, type KeepMail, type Settings, type SmimeCert } from '@shared/types'
 import { KeybindingsEditor } from './KeybindingsEditor'
 import { UpdateSettings } from './Updates'
 import { api } from '../api'
@@ -528,6 +528,7 @@ function AccountSettings({ account: a, onChange, onRemove }: { account: Account;
               />
             </label>
           )}
+          <SmimeSettings account={a} onChange={onChange} />
         </div>
       )}
     </div>
@@ -1046,6 +1047,80 @@ function EncryptMailSetting({ settings, onChange }: { settings: Settings; onChan
         Message text is stored encrypted, with a key kept in your system keyring, so it can't be read from Letterwing's files without your sign-in. Subjects, senders and the
         one-line previews stay readable so the list works, and message text isn't searched on this computer (the server search still finds it). Mail already downloaded is converted in the background.
       </small>
+      {error && <small className="hint error">{error}</small>}
+    </div>
+  )
+}
+
+/** Settings → Accounts → S/MIME: the account's certificate, for signed and encrypted mail */
+function SmimeSettings({ account: a, onChange }: { account: Account; onChange(patch: Partial<Account>): Promise<void> }) {
+  const [cert, setCert] = useState<SmimeCert | null | undefined>(undefined)
+  const [file, setFile] = useState<string | null>(null)
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    void api.smimeStatus(a.id).then(setCert, () => setCert(null))
+  }, [a.id])
+  if (cert === undefined) return null
+  const until = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })
+  return (
+    <div className="smime">
+      <div className="field-title">Signed and encrypted mail (S/MIME)</div>
+      {cert ? (
+        <>
+          <div className="hint">
+            🔏 Certificate for {cert.emails.join(', ')}, from {cert.issuer}, valid until {until(cert.notAfter)}.
+          </div>
+          <label className="check">
+            <input type="checkbox" checked={!!a.smimeSign} onChange={(e) => void onChange({ smimeSign: e.target.checked })} />
+            Sign every new message (you can switch it off for one message)
+          </label>
+          <button
+            className="ghost small danger"
+            onClick={() => {
+              if (!window.confirm(`Remove the certificate for ${a.email}? Encrypted mail to you can't be opened in Letterwing until you add it again.`)) return
+              void api.smimeRemove(a.id).then(() => setCert(null))
+            }}
+          >
+            Remove certificate
+          </button>
+        </>
+      ) : file ? (
+        <form
+          className="row"
+          onSubmit={(e) => {
+            e.preventDefault()
+            setError(null)
+            api.smimeImport(a.id, password).then(
+              (c) => {
+                setCert(c)
+                setFile(null)
+                setPassword('')
+              },
+              (err: Error) => setError(err.message)
+            )
+          }}
+        >
+          <label className="grow">
+            Password for {file}
+            <input type="password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} />
+          </label>
+          <button type="submit">Add</button>
+          <button type="button" className="ghost" onClick={() => setFile(null)}>
+            Cancel
+          </button>
+        </form>
+      ) : (
+        <>
+          <small className="hint">
+            Add your certificate (a .pfx or .p12 file with its private key, from your IT department or a certificate authority) to sign your mail and to read mail encrypted for you.
+            You can send encrypted mail to people once they've sent you a signed message.
+          </small>
+          <button className="ghost small" onClick={() => void api.smimeChooseFile().then((f) => (setError(null), setFile(f)))}>
+            Add certificate…
+          </button>
+        </>
+      )}
       {error && <small className="hint error">{error}</small>}
     </div>
   )

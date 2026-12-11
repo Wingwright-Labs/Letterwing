@@ -15,6 +15,7 @@ import { assessMessage } from './security'
 import { type SearchQuery } from '@shared/search'
 import { here, send } from './windows'
 import { dropServerDraft } from './background'
+import { protectOutgoing } from './smime'
 
 /** Doing things to mail: flags, moves, attachments, sending, folders and where a search looks */
 
@@ -160,9 +161,7 @@ export async function materialise(out: Outgoing): Promise<Outgoing> {
 
 export async function compiled(out: Outgoing, forDraft: boolean) {
   const acc = account(out.accountId)
-  return {
-    acc,
-    msg: await compile(
+  const msg = await compile(
       acc,
       out,
       async (a) => {
@@ -171,8 +170,12 @@ export async function compiled(out: Outgoing, forDraft: boolean) {
         return { filename: a.filename, contentType: a.contentType, content: await readFile(await attachablePath(a.source.path, app.getPath('userData'))) }
       },
       { forDraft }
-    )
-  }
+  )
+  // S/MIME: drafts stay as they are; a message being sent is signed and/or encrypted once, here
+  if (forDraft || (!out.sign && !out.encrypt)) return { acc, msg }
+  const sealed = protectOutgoing(await msg.mime(), acc, out)
+  const whole = async () => sealed
+  return { acc, msg: { ...msg, mime: whole, mimeWithoutAttachments: whole, attachments: [], sealed: true } }
 }
 
 /** The phishing check, worked out fresh each time (cheap, and improves as the rules do) */

@@ -48,6 +48,35 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
   const sending = useRef(false)
   latest.current = out
 
+  // S/MIME: Sign and Encrypt show when the account has a certificate; signing starts as the account says
+  const [hasCert, setHasCert] = useState(false)
+  const [noCert, setNoCert] = useState<string[]>([])
+  useEffect(() => {
+    let live = true
+    void api.smimeStatus(out.accountId).then(
+      (c) => {
+        if (!live) return
+        const acc = accounts.find((a) => a.id === out.accountId)
+        setHasCert(!!c)
+        setOut((o) => ({ ...o, sign: !!c && (o.sign ?? !!acc?.smimeSign), encrypt: !!c && !!o.encrypt }))
+      },
+      () => live && setHasCert(false)
+    )
+    return () => {
+      live = false
+    }
+  }, [out.accountId])
+  // Encrypting: who Letterwing has no certificate for yet
+  const recipients = [...out.to, ...out.cc, ...out.bcc].map((a) => a.address).join(',')
+  useEffect(() => {
+    if (!out.encrypt || !recipients) return setNoCert([])
+    let live = true
+    void api.smimeMissing(recipients.split(',')).then((m) => live && setNoCert(m))
+    return () => {
+      live = false
+    }
+  }, [out.encrypt, recipients])
+
   // The editor is uncontrolled: set its HTML once, read it back on change
   useEffect(() => {
     // Drafts come back from the server as they are: made inert like quoted mail before they go into the window
@@ -262,6 +291,26 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
         >
           ❗ Important
         </button>
+        {hasCert && (
+          <>
+            <button
+              className={`ghost ${out.sign ? 'important-on' : ''}`}
+              title="Sign with your certificate, so people can tell it's really from you and wasn't changed"
+              aria-pressed={!!out.sign}
+              onClick={() => change({ sign: !out.sign })}
+            >
+              🔏 Sign
+            </button>
+            <button
+              className={`ghost ${out.encrypt ? 'important-on' : ''}`}
+              title="Encrypt, so only the recipients can read it (needs their certificates)"
+              aria-pressed={!!out.encrypt}
+              onClick={() => change({ encrypt: !out.encrypt })}
+            >
+              🔒 Encrypt
+            </button>
+          </>
+        )}
         <button
           className="ghost"
           title="Insert a saved text, or save this mail as one"
@@ -415,6 +464,11 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
         <div className="field">
           <input className="subject-input" aria-label="Subject" placeholder="Add a subject" value={out.subject} onChange={(e) => change({ subject: e.target.value })} />
         </div>
+        {out.encrypt && noCert.length > 0 && (
+          <div className="hint error smime-missing" role="alert">
+            🔒 No certificate yet for {noCert.join(', ')}, so this can't be encrypted to them. Letterwing gets one when they send you a signed message.
+          </div>
+        )}
       </div>
 
       {out.attachments.length > 0 && (

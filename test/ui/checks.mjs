@@ -25,6 +25,8 @@ export const steps = [
   ['check', ['dark mode keeps emoji colours', until(`const f = ${$('.mail-frame')}; return (!!f && f.srcdoc.includes('lw-emoji')) || 'emoji not marked'`)]],
   ['js', `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))`],
   ['check', ['arrow down moves to the next message', until(`const p = ${$('.msg.primary')}; return (!!p && /Test message 1(?!\\d)/.test(p.textContent)) || (p ? p.textContent.slice(0, 80) : 'none')`)]],
+  ['js', `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))`],
+  ['check', ['a signed message says who signed it', until(`const b = ${$('.smime-bar')}; return (!!b && /Signed by Anna Smit, but/.test(b.textContent) && b.classList.contains('warning')) || (b ? b.textContent : 'no signature line')`)]],
   ['js', `[...${$$('.day')}].find((d) => /today/i.test(d.textContent)).click()`],
   ['check', ['a day heading folds its messages away', until(`const d = [...${$$('.day')}].find((d) => /today/i.test(d.textContent)); return d.getAttribute('aria-expanded') === 'false' || 'still open'`)]],
   ['js', `[...${$$('.day')}].find((d) => /today/i.test(d.textContent)).click()`],
@@ -53,6 +55,7 @@ export const steps = [
   ['js', `[...document.querySelectorAll('button')].find((b) => /new mail/i.test(b.textContent)).click()`],
   ['check', ['New mail opens the editor', until(`return !!${$('.editor[contenteditable="true"], .compose [contenteditable="true"]')} || 'no editor'`)]],
   ['check', ['every control in the editor has a name', unnamed]],
+  ['check', ['no Sign or Encrypt without a certificate', `return ![...document.querySelectorAll('button')].some((b) => /🔏 Sign|🔒 Encrypt/.test(b.textContent)) || 'shown'`]],
   ['check', ['the editor has Templates', `return [...document.querySelectorAll('button')].some((b) => /templates/i.test(b.textContent)) || 'no Templates button'`]],
   ['shot', 'last']
 ]

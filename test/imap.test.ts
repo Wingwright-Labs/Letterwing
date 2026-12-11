@@ -10,6 +10,9 @@ import type { Account } from '../src/shared/types'
 import { ImapConnector } from '../src/main/connectors/imap'
 import { compile, compileInviteReply } from '../src/main/compose'
 import { buildInviteReply, parseInvite } from '../src/main/ical'
+import { protect, readP12 } from '../src/main/smimeCore'
+import { person } from './smime-fixtures'
+
 
 const mail = (id: string, subject: string, extra = '', body = 'Hello') =>
   `From: Jo Bloggs <jo@acme.test>\r\nTo: me@test.test\r\nSubject: ${subject}\r\nMessage-ID: <${id}@acme.test>\r\nDate: Thu, 12 Nov 2026 10:0${id.length}:00 +0200\r\n${extra}Content-Type: text/plain\r\n\r\n${body}\r\n`
@@ -22,13 +25,17 @@ const withImage = [
   Buffer.from('PDF-DATA').toString('base64'), '--b1--', ''
 ].join('\r\n')
 
+// A message Jo signed (S/MIME)
+const jo = readP12(person('Jo Bloggs', 'jo@acme.test', '1f'), 'secret')
+const signedMail = protect(Buffer.from(mail('signed', 'Signed figures', '', 'Signed body')), { sign: jo }).toString('latin1')
+
 const imap = hoodiecrow({
   plugins: ['IDLE', 'UIDPLUS', 'SPECIAL-USE', 'MOVE', 'ENABLE'],
   storage: {
     INBOX: { messages: [{ raw: mail('a', 'First'), flags: ['\\Seen'] }, { raw: mail('bb', 'Second') }, { raw: mail('ccc', 'Re: First', 'References: <a@acme.test>\r\nIn-Reply-To: <a@acme.test>\r\n') }, { raw: withImage }] },
     '': {
       separator: '/',
-      folders: { Sent: { 'special-use': '\\Sent' }, Drafts: { 'special-use': '\\Drafts' }, Trash: { 'special-use': '\\Trash' }, Archive: { 'special-use': '\\Archive' }, Clients: {} }
+      folders: { Sent: { 'special-use': '\\Sent' }, Drafts: { 'special-use': '\\Drafts' }, Trash: { 'special-use': '\\Trash' }, Archive: { 'special-use': '\\Archive' }, Clients: { messages: [{ raw: signedMail }] } }
     }
   }
 })
@@ -164,6 +171,14 @@ try {
     'Content-Type: multipart/alternative; boundary="alt"', '', '--alt', 'Content-Type: text/plain', '', 'You are invited', '--alt',
     'Content-Type: text/calendar; method=REQUEST; charset=utf-8', '', ics, '--alt--', ''].join('\r\n'))
   const inviteUid = String(Math.max(...(await c.syncFolder('INBOX', state, 10)).upserts.map((u) => Number(u.remoteId))))
+  // Signed: shown with who signed it, its signature part not listed as an attachment
+  {
+    const signed = await c.fetchBody('Clients', '1')
+    assert.equal(signed.smime?.signed?.by, 'Jo Bloggs')
+    assert.notEqual(signed.smime?.signed?.status, 'bad')
+    assert.equal(signed.text?.trim(), 'Signed body')
+    assert.deepEqual(signed.attachments, [])
+  }
   const inv = await c.fetchBody('INBOX', inviteUid)
   assert.equal(inv.invite?.method, 'REQUEST')
   assert.equal(inv.invite?.title, 'Planning')

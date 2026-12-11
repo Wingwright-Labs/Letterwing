@@ -38,7 +38,9 @@ for (const i of [0, 1, 2]) {
     key: db.messageKey(A, 'INBOX', String(1000 - i)),
     // A designed email (its own colours), so dark mode flips it, with an emoji that must keep its colours
     html: i === 0 ? '<div style="color:#000;background:#fff">Sure Retha 😊 👍🏽</div>' : `<p>Body of message ${i}</p>`,
-    text: null, cc: [], attachments: [], hasRemoteContent: false, messageId: `<m${i}@example.test>`, references: [], replyTo: []
+    text: null, cc: [], attachments: [], hasRemoteContent: false, messageId: `<m${i}@example.test>`, references: [], replyTo: [],
+    // Message 2 came signed (S/MIME), by a certificate this computer doesn't trust
+    ...(i === 2 ? { smime: { signed: { status: 'warning' as const, by: 'Anna Smit', reason: "its certificate isn't from an authority this computer trusts" } } } : {})
   }
   db.cacheBody(body)
 }

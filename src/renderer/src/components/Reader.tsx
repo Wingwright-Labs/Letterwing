@@ -1,7 +1,7 @@
 import { cleanBody, hasOwnColours, imagesAllowed, lookCss, wrapEmoji, type MailLook } from '../mailHtml'
 import { printMessages } from '../print'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Account, CalendarEvent, Invite, MessageBody, MessageSummary, Settings } from '@shared/types'
+import type { Account, CalendarEvent, Invite, MessageBody, MessageSummary, Settings, SmimeInfo } from '@shared/types'
 import { whenLabel } from './calendar/dates'
 import { api } from '../api'
 import { bytes, fullDate, hue, initials, shortDate, who, whoFull } from '../format'
@@ -321,6 +321,7 @@ function MessageCard(props: {
           <div>{fullDate(m.date)}</div>
         </div>
       </div>
+      {body?.smime && <SmimeBar info={body.smime} />}
       {body?.unsubscribe && (
         <div className="unsubscribe-bar">
           {unsub.done ? (
@@ -565,3 +566,25 @@ function renderDoc(body: MessageBody, remoteImages: boolean, look: MailLook | nu
 </style></head><body>${content}</body></html>`
 }
 
+/** Signed and/or encrypted (S/MIME): by whom, and whether to trust it */
+function SmimeBar({ info }: { info: SmimeInfo }) {
+  const s = info.signed
+  const tone = s?.status === 'bad' ? 'bad' : s?.status === 'warning' || info.locked ? 'warning' : 'good'
+  const parts: string[] = []
+  if (info.encrypted) parts.push(info.locked ? '🔒 Encrypted' : '🔒 Encrypted: only you and the other recipients could read it')
+  if (s)
+    parts.push(
+      s.status === 'good'
+        ? `🔏 Signed by ${s.by}${s.issuer ? ` (certificate from ${s.issuer})` : ''}: it's from them and wasn't changed`
+        : s.status === 'warning'
+          ? `⚠ Signed by ${s.by}, but ${s.reason}`
+          : `✖ Don't trust this signature: ${s.reason}`
+    )
+  return (
+    <div className={`smime-bar ${tone}`} role={tone === 'good' ? 'note' : 'alert'}>
+      {parts.map((p) => (
+        <div key={p}>{p}</div>
+      ))}
+    </div>
+  )
+}

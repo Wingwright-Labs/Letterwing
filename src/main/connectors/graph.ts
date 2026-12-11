@@ -1,6 +1,9 @@
 import { parseListUnsubscribe } from '@shared/unsubscribe'
 import type { SearchQuery } from '@shared/search'
-import type { Account, Address, FolderRole, Invite } from '@shared/types'
+import type { Account, Address, FolderRole, Invite, SmimeInfo } from '@shared/types'
+import { simpleParser, type ParsedMail } from 'mailparser'
+import { bodyFromParsed } from './mimeBody'
+import { openRaw } from '../smime'
 import { poll } from '../pace'
 import { unfold } from '../security'
 import type { AttachmentData, CompiledMessage, FolderSync, MailConnector, RemoteSummary } from './types'
@@ -336,6 +339,15 @@ export class GraphConnector implements MailConnector {
     const m = await this.call<B>(
       `/me/messages/${remoteId}?$select=body,ccRecipients,replyTo,internetMessageId,internetMessageHeaders&$expand=attachments($select=id,name,contentType,size,isInline)`
     )
+    // Signed or encrypted (S/MIME): Graph can't show those properly, so read the message as sent
+    if ((m.attachments ?? []).some((a) => /pkcs7|^multipart\/signed/i.test(a.contentType ?? '') || /^smime\.p7[ms]$/i.test(a.name))) {
+      const { p, smime } = await this.rawParsed(remoteId)
+      if (smime) {
+        const b = bodyFromParsed(p, this.account.email, smime)
+        // Attachments come out of the message itself, not Graph's list
+        return { ...b, attachments: b.attachments.map((a) => ({ ...a, id: `mime:${a.id}` })) }
+      }
+    }
     let html = m.body.contentType === 'html' ? m.body.content : null
     const embedded = new Set<string>()
     // Inline images (cid:) become data: URIs so the sandboxed viewer can show them
@@ -427,7 +439,20 @@ export class GraphConnector implements MailConnector {
     }
   }
 
+  /** The message as sent (MIME), opened if it's S/MIME */
+  private async rawParsed(remoteId: string): Promise<{ p: ParsedMail; smime?: SmimeInfo }> {
+    const res = await this.request(`/me/messages/${remoteId}/$value`)
+    const opened = openRaw(Buffer.from(await res.arrayBuffer()), this.account.id)
+    return { p: await simpleParser(opened.mime, { keepCidLinks: true }), ...(opened.info ? { smime: opened.info } : {}) }
+  }
+
   async fetchAttachment(_folderId: string, remoteId: string, attachmentId: string): Promise<AttachmentData> {
+    if (attachmentId.startsWith('mime:')) {
+      const { p } = await this.rawParsed(remoteId)
+      const a = p.attachments[Number(attachmentId.slice(5))]
+      if (!a) throw new Error('Attachment not found')
+      return { filename: a.filename ?? 'attachment', contentType: a.contentType, content: a.content }
+    }
     const meta = await this.call<{ name: string; contentType: string }>(`/me/messages/${remoteId}/attachments/${attachmentId}?$select=name,contentType`)
     const res = await this.request(`/me/messages/${remoteId}/attachments/${attachmentId}/$value`)
     return { filename: meta.name, contentType: meta.contentType, content: Buffer.from(await res.arrayBuffer()) }
@@ -602,6 +627,14 @@ export class GraphConnector implements MailConnector {
   }
 
   async send(message: CompiledMessage): Promise<void> {
+    if (message.sealed) {
+      // Signed or encrypted: sent exactly as made, in one request (Exchange files the Sent copy itself)
+      const mime = await message.mime()
+      if (mime.length > MAX_INLINE_MIME)
+        throw new Error('Signed or encrypted messages can be up to about 3 MB with Microsoft 365. Make the attachments smaller, or send without signing or encryption.')
+      await this.call('/me/sendMail', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: mime.toString('base64') })
+      return
+    }
     const total = message.attachments.reduce((n, a) => n + a.content.length, 0)
     const { important, readReceipt, deliveryReceipt } = message.options
     if (important || readReceipt || deliveryReceipt) {

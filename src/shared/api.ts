@@ -1,4 +1,4 @@
-import type { Account, MailRule, RulesResult, MailtoRequest, OutboxItem, AccountKind, ServerSettings, CalendarEvent, CalendarInfo, Contact, EventInput, Folder, MessageBody, MessageSummary, NewAccount, Outgoing, OutgoingAttachment, Settings, SyncStatus, UpdateStatus, CacheInfo, AutoReplies, AutoRepliesResult, Category } from './types'
+import type { Account, MailRule, RulesResult, MailtoRequest, OutboxItem, AccountKind, ServerSettings, CalendarEvent, CalendarInfo, Contact, EventInput, Folder, MessageBody, MessageSummary, NewAccount, Outgoing, OutgoingAttachment, Settings, SyncStatus, UpdateStatus, CacheInfo, AutoReplies, AutoRepliesResult, Category, SmimeCert } from './types'
 
 /** One entry of a right-click menu. The menu is drawn by the OS; the renderer gets back the id that was clicked. */
 export interface MenuItem {
@@ -160,6 +160,14 @@ export interface Api {
   // mail rules
   /** Microsoft 365 automatic replies (out of office) */
   /** Outlook categories for an account (Microsoft 365), with their colours */
+  /** S/MIME: the account's own certificate, if one was added */
+  smimeStatus(accountId: string): Promise<SmimeCert | null>
+  /** S/MIME: choose a .p12/.pfx file (its name, or null when cancelled); then smimeImport with its password */
+  smimeChooseFile(): Promise<string | null>
+  smimeImport(accountId: string, password: string): Promise<SmimeCert>
+  smimeRemove(accountId: string): Promise<void>
+  /** Of these addresses, the ones encrypted mail can't go to yet (no certificate from them) */
+  smimeMissing(addresses: string[]): Promise<string[]>
   /** Move messages to a Snoozed folder until `until`, then back where they were, unread, with a notification */
   snooze(keys: string[], until: number): Promise<void>
   /** A follow-up reminder: flagged now (with a due date in Outlook), a notification at `due`; null clears it */

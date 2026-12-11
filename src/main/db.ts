@@ -42,6 +42,7 @@ export function openDb(path = join(dataDir(), 'mail.db')): void {
       id TEXT PRIMARY KEY, kind TEXT NOT NULL, account_id TEXT NOT NULL, folder_id TEXT NOT NULL, message_id TEXT NOT NULL,
       subject TEXT NOT NULL, due INTEGER NOT NULL, back_to TEXT
     );
+    CREATE TABLE IF NOT EXISTS smime_certs (address TEXT PRIMARY KEY, pem TEXT NOT NULL, not_after INTEGER NOT NULL, updated INTEGER NOT NULL);
     CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(key UNINDEXED, subject, people, body, tokenize = 'unicode61 remove_diacritics 2');
   `)
   migrate()
@@ -461,6 +462,27 @@ export function unseal(stored: string, key: Buffer | null): string | null {
   }
 }
 
+// ---------------------------------------------------------------- S/MIME certificates of people who wrote to us
+
+/** A correspondent's certificate, from a signed message of theirs: the newest one wins */
+export function saveCertificate(address: string, pem: string, notAfter: number): void {
+  db.prepare(
+    `INSERT INTO smime_certs (address, pem, not_after, updated) VALUES (?, ?, ?, ?)
+     ON CONFLICT(address) DO UPDATE SET pem = excluded.pem, not_after = excluded.not_after, updated = excluded.updated WHERE excluded.not_after >= smime_certs.not_after`
+  ).run(address.toLowerCase(), pem, notAfter, Date.now())
+}
+
+/** Certificates still valid for these addresses (missing ones are left out) */
+export function certificatesFor(addresses: string[], now = Date.now()): Map<string, string> {
+  const get = db.prepare('SELECT pem FROM smime_certs WHERE address = ? AND not_after > ?')
+  const out = new Map<string, string>()
+  for (const a of addresses) {
+    const r = get.get(a.toLowerCase(), now) as Row | undefined
+    if (r) out.set(a.toLowerCase(), r.pem as string)
+  }
+  return out
+}
+
 /** The stored text as it is on disk (sealed or not): for tests */
 export function rawBodyForTest(key: string): string | null {
   return ((db.prepare('SELECT json FROM bodies WHERE key = ?').get(key) as Row | undefined)?.json as string) ?? null
@@ -468,13 +490,23 @@ export function rawBodyForTest(key: string): string | null {
 
 const searchText = (body: MessageBody) => (body.text ?? body.html?.replace(/<[^>]+>/g, ' ') ?? '').slice(0, 200_000)
 
+/**
+ * Mail that arrived encrypted (S/MIME) is never stored readable: with encryption here off, only this marker is
+ * kept (so it isn't downloaded again and again in the background), and it's decrypted again when opened.
+ */
+const ENCRYPTED_STUB = 'stub:encrypted'
+
 export function getCachedBody(key: string): MessageBody | null {
   const r = db.prepare('SELECT json FROM bodies WHERE key = ?').get(key) as Row | undefined
   const json = r ? unseal(r.json as string, bodyKey) : null
-  return json ? (JSON.parse(json) as MessageBody) : null
+  return json && json !== ENCRYPTED_STUB ? (JSON.parse(json) as MessageBody) : null
 }
 
 export function cacheBody(body: MessageBody): void {
+  if (body.smime?.encrypted && !sealBodies) {
+    db.prepare('INSERT OR REPLACE INTO bodies (key, json) VALUES (?, ?)').run(body.key, ENCRYPTED_STUB)
+    return
+  }
   if (sealBodies) {
     // No key (keyring locked): keep nothing rather than keep it readable
     if (!bodyKey) return
@@ -514,8 +546,14 @@ export function convertBodies(batch = 200): number {
         drop.run(key)
         continue
       }
+      const body = json === ENCRYPTED_STUB ? null : (JSON.parse(json) as MessageBody)
+      // Mail that came encrypted goes back to the marker, not readable text
+      if (!body || body.smime?.encrypted) {
+        put.run(ENCRYPTED_STUB, key)
+        continue
+      }
       put.run(json, key)
-      index.run(searchText(JSON.parse(json) as MessageBody), key)
+      index.run(searchText(body), key)
     }
   })
   return rows.length

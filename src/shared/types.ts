@@ -42,6 +42,8 @@ export interface Account {
   replySignature?: string
   /** CalDAV server for IMAP accounts (Fastmail, iCloud, Nextcloud...). Microsoft and Google accounts don't need it. */
   caldavUrl?: string
+  /** S/MIME: sign new mail by default (needs the account's certificate) */
+  smimeSign?: boolean
   /** This account's own sounds; a missing or '' entry uses Settings → Sounds */
   sounds?: Partial<Record<'newMail' | 'reminder' | 'sent', string>>
 }
@@ -125,6 +127,31 @@ export interface MessageBody {
   security?: SecurityCheck
   /** A mailing list's way to leave it, from its List-Unsubscribe header */
   unsubscribe?: Unsubscribe
+  /** Signed and/or encrypted with S/MIME */
+  smime?: SmimeInfo
+}
+
+/** An S/MIME certificate, as Settings shows it */
+export interface SmimeCert {
+  subject: string
+  emails: string[]
+  issuer: string
+  notAfter: number
+}
+
+/** What S/MIME says about a message */
+export interface SmimeInfo {
+  encrypted?: boolean
+  /** Encrypted, and it couldn't be opened here: why, in plain words */
+  locked?: string
+  signed?: {
+    /** good: signed by the sender, unchanged, from a trusted authority. warning: the signature holds but something's off. bad: changed or unreadable */
+    status: 'good' | 'warning' | 'bad'
+    /** The signer's name from the certificate */
+    by: string
+    reason?: string
+    issuer?: string
+  }
 }
 
 export interface SecurityCheck {
@@ -258,6 +285,10 @@ export interface Outgoing {
   readReceipt?: boolean
   /** Ask the mail servers for a delivery report */
   deliveryReceipt?: boolean
+  /** S/MIME: sign with the account's certificate */
+  sign?: boolean
+  /** S/MIME: encrypt to the recipients' certificates */
+  encrypt?: boolean
 }
 
 export interface Contact {

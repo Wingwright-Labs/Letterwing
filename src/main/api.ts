@@ -1,7 +1,7 @@
 import { app, BrowserWindow, clipboard, dialog, net, shell } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { readFile, stat, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { detectMimeType } from 'nodemailer/lib/mime-funcs'
 import type { Api } from '@shared/api'
 import { type Account, type MessageBody } from '@shared/types'
@@ -29,8 +29,12 @@ import { applyTheme, here, mainWindow, openMessageWindow, send, showMenu, showWi
 import { account, compiled, deliver, editableFolder, fetchAttachment, fromPath, groupByFolder, materialise, movePrefs, refreshFolders, relocate, reportOrMove, safeName, searchWhere, tempFile, withFlags, withSecurity } from './mail'
 import { checkReminders, dropServerDraft, flushOutbox, flushing, playSound, prefetchBodies, snoozedFolder, wakeForScheduled } from './background'
 import { applyMailEncryption, ensureMailKey } from './mailCrypto'
+import { identitySummary, importIdentity, missingCertificates, removeIdentity } from './smime'
 
 /** What the app's page can ask for (see @shared/api): every call from the renderer lands here */
+
+/** The certificate file last chosen in Settings, waiting for its password */
+let smimeFile: string | null = null
 
 export const api: Api = {
   async getSettings() {
@@ -133,6 +137,22 @@ export const api: Api = {
   async cancelSignIn() {
     cancelSignIn()
   },
+  smimeStatus: async (accountId) => identitySummary(accountId),
+  async smimeChooseFile() {
+    const r = await dialog.showOpenDialog(mainWindow()!, { title: 'Choose your certificate', properties: ['openFile'], filters: [{ name: 'Certificate with private key', extensions: ['p12', 'pfx'] }] })
+    smimeFile = r.canceled ? null : (r.filePaths[0] ?? null)
+    return smimeFile ? basename(smimeFile) : null
+  },
+  async smimeImport(accountId, password) {
+    // Only the file chosen in the dialog above: the page never names a path itself
+    if (!smimeFile) throw new Error('Choose the certificate file first.')
+    const file = await readFile(smimeFile)
+    const s = importIdentity(account(accountId), file, password)
+    smimeFile = null
+    return s
+  },
+  smimeRemove: async (accountId) => removeIdentity(accountId),
+  smimeMissing: async (addresses) => missingCertificates(addresses),
   async snooze(keys, until) {
     for (const g of groupByFolder(keys)) {
       const acc = account(g.accountId)
