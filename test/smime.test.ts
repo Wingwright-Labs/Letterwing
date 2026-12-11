@@ -113,7 +113,9 @@ if (openssl.status === 0) {
   for (const extra of [[], ['-nodetach']]) {
     const sg = ssl(['smime', '-sign', '-in', join(dir, 'body.eml'), '-signer', f('retha.pem', retha.cert), '-inkey', f('retha.key', retha.key), '-from', 'retha@example.test', '-subject', 'From OpenSSL', ...extra])
     assert.equal(sg.status, 0, String(sg.stderr))
-    const o = openSmime(sg.stdout, 'retha@example.test', null)!
+    // OpenSSL on Windows writes S/MIME in text mode, turning each CRLF into CR CR LF: undo that (mail never travels that way)
+    const out = process.platform === 'win32' ? Buffer.from(sg.stdout.toString('latin1').replace(/\r\r\n/g, '\r\n'), 'latin1') : sg.stdout
+    const o = openSmime(out, 'retha@example.test', null)!
     assert.equal(o.info.signed?.by, 'Retha Botha', `OpenSSL ${extra.join(' ') || 'clear'}-signed`)
     assert.notEqual(o.info.signed?.status, 'bad', `OpenSSL ${extra.join(' ') || 'clear'}-signed: ${o.info.signed?.reason}`)
     assert.match((await simpleParser(o.mime)).text ?? '', /Signed by OpenSSL/)

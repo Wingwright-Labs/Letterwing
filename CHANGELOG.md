@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.1.36
+
+**Sending**
+- **Undo send**: a few seconds to take a message back after pressing Send (Settings → General; 5 seconds unless you change it).
+- **Send later**: the ▾ next to Send schedules a message (in an hour, this afternoon, tomorrow morning, Monday, or a time you pick). Scheduled mail waits in the Outbox; *Send now* sends it straight away.
+- **Templates**: 📋 Templates in the editor inserts saved text; *Save this mail as a template* makes one. *Quick reply* in a message's Actions menu answers with one.
+- **Signed and encrypted mail (S/MIME)**: add your certificate in Settings → Accounts → Edit, then use 🔏 Sign and 🔒 Encrypt when writing. Signed mail you receive says who signed it and whether to trust it; encrypted mail opens with your certificate.
+
+**Reading and organising**
+- **Unsubscribe** from mailing lists with one click, from a bar above their messages.
+- **Snooze**: right-click a message to have it come back later (it waits in a Snoozed folder and returns unread, with a notification).
+- **Follow up**: right-click to flag a message and get a reminder at a set time.
+- **Outlook categories** show on messages in their colours (Microsoft 365). Right-click → *Categorise* to set them.
+- **Out of office**: set automatic replies for Microsoft 365 accounts in Settings → Accounts.
+- **Read offline**: full messages from the last month download in the background (Settings → General).
+- **Big folders scroll smoothly**: the message list only draws what's on screen.
+- **Emoji keep their colours** in dark mode.
+
+**Privacy and accessibility**
+- **Encrypt mail on this computer** (Settings → General, off by default): message text is stored encrypted with a key in your system keyring.
+- Better with screen readers: messages, dialogs, the editor's fields and notices are all announced properly, and folded messages in a conversation open with the keyboard.
+
+**Behind the scenes**
+- Automatic tests now start Letterwing itself and click through it on Windows and Linux before each release.
+
 ## 0.1.35
 
 **Reading and writing**
