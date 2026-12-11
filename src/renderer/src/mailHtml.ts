@@ -62,5 +62,40 @@ export function lookCss(look: MailLook | null, html: string | null): string {
   return `
   html { filter: invert(1) hue-rotate(180deg); background: ${preInverted(look.bg)}; }
   body { background: transparent; }
-  img, video, picture, canvas, svg, [style*='background-image'], [background] { filter: invert(1) hue-rotate(180deg); }`
+  img, video, picture, canvas, svg, [style*='background-image'], [background], .lw-emoji { filter: invert(1) hue-rotate(180deg); }
+  .lw-emoji { display: inline-block; }`
+}
+
+/** An emoji, with its skin tone, variation selector and joined parts (👩‍💻) */
+const EMOJI = /\p{Extended_Pictographic}(?:\uFE0F|[\u{1F3FB}-\u{1F3FF}]|\u200D\p{Extended_Pictographic}\uFE0F?)*|[\u{1F1E6}-\u{1F1FF}]{2}/gu
+
+/**
+ * Emoji are text, so a flipped (dark mode) email flips their colours too: a yellow smiley turns muddy brown.
+ * Each one gets a span that's flipped back, as pictures are. Only for display; nothing here is sent.
+ */
+export function wrapEmoji(html: string): string {
+  if (!/\p{Extended_Pictographic}|[\u{1F1E6}-\u{1F1FF}]/u.test(html)) return html
+  const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html')
+  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
+  const texts: Text[] = []
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) if (!n.parentElement?.closest('style, script, title, .lw-emoji')) texts.push(n as Text)
+  for (const t of texts) {
+    const s = t.data
+    EMOJI.lastIndex = 0
+    if (!EMOJI.test(s)) continue
+    EMOJI.lastIndex = 0
+    const frag = doc.createDocumentFragment()
+    let last = 0
+    for (const m of s.matchAll(EMOJI)) {
+      if (m.index! > last) frag.append(s.slice(last, m.index))
+      const span = doc.createElement('span')
+      span.className = 'lw-emoji'
+      span.textContent = m[0]
+      frag.append(span)
+      last = m.index! + m[0].length
+    }
+    if (last < s.length) frag.append(s.slice(last))
+    t.replaceWith(frag)
+  }
+  return doc.body.innerHTML
 }

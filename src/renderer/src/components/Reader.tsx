@@ -1,4 +1,4 @@
-import { cleanBody, imagesAllowed, lookCss, type MailLook } from '../mailHtml'
+import { cleanBody, hasOwnColours, imagesAllowed, lookCss, wrapEmoji, type MailLook } from '../mailHtml'
 import { printMessages } from '../print'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Account, CalendarEvent, Invite, MessageBody, MessageSummary, Settings } from '@shared/types'
@@ -539,7 +539,8 @@ function useMailLook(enabled: boolean): MailLook | null {
 }
 
 function renderDoc(body: MessageBody, remoteImages: boolean, look: MailLook | null): string {
-  const content = cleanBody(body)
+  // A flipped (dark) email: emoji flipped back to their real colours
+  const content = look?.dark && hasOwnColours(body.html) ? wrapEmoji(cleanBody(body)) : cleanBody(body)
   const csp = `default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data: cid:${remoteImages ? ' https: http:' : ''}; font-src data:`
   return `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${csp}">

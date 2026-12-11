@@ -516,7 +516,7 @@ body.dragging-resize, body.dragging-resize * { cursor: ns-resize !important; use
   /* Signature and quoted original carry their own colours: flipped like a designed email in the reader, with
      pictures flipped back to their real colours (see-through logos stay see-through, as in Outlook) */
   :root:not([data-mailcolors='original']) .editor:not(.light-view) :is(.ink-signature, .ink-reply-header, .ink-quoted) { filter: invert(1) hue-rotate(180deg); }
-  :root:not([data-mailcolors='original']) .editor:not(.light-view) :is(.ink-signature, .ink-reply-header, .ink-quoted) :is(img, video, picture, svg, [style*='background-image'], [background]) {
+  :root:not([data-mailcolors='original']) .editor:not(.light-view) :is(.ink-signature, .ink-reply-header, .ink-quoted) :is(img, video, picture, svg, [style*='background-image'], [background], .lw-emoji) {
     filter: invert(1) hue-rotate(180deg);
   }
   /* Flipped, so they start from light-mode colours: text with no colour of its own is black (flipped to light),
@@ -540,7 +540,7 @@ body.dragging-resize, body.dragging-resize * { cursor: ns-resize !important; use
   /* Signature and quoted original carry their own colours: flipped like a designed email in the reader, with
      pictures flipped back to their real colours (see-through logos stay see-through, as in Outlook) */
   .editor.dark-view :is(.ink-signature, .ink-reply-header, .ink-quoted) { filter: invert(1) hue-rotate(180deg); }
-  .editor.dark-view :is(.ink-signature, .ink-reply-header, .ink-quoted) :is(img, video, picture, svg, [style*='background-image'], [background]) {
+  .editor.dark-view :is(.ink-signature, .ink-reply-header, .ink-quoted) :is(img, video, picture, svg, [style*='background-image'], [background], .lw-emoji) {
     filter: invert(1) hue-rotate(180deg);
   }
   /* Flipped, so they start from light-mode colours: text with no colour of its own is black (flipped to light),
@@ -681,3 +681,5 @@ button.ghost.strong { border: 1px solid var(--border); font-weight: 600; }
 /* Outlook categories on a message row */
 .category { display: inline-block; margin-right: 5px; padding: 0 6px; border-radius: 999px; font-size: 10.5px; line-height: 16px; vertical-align: 1px; font-weight: 600;
   color: color-mix(in srgb, var(--cat) 75%, var(--text)); background: color-mix(in srgb, var(--cat) 22%, transparent); border: 1px solid color-mix(in srgb, var(--cat) 50%, transparent); }
+
+.editor .lw-emoji { display: inline-block; }

@@ -1,3 +1,4 @@
+import { wrapEmoji } from './mailHtml'
 import DOMPurify from 'dompurify'
 
 /**
@@ -40,13 +41,16 @@ const CONFIG = {
 }
 
 export function inertHtml(html: string): string {
-  return purifier.sanitize(html, CONFIG) as string
+  // Emoji marked so the dark editor can show them in their real colours where it flips the colours (signature, quote)
+  return wrapEmoji(purifier.sanitize(html, CONFIG) as string)
 }
 
 /** The editor's HTML as it should be sent or saved: parked pictures and backgrounds put back */
 export function restoreRemote(html: string): string {
-  if (!/data-ink-(src|srcset|background|style)=/i.test(html)) return html
+  if (!/data-ink-(src|srcset|background|style)=|lw-emoji/i.test(html)) return html
   const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html')
+  // The emoji marks are for the screen only
+  for (const el of doc.body.querySelectorAll('span.lw-emoji')) el.replaceWith(...el.childNodes)
   for (const el of doc.body.querySelectorAll('[data-ink-src], [data-ink-srcset], [data-ink-background], [data-ink-style]')) {
     for (const attr of ['src', 'srcset', 'background', 'style']) {
       const v = el.getAttribute(`data-ink-${attr}`)
