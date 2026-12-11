@@ -1,0 +1,38 @@
+// The screen tests: each check is [name, JavaScript run in the app's page that returns true, or what went wrong].
+// Steps between them (waits, menu answers) are plain capture steps.
+const $ = (sel) => `document.querySelector(${JSON.stringify(sel)})`
+const $$ = (sel) => `document.querySelectorAll(${JSON.stringify(sel)})`
+const until = (cond, ms = 5000) =>
+  `(async () => { const t = Date.now(); while (Date.now() - t < ${ms}) { const r = (() => { ${cond} })(); if (r === true) return true; await new Promise((f) => setTimeout(f, 100)) } return (() => { ${cond} })() })()`
+
+export const steps = [
+  ['size', '1300x800'],
+  ['check', ['the message list shows the mailbox', until(`const n = ${$$('.msg')}.length; return n > 5 || 'rows: ' + n`, 10000)]],
+  ['check', ['only the rows on screen are drawn', `const n = ${$$('.msg')}.length; return n < 80 || 'drew ' + n + ' of 300 rows'`]],
+  ['check', ['day headings', `return [...${$$('.day')}].some((d) => /today/i.test(d.textContent)) || 'no Today heading'`]],
+  ['check', ['rows are announced to screen readers', `const r = ${$('.msg')}; return (r.getAttribute('role') === 'option' && /Retha/.test(r.getAttribute('aria-label'))) || r.outerHTML.slice(0, 200)`]],
+  ['js', `${$('.msg')}.click()`],
+  ['check', ['clicking a row opens it in the reader', until(`const h = ${$('.reader h1, .reader h2, .reader .subject-line')}; return (!!h && h.textContent.includes('Sure Retha')) || (h ? h.textContent : 'no heading')`)]],
+  ['check', ['dark mode keeps emoji colours', until(`const f = ${$('.mail-frame')}; return (!!f && f.srcdoc.includes('lw-emoji')) || 'emoji not marked'`)]],
+  ['js', `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))`],
+  ['check', ['arrow down moves to the next message', until(`const p = ${$('.msg.primary')}; return (!!p && /Test message 1(?!\\d)/.test(p.textContent)) || (p ? p.textContent.slice(0, 80) : 'none')`)]],
+  ['js', `[...${$$('.day')}].find((d) => /today/i.test(d.textContent)).click()`],
+  ['check', ['a day heading folds its messages away', until(`const d = [...${$$('.day')}].find((d) => /today/i.test(d.textContent)); return d.getAttribute('aria-expanded') === 'false' || 'still open'`)]],
+  ['js', `[...${$$('.day')}].find((d) => /today/i.test(d.textContent)).click()`],
+  ['js', `${$$('.msg')}[2].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 400, clientY: 300 }))`],
+  ['check', ['right-click → Select all', until(`const a = ${$$('.msg.active')}.length, n = ${$$('.msg')}.length; return a === n || a + ' of ' + n`)]],
+  ['js', `${$('[title*="Settings"]')}.click()`],
+  ['check', ['Settings opens', until(`return !!${$('.settings-head input')} || 'no settings search'`)]],
+  ['js', `(() => { const i = ${$('.settings-head input')}; const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, 'notif'); i.dispatchEvent(new Event('input', { bubbles: true })) })()`],
+  ['check', ['searching Settings finds things', until(`const n = ${$$('.settings-found button, .settings-found li')}.length; return n > 0 || 'no results'`)]],
+  ['js', `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`],
+  ['wait', 400],
+  ['js', `(${$('.settings-head')} && [...document.querySelectorAll('.dialog button')].find((b) => /close|done|×/i.test(b.textContent || b.title))?.click())`],
+  ['wait', 400],
+  ['js', `[...document.querySelectorAll('button')].find((b) => /new mail/i.test(b.textContent)).click()`],
+  ['check', ['New mail opens the editor', until(`return !!${$('.editor[contenteditable="true"], .compose [contenteditable="true"]')} || 'no editor'`)]],
+  ['check', ['the editor has Templates', `return [...document.querySelectorAll('button')].some((b) => /templates/i.test(b.textContent)) || 'no Templates button'`]],
+  ['shot', 'last']
+]
+// Right-click menu answers, in order (capture runs only)
+export const menuPicks = ['selectAll']

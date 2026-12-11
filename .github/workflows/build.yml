@@ -37,6 +37,9 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      # The screen tests start the real app on a made-up mailbox (Linux has no display, so a virtual one)
+      - name: Screen tests
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}npm run test:ui
 
   package:
     name: Package (${{ matrix.name }})

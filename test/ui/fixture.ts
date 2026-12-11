@@ -1,0 +1,45 @@
+/**
+ * A made-up mailbox for the screen tests: one IMAP account (pointed at a port where nothing listens, so it
+ * never reaches a server), 300 messages over two years, and a few bodies. Usage: fixture <profile folder>
+ */
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import * as db from '../../src/main/db'
+import type { Account, MessageBody } from '../../src/shared/types'
+
+const dir = process.argv[2]
+const A = 'ui-test'
+const account: Account = {
+  id: A, kind: 'imap', name: 'Test', email: 'me@example.test', label: 'TST', color: '#3b82f6', auth: 'password',
+  imap: { host: '127.0.0.1', port: 9, security: 'none' }, smtp: { host: '127.0.0.1', port: 9, security: 'none' }
+}
+writeFileSync(join(dir, 'accounts.json'), JSON.stringify([account]))
+writeFileSync(join(dir, 'settings.json'), JSON.stringify({ theme: 'dark', keepMail: 'recent', offlineDays: 0, seenVersion: '9.9.9', notifications: false, syncInterval: 60 }))
+
+db.openDb(join(dir, 'mail.db'))
+db.saveFolders(A, [
+  { id: 'INBOX', name: 'Inbox', parentId: null, role: 'inbox', unread: 0, total: 0 },
+  { id: 'Projects', name: 'Projects', parentId: null, role: 'other', unread: 0, total: 0 },
+  { id: 'Sent', name: 'Sent', parentId: null, role: 'sent', unread: 0, total: 0 }
+])
+const now = Date.now()
+const people = ['Retha Botha', 'Sipho Dlamini', 'Anna Smit', 'Johan Venter', 'Lerato Mokoena']
+const msg = (i: number) => {
+  const who = people[i % people.length]
+  return {
+    remoteId: String(1000 - i), subject: i === 0 ? 'Sure Retha 😊' : `Test message ${i}`, from: { name: who, address: `${who.split(' ')[0].toLowerCase()}@example.test` },
+    to: [{ name: 'Me', address: 'me@example.test' }], date: now - i * 3.5 * 3600_000, preview: `Preview of message ${i}`,
+    unread: i % 4 === 0, flagged: i % 9 === 0, hasAttachments: false, messageId: `<m${i}@example.test>`, threadId: `<m${i}@example.test>`
+  }
+}
+db.applySync(A, 'INBOX', { upserts: Array.from({ length: 300 }, (_, i) => msg(i)), flagUpdates: [], deletes: [], reset: true, state: 'v:1000:701:1' })
+for (const i of [0, 1, 2]) {
+  const body: MessageBody = {
+    key: db.messageKey(A, 'INBOX', String(1000 - i)),
+    // A designed email (its own colours), so dark mode flips it, with an emoji that must keep its colours
+    html: i === 0 ? '<div style="color:#000;background:#fff">Sure Retha 😊 👍🏽</div>' : `<p>Body of message ${i}</p>`,
+    text: null, cc: [], attachments: [], hasRemoteContent: false, messageId: `<m${i}@example.test>`, references: [], replyTo: []
+  }
+  db.cacheBody(body)
+}
+console.log('fixture ready')

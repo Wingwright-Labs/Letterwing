@@ -36,7 +36,7 @@ export function useProfileOverride(): void {
 export async function runCapture(main: BrowserWindow): Promise<void> {
   let win = main
   const out = process.env.LETTERWING_CAPTURE!
-  const steps = JSON.parse(process.env.LETTERWING_STEPS ?? '[["wait", 1500], ["shot", "main"]]') as [string, string | number][]
+  const steps = JSON.parse(process.env.LETTERWING_STEPS ?? '[["wait", 1500], ["shot", "main"]]') as [string, string | number | [string, string]][]
   win.setSize(1400, 860)
   await new Promise((r) => setTimeout(r, 1200))
   win.webContents.on('console-message', (e) => console.log('[renderer]', e.level, e.message))
@@ -53,7 +53,17 @@ export async function runCapture(main: BrowserWindow): Promise<void> {
         win.setSize(w, h)
         await new Promise((r) => setTimeout(r, 600))
       }
-      else if (kind === 'js') console.log('[capture js]', JSON.stringify(await win.webContents.executeJavaScript(String(arg), true)))
+      else if (kind === 'check') {
+        // ["check", [name, body]]: the body returns true, or what went wrong (the screen tests read these lines)
+        const [name, body] = arg as [string, string]
+        let r: unknown
+        try {
+          r = await win.webContents.executeJavaScript(`(async () => { ${body.trimStart().startsWith('(async') ? `return ${body}` : body} })()`, true)
+        } catch (e) {
+          r = (e as Error).message
+        }
+        console.log(r === true ? `[check] ok ${name}` : `[check] FAIL ${name}: ${JSON.stringify(r)}`)
+      } else if (kind === 'js') console.log('[capture js]', JSON.stringify(await win.webContents.executeJavaScript(String(arg), true)))
       else if (kind === 'shot') {
         // Offscreen rendering (set on the window in capture mode) hands over each painted frame
         const img = await new Promise<Electron.NativeImage | null>((resolve) => {
