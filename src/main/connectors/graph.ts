@@ -185,6 +185,13 @@ export class GraphConnector implements MailConnector {
     }
   }
 
+  /** Outlook's follow-up flag with a due date (it shows "Follow up. Due …"), or cleared with null */
+  async setFollowUp(remoteId: string, due: number | null): Promise<void> {
+    const utc = (ms: number) => ({ dateTime: new Date(ms).toISOString().replace(/Z$/, ''), timeZone: 'UTC' })
+    const flag = due ? { flagStatus: 'flagged', startDateTime: utc(Math.min(Date.now(), due)), dueDateTime: utc(due) } : { flagStatus: 'notFlagged' }
+    await this.call(`/me/messages/${remoteId}`, { method: 'PATCH', body: JSON.stringify({ flag }) })
+  }
+
   /** Outlook categories on a message (replaces the list) */
   async setCategories(remoteId: string, categories: string[]): Promise<void> {
     await this.call(`/me/messages/${remoteId}`, { method: 'PATCH', body: JSON.stringify({ categories }) })

@@ -31,6 +31,7 @@ import { colourMenu } from './menus'
 import { Sidebar as SidebarPane, sortFolders } from './components/Sidebar'
 import { guarded } from './components/ErrorBoundary'
 import { WhatsNew } from './components/WhatsNew'
+import { sendLaterChoices } from './sendLater'
 import { notesSince } from './whatsNew'
 import changelog from '../../../CHANGELOG.md?raw'
 
@@ -404,8 +405,9 @@ export function App() {
   const selection = (): string[] => (selected.size ? [...selected] : primary ? [primary] : [])
 
   /** After a delete/archive/move, select the next message */
-  const removeAndAdvance = async (run: (keys: string[]) => Promise<void>, verb: string, keys = selection()) => {
-    if (!keys.length) return
+  /** Returns whether it worked (a failure is shown already) */
+  const removeAndAdvance = async (run: (keys: string[]) => Promise<void>, verb: string, keys = selection()): Promise<boolean> => {
+    if (!keys.length) return false
     const idx = Math.max(...keys.map((k) => messages.findIndex((m) => m.key === k)))
     const next =
       messages.slice(idx + 1).find((m) => !keys.includes(m.key)) ??
@@ -417,8 +419,10 @@ export function App() {
     setPrimary(next?.key ?? null)
     try {
       await run(await expand(keys))
+      return true
     } catch (e) {
       say(`Couldn't ${verb}: ${(e as Error).message}`, true)
+      return false
     }
   }
 
@@ -604,6 +608,7 @@ export function App() {
     const inTrash = rows.some((r) => roleOf(r) === 'trash')
     const sameFolder = rows.every((r) => r.folderId === rows[0].folderId) ? rows[0].folderId : null
 
+    const remindChoices = [...sendLaterChoices(), { id: 'week', label: 'In a week', at: Date.now() + 7 * 86_400_000 }]
     const items: MenuItem[] = [
       ...(single && roleOf(single) === 'drafts'
         ? [{ id: 'edit', label: 'Edit draft', shortcut: sc('openMessage') }]
@@ -620,6 +625,11 @@ export function App() {
       { id: 'read', label: 'Mark as read', enabled: rows.some(isUnread), shortcut: sc('markRead') },
       { id: 'unread', label: 'Mark as unread', enabled: rows.some((r) => !isUnread(r)), shortcut: sc('markUnread') },
       { id: allFlagged ? 'unflag' : 'flag', label: allFlagged ? 'Clear flag' : 'Flag', shortcut: sc('toggleFlag') },
+      // The same quick times as Send later
+      { label: 'Follow up', submenu: [...remindChoices.map((c) => ({ id: `follow:${c.at}`, label: `Remind me ${c.label.charAt(0).toLowerCase()}${c.label.slice(1)}` })), SEP, { id: 'follow:clear', label: 'Clear follow-up (and flag)' }] },
+      ...(!rows.some((r) => roleOf(r) === 'drafts' || roleOf(r) === 'sent')
+        ? [{ label: 'Snooze', submenu: remindChoices.map((c) => ({ id: `snooze:${c.at}`, label: c.label })) }]
+        : []),
       ...(accountId && accountById[accountId]?.kind === 'microsoft'
         ? [
             {
@@ -679,6 +689,19 @@ export function App() {
     if (!pick) return
     const all = () => expand(keys)
     if (pick.startsWith('move:')) return void removeAndAdvance((k) => api.moveMessages(k, pick.slice(5)), 'move', keys)
+    if (pick.startsWith('snooze:')) {
+      const until = Number(pick.slice(7))
+      const when = new Date(until).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+      return void removeAndAdvance((k) => api.snooze(k, until), 'snooze', keys).then((ok) => ok && say(`Snoozed until ${when}. It's in the Snoozed folder until then.`))
+    }
+    if (pick.startsWith('follow:')) {
+      const due = pick === 'follow:clear' ? null : Number(pick.slice(7))
+      const when = due && new Date(due).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+      return void expand(keys)
+        .then((k) => api.followUp(k, due))
+        .then(() => say(due ? `Flagged: Letterwing reminds you ${when}.` : 'Follow-up cleared.'))
+        .catch(fail)
+    }
     if (pick.startsWith('cat:')) {
       const name = pick.slice(4)
       const names = name === '*clear' ? [...new Set(rows.flatMap((r) => r.categories ?? []))] : [name]

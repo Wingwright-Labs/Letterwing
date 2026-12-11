@@ -160,6 +160,10 @@ export interface Api {
   // mail rules
   /** Microsoft 365 automatic replies (out of office) */
   /** Outlook categories for an account (Microsoft 365), with their colours */
+  /** Move messages to a Snoozed folder until `until`, then back where they were, unread, with a notification */
+  snooze(keys: string[], until: number): Promise<void>
+  /** A follow-up reminder: flagged now (with a due date in Outlook), a notification at `due`; null clears it */
+  followUp(keys: string[], due: number | null): Promise<void>
   listCategories(accountId: string): Promise<Category[]>
   /** Put a category on messages, or take it off */
   setCategory(keys: string[], name: string, on: boolean): Promise<void>

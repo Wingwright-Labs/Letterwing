@@ -430,6 +430,73 @@ async function prefetchBodies(): Promise<void> {
   }
 }
 
+// ---------------------------------------------------------------- snooze and follow-up
+
+/** The account's Snoozed folder, made on the server the first time */
+async function snoozedFolder(acc: Account): Promise<string> {
+  const find = () => db.listFolders(acc.id).find((f) => f.role === 'other' && f.name.toLowerCase() === 'snoozed')
+  if (!find()) {
+    const c = sync.connector(acc)
+    await c.createFolder(null, 'Snoozed')
+    db.saveFolders(acc.id, await c.listFolders())
+    send('mail:changed', { accountId: acc.id })
+  }
+  const f = find()
+  if (!f) throw new Error("Couldn't make a Snoozed folder on the server.")
+  return f.id
+}
+
+/**
+ * Snoozed mail whose time has come goes back where it was, unread, with a notification; follow-ups notify.
+ * Runs every 30 seconds and at start (anything due while Letterwing was closed happens then).
+ */
+let checkingReminders = false
+async function checkReminders(): Promise<void> {
+  if (checkingReminders) return
+  checkingReminders = true
+  try {
+    for (const r of db.dueReminders(Date.now())) {
+      const acc = store.getAccounts().find((a) => a.id === r.accountId)
+      if (!acc) {
+        db.removeReminder(r.id)
+        continue
+      }
+      if (r.kind === 'followup') {
+        db.removeReminder(r.id)
+        showNotification({ title: `🔔 Follow up: ${r.subject || '(no subject)'}`, body: 'You asked to be reminded about this message.' }, () => {
+          const m = db.findByMessageId(r.accountId, null, r.messageId)
+          showWindow()
+          if (m) send('open:message', { key: m.key })
+        })
+        continue
+      }
+      try {
+        // The snoozed copy: synced first, so it's found even if the folder was never opened
+        await sync.syncAccount(acc, r.folderId, true)
+        const m = db.findByMessageId(acc.id, r.folderId, r.messageId)
+        const back = r.backTo && db.getFolder(acc.id, r.backTo) ? r.backTo : (db.folderByRole(acc.id, 'inbox')?.id ?? null)
+        if (m && back) {
+          await relocate([m.key], () => back)
+          await sync.syncAccount(acc, back, true)
+          const returned = db.findByMessageId(acc.id, back, r.messageId)
+          if (returned) await withFlags([returned.key], { read: false })
+          showNotification({ title: `⏰ Back from snooze: ${r.subject || '(no subject)'}`, body: `In ${db.getFolder(acc.id, back)?.name ?? 'your Inbox'}` }, () => {
+            showWindow()
+            if (returned) send('open:message', { key: returned.key })
+          })
+        }
+        // Moved or deleted meanwhile: nothing to bring back
+        db.removeReminder(r.id)
+      } catch (e) {
+        // Offline or the server said no: tries again at the next check
+        console.warn('[snooze]', (e as Error).message)
+      }
+    }
+  } finally {
+    checkingReminders = false
+  }
+}
+
 /** Wake up when the next send-later (or undo-send) message is due, instead of waiting for the 20-second check */
 let wakeTimer: ReturnType<typeof setTimeout> | undefined
 function wakeForScheduled(): void {
@@ -657,6 +724,39 @@ const api: Api = {
   },
   async cancelSignIn() {
     cancelSignIn()
+  },
+  async snooze(keys, until) {
+    for (const g of groupByFolder(keys)) {
+      const acc = account(g.accountId)
+      const folderId = await snoozedFolder(acc)
+      const added: string[] = []
+      for (const key of g.keys) {
+        const m = db.getMessage(key)
+        if (!m) continue
+        const id = randomUUID()
+        db.addReminder({ id, kind: 'snooze', accountId: acc.id, folderId, messageId: m.messageId, subject: m.subject, due: until, backTo: m.folderId })
+        added.push(id)
+      }
+      try {
+        await relocate(g.keys, () => folderId)
+      } catch (e) {
+        for (const id of added) db.removeReminder(id)
+        throw e
+      }
+    }
+    void checkReminders()
+  },
+  async followUp(keys, due) {
+    const msgs = keys.map((k) => db.getMessage(k)).filter((m) => m !== null)
+    for (const m of msgs) for (const r of db.remindersFor(m.accountId, m.messageId)) if (r.kind === 'followup') db.removeReminder(r.id)
+    await withFlags(keys, { flagged: !!due })
+    for (const m of msgs) {
+      if (due) db.addReminder({ id: randomUUID(), kind: 'followup', accountId: m.accountId, folderId: m.folderId, messageId: m.messageId, subject: m.subject, due, backTo: null })
+      // Outlook shows the due date too
+      const c = sync.connector(account(m.accountId))
+      if (c instanceof GraphConnector) await c.setFollowUp(m.remoteId, due).catch((e: Error) => console.warn('[follow-up]', e.message))
+    }
+    void checkReminders()
   },
   listCategories: (accountId) => listCategories(account(accountId)),
   async setCategory(keys, name, on) {
@@ -1233,6 +1333,8 @@ app.whenReady().then(() => {
   sync.onCycle(() => void flushOutbox())
   // Send-later messages from before a restart
   wakeForScheduled()
+  setInterval(() => void checkReminders(), 30_000)
+  void sync.syncAll().then(() => checkReminders())
   pace.onWake(() => void flushOutbox())
   if (outbox.count()) setTimeout(() => void flushOutbox(), 5_000)
 })

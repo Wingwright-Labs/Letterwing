@@ -57,6 +57,22 @@ assert.equal(db.cacheCounts().bodies, 1)
   assert.deepEqual(db.usedCategories(A), [])
 }
 
+// Snooze and follow-up reminders: due ones in order, found again by Message-ID after a move
+{
+  db.addReminder({ id: 'r1', kind: 'snooze', accountId: A, folderId: 'INBOX', messageId: '<12@x>', subject: 'm12', due: 2000, backTo: 'Drafts' })
+  db.addReminder({ id: 'r2', kind: 'followup', accountId: A, folderId: 'INBOX', messageId: '<13@x>', subject: 'm13', due: 1000, backTo: null })
+  assert.deepEqual(db.dueReminders(1500).map((r) => r.id), ['r2'])
+  assert.deepEqual(db.dueReminders(5000).map((r) => r.id), ['r2', 'r1'])
+  assert.equal(db.dueReminders(5000)[1].backTo, 'Drafts')
+  assert.equal(db.findByMessageId(A, 'INBOX', '<12@x>')?.remoteId, '12')
+  assert.equal(db.findByMessageId(A, null, '<13@x>')?.remoteId, '13')
+  assert.equal(db.findByMessageId(A, 'Drafts', '<12@x>'), null)
+  assert.deepEqual(db.remindersFor(A, '<13@x>').map((r) => r.kind), ['followup'])
+  db.removeReminder('r1')
+  db.removeReminder('r2')
+  assert.deepEqual(db.dueReminders(Infinity), [])
+}
+
 // each connector: where the folder now starts, and "older" can be fetched again
 const account = { id: A, kind: 'imap', name: 'X', email: 'me@x.co.za', label: 'X', color: '#000', auth: 'password' } as Account
 const imap = new ImapConnector(account, async () => ({ pass: 'pw' }))

@@ -37,6 +37,10 @@ export function openDb(path = join(dataDir(), 'mail.db')): void {
     CREATE INDEX IF NOT EXISTS messages_folder_date ON messages (account_id, folder_id, date DESC);
     CREATE INDEX IF NOT EXISTS messages_date ON messages (date DESC);
     CREATE TABLE IF NOT EXISTS bodies (key TEXT PRIMARY KEY, json TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS reminders (
+      id TEXT PRIMARY KEY, kind TEXT NOT NULL, account_id TEXT NOT NULL, folder_id TEXT NOT NULL, message_id TEXT NOT NULL,
+      subject TEXT NOT NULL, due INTEGER NOT NULL, back_to TEXT
+    );
     CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(key UNINDEXED, subject, people, body, tokenize = 'unicode61 remove_diacritics 2');
   `)
   migrate()
@@ -620,6 +624,55 @@ export function suggestContacts(prefix: string, limit: number): Contact[] {
 }
 
 /** Mark a message replied to or forwarded (after sending from Letterwing), adding to what it already shows */
+// ---------------------------------------------------------------- snooze and follow-up reminders
+
+/**
+ * A snoozed message (waiting in the Snoozed folder until `due`, then back to `backTo`) or a follow-up
+ * reminder (a notification at `due`). Messages are found by Message-ID, since a move changes their server id.
+ */
+export interface Reminder {
+  id: string
+  kind: 'snooze' | 'followup'
+  accountId: string
+  folderId: string
+  messageId: string
+  subject: string
+  due: number
+  backTo: string | null
+}
+
+export function addReminder(r: Reminder): void {
+  db.prepare('INSERT OR REPLACE INTO reminders (id, kind, account_id, folder_id, message_id, subject, due, back_to) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(
+    r.id, r.kind, r.accountId, r.folderId, r.messageId, r.subject, r.due, r.backTo
+  )
+}
+
+const toReminder = (r: Row): Reminder => ({
+  id: r.id as string, kind: r.kind as Reminder['kind'], accountId: r.account_id as string, folderId: r.folder_id as string,
+  messageId: r.message_id as string, subject: r.subject as string, due: r.due as number, backTo: (r.back_to as string) ?? null
+})
+
+export function dueReminders(now: number): Reminder[] {
+  return (db.prepare('SELECT * FROM reminders WHERE due <= ? ORDER BY due').all(now) as Row[]).map(toReminder)
+}
+
+/** Follow-ups (and snoozes) waiting, for the menu's "clear" and the list's markers */
+export function remindersFor(accountId: string, messageId: string): Reminder[] {
+  return (db.prepare('SELECT * FROM reminders WHERE account_id = ? AND message_id = ?').all(accountId, messageId) as Row[]).map(toReminder)
+}
+
+export function removeReminder(id: string): void {
+  db.prepare('DELETE FROM reminders WHERE id = ?').run(id)
+}
+
+/** A message in a folder by its Message-ID */
+export function findByMessageId(accountId: string, folderId: string | null, messageId: string): MessageSummary | null {
+  const r = (folderId
+    ? db.prepare('SELECT * FROM messages WHERE account_id = ? AND folder_id = ? AND message_id = ? LIMIT 1').get(accountId, folderId, messageId)
+    : db.prepare('SELECT * FROM messages WHERE account_id = ? AND message_id = ? LIMIT 1').get(accountId, messageId)) as Row | undefined
+  return r ? toSummary(r) : null
+}
+
 /** Category names used on an account's stored mail */
 export function usedCategories(accountId: string): string[] {
   const rows = db.prepare("SELECT DISTINCT categories FROM messages WHERE account_id = ? AND categories IS NOT NULL AND categories != '[]'").all(accountId) as Row[]
