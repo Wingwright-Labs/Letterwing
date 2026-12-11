@@ -4,7 +4,8 @@ import { whoFull } from './format'
 
 export type ReplyKind = 'reply' | 'replyAll' | 'forward' | 'resend'
 
-const SIGNATURE = (html: string) => `<div class="ink-signature">${html}</div>`
+/** No spelling underlines in a signature (names, addresses, disclaimers), as in Outlook */
+const SIGNATURE = (html: string) => `<div class="ink-signature" spellcheck="false">${html}</div>`
 
 /** A blank message from an account, with its signature */
 export function newMessage(account: Account, to: Address[] = []): Outgoing {
@@ -124,6 +125,7 @@ export function swapSignature(html: string, signature: string | undefined): stri
     const first = root.querySelector('.ink-reply-header')
     const div = doc.createElement('div')
     div.className = 'ink-signature'
+    div.spellcheck = false
     div.innerHTML = signature
     root.insertBefore(div, first)
   }

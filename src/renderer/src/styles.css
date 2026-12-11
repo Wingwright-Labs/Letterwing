@@ -514,12 +514,15 @@ body.dragging-resize, body.dragging-resize * { cursor: ns-resize !important; use
   :root:not([data-mailcolors='original']) .editor:not(.light-view) { background: var(--bg-0); color: var(--text); caret-color: var(--text); }
   :root:not([data-mailcolors='original']) .editor:not(.light-view) a { color: var(--accent); }
   /* Signature and quoted original carry their own colours: flipped like a designed email in the reader, with
-     pictures flipped back to their real colours (a white backing keeps see-through logos visible) */
+     pictures flipped back to their real colours (see-through logos stay see-through, as in Outlook) */
   :root:not([data-mailcolors='original']) .editor:not(.light-view) :is(.ink-signature, .ink-reply-header, .ink-quoted) { filter: invert(1) hue-rotate(180deg); }
   :root:not([data-mailcolors='original']) .editor:not(.light-view) :is(.ink-signature, .ink-reply-header, .ink-quoted) :is(img, video, picture, svg, [style*='background-image'], [background]) {
     filter: invert(1) hue-rotate(180deg);
   }
-  :root:not([data-mailcolors='original']) .editor:not(.light-view) :is(.ink-signature, .ink-reply-header, .ink-quoted) img { background: #fff; border-radius: 4px; }
+  /* Flipped, so they start from light-mode colours: text with no colour of its own is black (flipped to light),
+     links Outlook blue. Without this they'd take the theme's light text and flip to dark on dark. */
+  :root:not([data-mailcolors='original']) .editor:not(.light-view) :is(.ink-signature, .ink-reply-header, .ink-quoted) { color: #1f1f1f; }
+  :root:not([data-mailcolors='original']) .editor:not(.light-view) :is(.ink-signature, .ink-reply-header, .ink-quoted) a { color: #0563c1; }
   :root:not([data-mailcolors='original'])
     .editor:not(.light-view)
     :is([style*='color: rgb(0, 0, 0)'], [style*='color:rgb(0,0,0)'], [style*='color: black'], [style*='color:black'], [style*='color:#000'], [style*='color: #000'], [style*='color: windowtext'], [style*='color:windowtext'], font[color='#000000'], font[color='black']):not(.ink-signature *):not(.ink-quoted *):not(.ink-reply-header *) {
@@ -535,12 +538,15 @@ body.dragging-resize, body.dragging-resize * { cursor: ns-resize !important; use
 .editor.dark-view { background: #0b0d12; color: #dfe4ee; caret-color: #dfe4ee; }
   .editor.dark-view a { color: #6c8cff; }
   /* Signature and quoted original carry their own colours: flipped like a designed email in the reader, with
-     pictures flipped back to their real colours (a white backing keeps see-through logos visible) */
+     pictures flipped back to their real colours (see-through logos stay see-through, as in Outlook) */
   .editor.dark-view :is(.ink-signature, .ink-reply-header, .ink-quoted) { filter: invert(1) hue-rotate(180deg); }
   .editor.dark-view :is(.ink-signature, .ink-reply-header, .ink-quoted) :is(img, video, picture, svg, [style*='background-image'], [background]) {
     filter: invert(1) hue-rotate(180deg);
   }
-  .editor.dark-view :is(.ink-signature, .ink-reply-header, .ink-quoted) img { background: #fff; border-radius: 4px; }
+  /* Flipped, so they start from light-mode colours: text with no colour of its own is black (flipped to light),
+     links Outlook blue. Without this they'd take the theme's light text and flip to dark on dark. */
+  .editor.dark-view :is(.ink-signature, .ink-reply-header, .ink-quoted) { color: #1f1f1f; }
+  .editor.dark-view :is(.ink-signature, .ink-reply-header, .ink-quoted) a { color: #0563c1; }
   .editor.dark-view
     :is([style*='color: rgb(0, 0, 0)'], [style*='color:rgb(0,0,0)'], [style*='color: black'], [style*='color:black'], [style*='color:#000'], [style*='color: #000'], [style*='color: windowtext'], [style*='color:windowtext'], font[color='#000000'], font[color='black']):not(.ink-signature *):not(.ink-quoted *):not(.ink-reply-header *) {
     color: #dfe4ee !important;
