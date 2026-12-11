@@ -1,4 +1,4 @@
-import { net, Notification } from 'electron'
+import { net, Notification, shell } from 'electron'
 import { type Account, type MessageSummary, type Outgoing } from '@shared/types'
 import * as db from './db'
 import * as store from './store'
@@ -6,6 +6,8 @@ import * as sync from './sync'
 import * as outbox from './outbox'
 import * as sounds from './sounds'
 import { showNotification } from './notifications'
+import { alertsFor } from './rules'
+import { ruleMatches } from '@shared/ruleMatch'
 import { send, showWindow } from './windows'
 import { account, deliver, relocate, withFlags } from './mail'
 
@@ -172,3 +174,33 @@ export function notifyNewMail(acc: Account, messages: MessageSummary[]): void {
     }
   )
 }
+
+/**
+ * Mail a rule moved, where the rule asks for an alert: a desktop alert like Outlook's, or a sound. Each message goes
+ * by the first of the folder's alerting rules it matches.
+ */
+export function notifyRuleMail(acc: Account, folderId: string, messages: MessageSummary[]): void {
+  const rules = alertsFor(acc.id, folderId)
+  const hits = messages.map((m) => ({ m, rule: rules.find((r) => ruleMatches(r, m)) })).filter((h) => h.rule)
+  if (!hits.length) return
+  const folder = db.getFolder(acc.id, folderId)?.name ?? 'a folder'
+  const alerts = hits.filter((h) => h.rule!.notify === 'alert').map((h) => h.m).sort((a, b) => b.date - a.date)
+  if (hits.some((h) => h.rule!.notify === 'sound')) {
+    // The new-mail sound; where that's the system's own, its beep (no notification to carry it)
+    if (sounds.playFor('newMail', acc, playSound, hits[0].m.from?.address) && !alerts.length) shell.beep()
+  }
+  if (!alerts.length || !Notification.isSupported()) return
+  const newest = alerts[0]
+  const rule = hits.find((h) => h.m === newest)!.rule!
+  showNotification(
+    {
+      title: alerts.length === 1 ? `${newest.from?.name || newest.from?.address || 'New mail'} → ${folder}` : `${alerts.length} new messages in ${folder}`,
+      body: alerts.length === 1 ? `${newest.subject}\nRule: ${rule.name}` : alerts.slice(0, 3).map((m) => `${m.from?.name || m.from?.address}: ${m.subject}`).join('\n')
+    },
+    () => {
+      showWindow()
+      send('open:message', { key: newest.key })
+    }
+  )
+}
+

@@ -108,9 +108,13 @@ export function MessageList(props: Props) {
     }
   }
 
+  // Where the list was scrolled to, while it could be seen: hiding it (the Calendar) sets it back to the top
+  const scrolledTo = useRef(0)
   const readView = () => {
     const el = listRef.current
-    if (!el) return
+    // Hidden: nothing to read, and what it would say (no height, scrolled to the top) isn't where the list is
+    if (!el || !el.clientHeight) return
+    scrolledTo.current = el.scrollTop
     const top = el.scrollTop - (innerRef.current?.offsetTop ?? 0)
     setView((v) => (v.top === top && v.height === el.clientHeight ? v : { top, height: el.clientHeight }))
   }
@@ -119,9 +123,16 @@ export function MessageList(props: Props) {
     if (!el) return
     // A frame later, so the redraw it causes isn't inside the resize notification (that warns of a loop)
     let frame = 0
+    let wasHidden = !el.clientHeight
     const ro = new ResizeObserver(() => {
       cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(readView)
+      frame = requestAnimationFrame(() => {
+        const hidden = !el.clientHeight
+        // Shown again: back to where it was
+        if (wasHidden && !hidden && el.scrollTop !== scrolledTo.current) el.scrollTop = scrolledTo.current
+        wasHidden = hidden
+        readView()
+      })
     })
     ro.observe(el)
     readView()
@@ -131,12 +142,15 @@ export function MessageList(props: Props) {
     }
   }, [messages.length > 0])
 
-  // Measure what was drawn
+  // Measure what was drawn. Not while the list is hidden (the Calendar is open): everything measures 0 then, and those
+  // heights would stay, leaving the list drawn in the wrong place until a restart.
   useLayoutEffect(() => {
+    if (!listRef.current?.clientHeight) return
     let changed = false
     for (const el of innerRef.current?.querySelectorAll<HTMLElement>(':scope > [data-vkey]') ?? []) {
       const h = el.getBoundingClientRect().height
       const k = el.dataset.vkey!
+      if (h < 1) continue
       if (Math.abs((heights.current.get(k) ?? -1) - h) > 0.5) {
         heights.current.set(k, h)
         changed = true

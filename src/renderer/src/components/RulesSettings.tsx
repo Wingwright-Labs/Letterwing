@@ -245,7 +245,8 @@ function summary(r: MailRule, folderName: (id: string | null) => string): string
     r.bodyOrSubjectContains.length && `subject or body has ${quoted(r.bodyOrSubjectContains)}`,
     r.hasAttachments && 'has attachments'
   ].filter(Boolean)
-  const then = [r.moveTo && `move to ${folderName(r.moveTo)}`, r.markRead && 'mark as read', r.delete && 'delete', r.stop && 'stop here'].filter(Boolean)
+  const alert = r.notify === 'alert' ? ' with a desktop alert' : r.notify === 'sound' ? ' with a sound' : ''
+  const then = [r.moveTo && `move to ${folderName(r.moveTo)}${alert}`, r.markRead && 'mark as read', r.delete && 'delete', r.stop && 'stop here'].filter(Boolean)
   // With conditions only in `other`, it isn't "all new mail"
   const main = `${when.length ? `When ${when.join(', ')}` : r.other.length ? 'When (see below)' : 'All new mail'} → ${then.join(', ') || '(see below)'}`
   return r.other.length ? `${main}. Also: ${r.other.join('; ')}` : main
@@ -268,6 +269,7 @@ function RuleEditor({ rule, folders, busy, onSave, onCancel }: { rule: MailRule;
   const [hasAttachments, setHasAttachments] = useState(rule.hasAttachments)
   const [move, setMove] = useState(!!rule.moveTo)
   const [moveTo, setMoveTo] = useState(rule.moveTo ?? '')
+  const [notify, setNotify] = useState<'' | 'alert' | 'sound'>(rule.notify ?? '')
   const [markRead, setMarkRead] = useState(rule.markRead)
   const [del, setDel] = useState(rule.delete)
   const [stop, setStop] = useState(rule.stop)
@@ -321,6 +323,17 @@ function RuleEditor({ rule, folders, busy, onSave, onCancel }: { rule: MailRule;
           ))}
         </select>
       </div>
+      {move && (
+        <label className="rule-notify">
+          When it moves a message
+          <select value={notify} onChange={(e) => setNotify(e.target.value as typeof notify)}>
+            <option value="">Move it without notifying</option>
+            <option value="alert">Show a desktop alert</option>
+            <option value="sound">Play a sound</option>
+          </select>
+          {notify && <small className="hint">Letterwing does this while it's running: the alert or sound comes from this computer, not from Microsoft 365.</small>}
+        </label>
+      )}
       <label className="check">
         <input type="checkbox" checked={markRead} onChange={(e) => setMarkRead(e.target.checked)} />
         Mark as read
@@ -351,6 +364,7 @@ function RuleEditor({ rule, folders, busy, onSave, onCancel }: { rule: MailRule;
               bodyOrSubjectContains: split(any),
               hasAttachments,
               moveTo: move ? moveTo : null,
+              notify: move && notify ? notify : undefined,
               markRead,
               delete: del,
               stop

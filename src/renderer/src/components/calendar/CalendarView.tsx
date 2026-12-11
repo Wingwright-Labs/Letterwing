@@ -3,6 +3,7 @@ import type { Account, CalendarEvent, CalendarInfo, CalendarView as View, EventI
 import { api, on } from '../../api'
 import { colourMenu } from '../../menus'
 import { ColorDialog } from '../ColorDialog'
+import { SUB_COLOURS } from '../SettingsDialog'
 import { addDays, addMonths, rangeLabel, sameDay, startOfDay, startOfMonth, startOfWeek, step, viewDays } from './dates'
 import { EventEditor } from './EventEditor'
 import { EventPanel } from './EventPanel'
@@ -471,6 +472,7 @@ export const CalendarView = forwardRef<CalendarHandle, Props>(function CalendarV
         {!calendars.length && (
           <p className="hint">No calendars yet. Microsoft 365 and Google accounts bring theirs; IMAP accounts need a CalDAV address (Settings → Accounts).</p>
         )}
+        <AddCalendarLink settings={settings} onSettings={onSettings} />
       </aside>
 
       <div className="cal-main">
@@ -641,7 +643,7 @@ function MiniMonth({ anchor, days, onPick }: { anchor: number; days: number[]; o
   return (
     <div className="minimonth">
       <div className="mm-head">
-        <button className="ghost icon" onClick={() => setMonth(addMonths(month, -1))}>
+        <button className="ghost icon" title="Previous month" onClick={() => setMonth(addMonths(month, -1))}>
           ‹
         </button>
         <span>
@@ -650,7 +652,7 @@ function MiniMonth({ anchor, days, onPick }: { anchor: number; days: number[]; o
             year: 'numeric'
           })}
         </span>
-        <button className="ghost icon" onClick={() => setMonth(addMonths(month, 1))}>
+        <button className="ghost icon" title="Next month" onClick={() => setMonth(addMonths(month, 1))}>
           ›
         </button>
       </div>
@@ -673,3 +675,57 @@ function MiniMonth({ anchor, days, onPick }: { anchor: number; days: number[]; o
     </div>
   )
 }
+
+/**
+ * A calendar someone shared or published as a link (Outlook's "Publish calendar" ICS link, Google's secret address,
+ * public holidays): read-only, kept up to date. The same list as Settings → Calendars → Subscribed calendars.
+ */
+function AddCalendarLink({ settings, onSettings }: { settings: Settings; onSettings(patch: Partial<Settings>): Promise<void> }) {
+  const [open, setOpen] = useState(false)
+  const [name, setName] = useState('')
+  const [url, setUrl] = useState('')
+  const link = url.trim()
+  const valid = /^(https?|webcals?):\/\//i.test(link)
+  if (!open)
+    return (
+      <button className="ghost small cal-add-link" onClick={() => setOpen(true)} title="Subscribe to a calendar from a link: one shared or published from Outlook or Google, public holidays…">
+        + Add calendar from a link
+      </button>
+    )
+  const add = () => {
+    const subs = settings.icsSubscriptions
+    void onSettings({ icsSubscriptions: [...subs, { id: crypto.randomUUID(), name: name.trim() || 'Shared calendar', url: link, color: SUB_COLOURS[subs.length % SUB_COLOURS.length] }] })
+    setName('')
+    setUrl('')
+    setOpen(false)
+  }
+  return (
+    <form
+      className="cal-add-form"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (valid) add()
+      }}
+    >
+      <label>
+        Calendar link <small>(.ics or webcal://)</small>
+        <input value={url} placeholder="https://outlook.office365.com/owa/calendar/…/calendar.ics" onChange={(e) => setUrl(e.target.value)} autoFocus />
+      </label>
+      <label>
+        Name
+        <input value={name} placeholder="e.g. Sam's calendar" onChange={(e) => setName(e.target.value)} />
+      </label>
+      {link && !valid && <small className="error">That isn't a calendar link: it starts with https:// or webcal://</small>}
+      <small className="hint">Read-only, and kept up to date. Remove it in Settings → Calendars.</small>
+      <div className="row">
+        <button type="button" className="ghost small" onClick={() => setOpen(false)}>
+          Cancel
+        </button>
+        <button className="primary small" disabled={!valid}>
+          Add calendar
+        </button>
+      </div>
+    </form>
+  )
+}
+

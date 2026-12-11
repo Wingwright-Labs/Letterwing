@@ -16,7 +16,7 @@ import { initUpdater } from './updater'
 import { captureMode, devServerUrl, useProfileOverride } from './devcapture'
 import { applyTheme, caller, createWindow, openMailto, mainWindow, pendingMailto, send, setQuitting, showWindow } from './windows'
 import { removeTempFiles } from './mail'
-import { checkReminders, flushOutbox, notifyNewMail, prefetchBodies, wakeForScheduled } from './background'
+import { checkReminders, flushOutbox, notifyNewMail, notifyRuleMail, prefetchBodies, wakeForScheduled } from './background'
 import { api } from './api'
 import { applyMailEncryption } from './mailCrypto'
 
@@ -85,7 +85,7 @@ app.whenReady().then(() => {
   // An account removal that didn't finish: finish it
   const orphans = db.removeOrphans(store.getAccounts().map((a) => a.id))
   if (orphans.length) console.log('[accounts] removed data of', orphans.length, 'removed account(s)')
-  sync.init(send, notifyNewMail)
+  sync.init(send, notifyNewMail, notifyRuleMail)
   createWindow()
   calendar.init(send, showWindow)
   if (!captureMode)

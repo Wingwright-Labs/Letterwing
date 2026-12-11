@@ -366,6 +366,8 @@ export interface Settings {
   autoHide: { on: boolean; seconds: number }
   /** Calendars (prefKey of account and calendar) that give no reminder notifications */
   quietCalendars: string[]
+  /** Rules that show an alert or play a sound when they move mail (see MailRule.notify) */
+  ruleAlerts: RuleAlert[]
   /** What plays for each event (see shared/sounds.ts for the format) */
   sounds: Record<'newMail' | 'reminder' | 'sent', string>
   /** Sounds for particular senders or domains, first match wins */
@@ -562,6 +564,17 @@ export interface MailRule {
   readOnly: boolean
   /** The server says the rule is broken (e.g. its folder was deleted) */
   hasError: boolean
+  /**
+   * With Move to: a desktop alert or a sound when mail lands in that folder. Kept by Letterwing (server rules have no
+   * such action), so it happens while Letterwing is running.
+   */
+  notify?: 'alert' | 'sound'
+}
+
+/** A rule that notifies, as Letterwing keeps it: a copy of the rule, to recognise its mail */
+export interface RuleAlert {
+  accountId: string
+  rule: MailRule
 }
 
 /** What the Rules screen gets for an account */

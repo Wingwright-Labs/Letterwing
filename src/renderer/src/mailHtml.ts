@@ -5,10 +5,19 @@ export function escapeHtml(s: string): string {
   return s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 }
 
+/**
+ * Style sheets without the <!-- --> wrapped round them, which CSS ignores anyway. Outlook wraps all of its styles
+ * that way, and the sanitiser drops any style that contains markup, so Outlook mail lost p.MsoNormal {margin:0}
+ * and showed a gap under every line.
+ */
+export function uncommentStyles(html: string): string {
+  return html.replace(/(<style\b[^>]*>)([\s\S]*?)(<\/style\s*>)/gi, (_m, open: string, css: string, close: string) => open + css.replace(/<!--|-->/g, '') + close)
+}
+
 /** A message body made safe to show or print: no scripts or forms; <style> kept since newsletters need it */
 export function cleanBody(body: MessageBody): string {
   return body.html
-    ? DOMPurify.sanitize(body.html, { FORCE_BODY: true, ADD_TAGS: ['style'], FORBID_TAGS: ['form', 'input', 'button'], ADD_ATTR: ['target'] })
+    ? DOMPurify.sanitize(uncommentStyles(body.html), { FORCE_BODY: true, ADD_TAGS: ['style'], FORBID_TAGS: ['form', 'input', 'button'], ADD_ATTR: ['target'] })
     : `<pre class="plain">${escapeHtml(body.text ?? '')}</pre>`
 }
 

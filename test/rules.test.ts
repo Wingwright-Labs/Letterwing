@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import type { Account } from '@shared/types'
 import * as db from '../src/main/db'
-import { forTesting } from '../src/main/rules'
+import { alertFolders, alertsFor, forTesting } from '../src/main/rules'
+import { ruleMatches } from '../src/shared/ruleMatch'
+import { getSettings } from '../src/main/store'
 
-const { toRule, toGraph } = forTesting
+const { toRule, toGraph, keepAlerts, changeAlert } = forTesting
 db.openDb(':memory:')
 const acc = { id: 'a', kind: 'microsoft', name: 'Work', email: 'me@example.com' } as Account
 db.saveFolders(acc.id, [
@@ -83,3 +85,27 @@ assert.deepEqual(named.from, [])
 assert.deepEqual(named.other, ['From Willem D'])
 
 console.log('rules tests passed')
+
+// Rule alerts ("Set notification"): Letterwing's own, never sent to Microsoft
+assert.deepEqual(toGraph({ ...simple, notify: 'alert' }), toGraph(simple), 'the alert stays out of the server rule')
+keepAlerts(acc.id, [{ ...simple, notify: 'alert' }, { ...simple, id: 'r2', moveTo: 'F2', notify: 'sound' }, { ...simple, id: 'r3' }, { ...simple, id: 'r4', moveTo: null, notify: 'alert' }])
+assert.deepEqual(getSettings().ruleAlerts.map((a) => a.rule.id), ['r1', 'r2'], 'only rules that move mail and notify are kept')
+assert.deepEqual(alertFolders(acc.id).sort(), ['F1', 'F2'])
+assert.deepEqual(alertsFor(acc.id, 'F1').map((r) => r.notify), ['alert'])
+changeAlert(acc.id, 'r2', (r) => ({ ...r, enabled: false }))
+assert.deepEqual(alertFolders(acc.id), ['F1'], 'a switched-off rule doesn\'t alert')
+changeAlert(acc.id, 'r1', null)
+assert.deepEqual(alertsFor(acc.id, 'F1'), [], 'a deleted rule loses its alert')
+keepAlerts('other', [{ ...simple, id: 'x', notify: 'sound' }])
+assert.equal(getSettings().ruleAlerts.filter((a) => a.accountId === acc.id).length, 1, 'other accounts\' alerts are separate')
+
+// Which rule's mail it is: sender (address or name), subject, attachments
+const mail = { from: { name: 'ISSUE Helpdesk', address: 'Helpdesk@Example.com' }, subject: 'Ticket 42 updated', preview: '', hasAttachments: false }
+assert.equal(ruleMatches(simple, mail), true, 'sender matches whatever the case')
+assert.equal(ruleMatches({ ...simple, from: ['issue helpdesk'] }, mail), true, 'or by name')
+assert.equal(ruleMatches({ ...simple, from: ['billing@'] }, mail), false)
+assert.equal(ruleMatches({ ...simple, from: [], subjectContains: ['ticket'] }, mail), true)
+assert.equal(ruleMatches({ ...simple, subjectContains: ['invoice'] }, mail), false)
+assert.equal(ruleMatches({ ...simple, hasAttachments: true }, mail), false)
+assert.equal(ruleMatches({ ...simple, from: [], subjectContains: [], hasAttachments: false }, mail), true, 'a rule for all mail')
+

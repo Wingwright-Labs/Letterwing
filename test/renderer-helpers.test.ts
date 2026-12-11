@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { searchSettings, SETTINGS_INDEX } from '../src/renderer/src/settingsIndex'
 import { sendLaterChoices } from '../src/renderer/src/sendLater'
 import { compareVersions, notesSince, releaseNotes } from '../src/renderer/src/whatsNew'
+import { uncommentStyles } from '../src/renderer/src/mailHtml'
 
 // Settings search
 assert.equal(searchSettings('')[0], undefined)
@@ -33,3 +34,9 @@ assert.equal(notesSince(log, '0.1.34', '0.1.35')[0].text, '- New thing')
   assert.ok(c.every((x) => x.at > fri.getTime()))
 }
 console.log('renderer helper tests passed')
+
+// Outlook wraps its styles in <!-- -->, which made the sanitiser drop them (and with them p.MsoNormal {margin:0})
+const outlook = '<html><head><style><!--\np.MsoNormal {margin:0cm;}\n--></style></head><body><!-- a real comment --><p class=MsoNormal>Hi</p></body></html>'
+assert.equal(uncommentStyles(outlook), '<html><head><style>\np.MsoNormal {margin:0cm;}\n</style></head><body><!-- a real comment --><p class=MsoNormal>Hi</p></body></html>')
+assert.equal(uncommentStyles('<STYLE type="text/css"><!-- a{} --></STYLE><style>b{}</style>'), '<STYLE type="text/css"> a{} </STYLE><style>b{}</style>')
+assert.equal(uncommentStyles('<p>no styles &lt;!-- here --&gt;</p>'), '<p>no styles &lt;!-- here --&gt;</p>')

@@ -64,6 +64,7 @@ export const DEFAULT_SETTINGS: Settings = {
   notifications: true,
   autoHide: { on: true, seconds: 0 },
   quietCalendars: [],
+  ruleAlerts: [],
   sounds: { newMail: 'system', reminder: 'system', sent: 'none' },
   senderSounds: [],
   soundVolume: 70,

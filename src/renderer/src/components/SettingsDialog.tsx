@@ -568,7 +568,7 @@ function TeamsAppSetting({ account: a, onChange }: { account: Account; onChange(
   )
 }
 
-const SUB_COLOURS = ['#4cc38a', '#e6c84f', '#e07ab8', '#3cc0c0', '#f0a04b', '#9a7cf0']
+export const SUB_COLOURS = ['#4cc38a', '#e6c84f', '#e07ab8', '#3cc0c0', '#f0a04b', '#9a7cf0']
 
 function CalendarSettings({ settings, accounts, onChange }: { settings: Settings; accounts: Account[]; onChange(patch: Partial<Settings>): Promise<void> }) {
   const [calendars, setCalendars] = useState<CalendarInfo[]>([])

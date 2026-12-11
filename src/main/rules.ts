@@ -2,7 +2,7 @@ import type { Account, MailRule, RulesResult } from '@shared/types'
 import { GraphConnector } from './connectors/graph'
 import * as db from './db'
 import { accessToken, adminConsentUrl, MICROSOFT_RULES_SCOPES, NeedsApprovalError, signIn } from './oauth'
-import { getSecret, setSecret } from './store'
+import { getSecret, getSettings, saveSettings, setSecret } from './store'
 
 /**
  * Microsoft 365 server rules (Graph messageRules on the Inbox). They run on Microsoft's side, so they work
@@ -33,10 +33,27 @@ function supported(account: Account): boolean {
   return account.kind === 'microsoft'
 }
 
+/**
+ * Rule alerts are Letterwing's own: kept with a copy of each rule (to recognise its mail), by account and rule id.
+ * `rules` replaces the account's copies, or `change` updates one rule's.
+ */
+function keepAlerts(accountId: string, rules: MailRule[]): void {
+  const others = getSettings().ruleAlerts.filter((a) => a.accountId !== accountId)
+  saveSettings({ ruleAlerts: [...others, ...rules.filter((r) => r.id && r.moveTo && r.notify).map((rule) => ({ accountId, rule }))] })
+}
+function changeAlert(accountId: string, id: string, change: ((r: MailRule) => MailRule) | null): void {
+  const mine = getSettings().ruleAlerts.filter((a) => a.accountId === accountId).map((a) => a.rule)
+  keepAlerts(accountId, mine.flatMap((r) => (r.id !== id ? [r] : change ? [change(r)] : [])))
+}
+
 export async function listRules(account: Account): Promise<RulesResult> {
   if (!supported(account)) return { state: 'unsupported' }
   try {
-    return { state: 'ok', rules: (await fetchRules(account)).map((r) => toRule(account, r)) }
+    const notify = new Map(getSettings().ruleAlerts.filter((a) => a.accountId === account.id).map((a) => [a.rule.id, a.rule.notify]))
+    const rules = (await fetchRules(account)).map((r) => toRule(account, r)).map((r) => (notify.get(r.id) ? { ...r, notify: notify.get(r.id) } : r))
+    // Fresh copies; rules deleted elsewhere lose their alert
+    keepAlerts(account.id, rules)
+    return { state: 'ok', rules }
   } catch (e) {
     if (e instanceof NeedsApprovalError || isDenied(e)) return { state: 'needsApproval', adminLink: adminConsentUrl(account) }
     throw e
@@ -52,22 +69,38 @@ export async function allowRules(account: Account): Promise<void> {
 
 export async function saveRule(account: Account, rule: MailRule): Promise<void> {
   const g = graph(account)
-  if (rule.id) {
-    await g.call(`${RULES}/${rule.id}`, { method: 'PATCH', body: JSON.stringify(toGraph(rule)) })
-    return
+  let id = rule.id
+  if (id) await g.call(`${RULES}/${id}`, { method: 'PATCH', body: JSON.stringify(toGraph(rule)) })
+  else {
+    const existing = await fetchRules(account)
+    const sequence = Math.max(0, ...existing.map((r) => r.sequence)) + 1
+    id = (await g.call<GRule | undefined>(RULES, { method: 'POST', body: JSON.stringify({ ...toGraph(rule), sequence }) }))?.id ?? ''
   }
-  const existing = await fetchRules(account)
-  const sequence = Math.max(0, ...existing.map((r) => r.sequence)) + 1
-  await g.call(RULES, { method: 'POST', body: JSON.stringify({ ...toGraph(rule), sequence }) })
+  if (!id) return
+  // Its alert (or none) with a fresh copy of the rule
+  const others = getSettings().ruleAlerts.filter((a) => a.accountId === account.id && a.rule.id !== id).map((a) => a.rule)
+  keepAlerts(account.id, [...others, { ...rule, id }])
 }
 
 /** Just switch it on or off (works on rules this screen can't otherwise edit) */
 export async function setRuleEnabled(account: Account, id: string, enabled: boolean): Promise<void> {
   await graph(account).call(`${RULES}/${id}`, { method: 'PATCH', body: JSON.stringify({ isEnabled: enabled }) })
+  changeAlert(account.id, id, (r) => ({ ...r, enabled }))
 }
 
 export async function deleteRule(account: Account, id: string): Promise<void> {
   await graph(account).call(`${RULES}/${id}`, { method: 'DELETE' })
+  changeAlert(account.id, id, null)
+}
+
+/** The rules that alert for mail landing in a folder */
+export function alertsFor(accountId: string, folderId: string): MailRule[] {
+  return getSettings().ruleAlerts.filter((a) => a.accountId === accountId && a.rule.enabled && a.rule.moveTo === folderId).map((a) => a.rule)
+}
+
+/** Folders whose new mail some rule alerts for: checked as often as the inbox */
+export function alertFolders(accountId: string): string[] {
+  return [...new Set(getSettings().ruleAlerts.filter((a) => a.accountId === accountId && a.rule.enabled && a.rule.moveTo).map((a) => a.rule.moveTo!))]
 }
 
 /** Swap a rule with its neighbour: rules run in order */
@@ -231,4 +264,4 @@ function toGraph(rule: MailRule): Record<string, unknown> {
   return { displayName: rule.name.trim() || 'Rule', isEnabled: rule.enabled, conditions, actions }
 }
 
-export const forTesting = { toRule, toGraph }
+export const forTesting = { toRule, toGraph, keepAlerts, changeAlert }

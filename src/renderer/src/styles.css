@@ -412,6 +412,10 @@ kbd { font: 11.5px ui-monospace, monospace; background: var(--bg-3); border: 1px
 .scope-tabs button { flex: none; padding: 4px 10px; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; }
 .cal-group-name { display: flex; align-items: center; gap: 8px; cursor: pointer; text-transform: none; letter-spacing: 0; font-size: 12px; color: var(--text-dim); box-shadow: inset 3px 0 0 var(--acct); padding: 3px 4px 3px 8px; border-radius: 2px; }
 .cal-group-name input { accent-color: var(--acct); width: 15px; height: 15px; }
+.cal-add-link { align-self: flex-start; }
+.cal-add-form { display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+.cal-add-form label { display: flex; flex-direction: column; gap: 3px; }
+.cal-add-form .row { display: flex; gap: 6px; justify-content: flex-end; }
 .cal-group-name .cal-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cal-group .cal-item { padding-left: 14px; }
 

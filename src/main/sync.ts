@@ -5,6 +5,7 @@ import * as db from './db'
 import { NeedsSignInError } from './oauth'
 import { isBlocked } from '@shared/blocking'
 import { getAccounts, getSettings } from './store'
+import { alertFolders } from './rules'
 
 /** Messages pulled per folder on a first sync, and per "load older" step */
 export const BATCH = 200
@@ -19,12 +20,18 @@ type Notify = (channel: 'sync:status' | 'mail:changed', payload: unknown) => voi
 let notify: Notify = () => {}
 /** Called with messages that just arrived in an inbox (not on first sync) */
 let onNewMail: (account: Account, messages: MessageSummary[]) => void = () => {}
+/** Called with mail that just arrived in a folder a rule with an alert moves mail to */
+let onRuleMail: (account: Account, folderId: string, messages: MessageSummary[]) => void = () => {}
 let timer: NodeJS.Timeout | null = null
 
-export function init(send: Notify, newMail: typeof onNewMail): void {
+export function init(send: Notify, newMail: typeof onNewMail, ruleMail: typeof onRuleMail): void {
   notify = send
   onNewMail = newMail
+  onRuleMail = ruleMail
 }
+
+/** Mail this recent counts as just arrived, for rule alerts (older mail moved there by hand doesn't alert) */
+const RULE_ALERT_AGE = 2 * 3_600_000
 
 export function connector(account: Account): MailConnector {
   let c = connectors.get(account.id)
@@ -63,7 +70,12 @@ function ensureWatcher(account: Account): void {
     // Servers send several events per arrival; one sync covers them all
     if (pending) clearTimeout(pending)
     // (IMAP sends a burst of events per arrival within milliseconds)
-    pending = setTimeout(() => void syncAccount(account, inbox.id, true), 400)
+    pending = setTimeout(() => {
+      void syncAccount(account, inbox.id, true).then(async () => {
+        // Folders rules move mail to with an alert: checked as often, so the alert comes when the mail does
+        for (const id of alertFolders(account.id)) if (db.getFolder(account.id, id)) await syncAccount(account, id, true)
+      })
+    }, 400)
   })
   watchers.set(account.id, stop)
 }
@@ -112,7 +124,14 @@ export function syncAccount(account: Account, onlyFolder?: string, quiet = false
       for (const f of folders) {
         const before = db.getFolderState(account.id, f.id)
         const result = await c.syncFolder(f.id, before, BATCH)
+        // A folder a rule alerts for: which of these messages are new here (before they're stored)
+        const alerting = f.role !== 'inbox' && before !== null && !result.reset && alertFolders(account.id).includes(f.id)
+        const arrived = alerting ? result.upserts.filter((u) => !db.getMessage(db.messageKey(account.id, f.id, u.remoteId)) && u.date > Date.now() - RULE_ALERT_AGE) : []
         db.applySync(account.id, f.id, result)
+        if (arrived.length) {
+          const fresh = arrived.map((u) => db.getMessage(db.messageKey(account.id, f.id, u.remoteId))).filter((m) => m !== null)
+          if (fresh.length) onRuleMail(account, f.id, fresh)
+        }
         // Blocked senders: straight to Junk, before anyone is told about it
         let blocked = new Set<string>()
         if (f.role === 'inbox') blocked = await moveBlocked(account, c, f.id, result.upserts)
