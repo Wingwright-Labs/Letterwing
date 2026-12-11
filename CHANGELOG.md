@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.39
+
+**New**
+- **Save messages as files**: right-click a message → *Save as EML…* (the message exactly as received) or *Save as MSG (Outlook)…* (opens in Outlook, with its attachments). Select several messages to save them all into a folder. Encrypted mail can only be saved as EML, so it stays encrypted.
+
 ## 0.1.38
 
 **Fixes**

@@ -42,15 +42,10 @@ The *Sign in with Google / Microsoft* buttons need sign-in apps registered once 
 
 ## Releasing
 
-CI (`.github/workflows/build.yml`) tests on Linux, Windows and macOS and builds every package on each push. To release:
-
-```sh
-npm version 0.2.0          # bumps package.json and creates the v0.2.0 tag
-git push --follow-tags
-```
-
-The tag build uploads all installers to a **draft** GitHub Release; review it and click *Publish*. The sign-in IDs
-come from repository secrets `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID`, `MICROSOFT_TENANT`.
+Step by step in [docs/RELEASING.md](docs/RELEASING.md). In short: CI (`.github/workflows/build.yml`) tests and
+builds every push to main; once it passes, add the version's notes to CHANGELOG.md, set the version, push a `v<version>`
+tag, and publish the draft release that build makes. The sign-in IDs come from repository secrets
+`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID`, `MICROSOFT_TENANT`.
 
 ## Architecture
 
