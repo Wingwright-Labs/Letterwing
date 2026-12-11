@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.1.34
+
+**Keep mail on this computer**
+- New in Settings → General: keep only the newest mail in each folder, or **the last 1, 3 or 6 months, the last year, or all mail, in every folder of every account**. Older mail downloads in the background, a few hundred messages at a time.
+- The default is **the last 3 months**. Mail older than the period you choose is removed from this computer only: it stays on the server, and scrolling down or searching still finds it. Flagged mail and drafts are always kept.
+- Settings shows how many messages are stored, how far back they go and how much space they take.
+
+**Folder pane**
+- **Outlook's order**: Inbox first, then your own folders, then Drafts, Sent Items, Archive, Junk and Deleted Items at the bottom.
+- **Drag folders into your own order** (folders at the same level), and drag Favourites too. Right-click a mailbox → *Put folders back in the usual order* to undo.
+- Favourites show which mailbox they're from: **"ISS - Inbox"**.
+
+**Reading**
+- **Mark as read after** 5 s, 10 s, 30 s, 1, 2 or 5 minutes open, as well as as soon as it opens, when you move off it, or only by hand (Settings → General).
+- **Clicking a conversation shows**: only its newest message, the whole conversation with the newest open, or every message open (Settings → General).
+
+**Other**
+- **+ Add account** in Settings → Accounts. Adding an account no longer leaves Continue greyed out: it says what's missing.
+- Letterwing remembers its **window size, position and maximised state**.
+- Fixed: calendars weren't refreshing with each mail sync.
+
 ## 0.1.33
 
 Windows and Linux only: no Mac version this time (0.1.27 remains the latest for macOS).
