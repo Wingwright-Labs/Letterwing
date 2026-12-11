@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Account, MessageSummary } from '@shared/types'
 import { hue, initials, shortDate, who } from '../format'
 
@@ -35,14 +35,107 @@ const loadGroups = (): Set<string> => {
   }
 }
 
-export function MessageList({ messages, primary, selected, accounts, showAccount, loadingMore, onSelect, onOpen, onFlag, onMenu, onEndReached, notice, categoryColors }: Props) {
+type Item = { kind: 'day'; key: string; label: string; group: MessageSummary[] } | { kind: 'msg'; key: string; m: MessageSummary }
+
+const DAY_H = 28
+/** Rows drawn above and below what's on screen, in pixels */
+const OVERSCAN = 800
+
+/**
+ * Only the rows on screen (and a little either side) are drawn: a folder with tens of thousands of
+ * loaded messages scrolls as easily as a short one. Row heights are measured as they're drawn.
+ */
+export function MessageList(props: Props) {
+  const { messages, primary, selected, accounts, showAccount, loadingMore, onEndReached, notice, categoryColors } = props
   const listRef = useRef<HTMLDivElement>(null)
+  const innerRef = useRef<HTMLDivElement>(null)
   const [shut, setShut] = useState(loadGroups)
   const saveShut = (next: Set<string>) => {
     localStorage.setItem(GROUPS, JSON.stringify([...next]))
     setShut(next)
   }
-  const groups = groupByDay(messages)
+  const groups = useMemo(() => groupByDay(messages), [messages])
+  // Handlers through a ref, so rows only redraw when their own message changes
+  const live = useRef(props)
+  live.current = props
+
+  const items = useMemo(() => {
+    const out: Item[] = []
+    for (const [label, group] of groups) {
+      out.push({ kind: 'day', key: `day:${label}`, label, group })
+      if (!shut.has(label)) for (const m of group) out.push({ kind: 'msg', key: m.key, m })
+    }
+    return out
+  }, [groups, shut])
+
+  // Measured heights; rows not drawn yet use the average
+  const heights = useRef(new Map<string, number>())
+  const [measured, setMeasured] = useState(0)
+  const [view, setView] = useState({ top: 0, height: 800 })
+  const layout = useMemo(() => {
+    let sum = 0
+    let n = 0
+    for (const [k, h] of heights.current) if (!k.startsWith('day:')) (sum += h), n++
+    const guess = n ? sum / n : 64
+    const offsets = new Float64Array(items.length + 1)
+    for (let i = 0; i < items.length; i++) offsets[i + 1] = offsets[i] + (heights.current.get(items[i].key) ?? (items[i].kind === 'day' ? DAY_H : guess))
+    return offsets
+  }, [items, measured])
+  const total = layout[items.length]
+
+  // First item whose bottom is below `y`
+  const indexAt = (y: number): number => {
+    let lo = 0
+    let hi = items.length
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if (layout[mid + 1] <= y) lo = mid + 1
+      else hi = mid
+    }
+    return lo
+  }
+  const first = indexAt(Math.max(0, view.top - OVERSCAN))
+  const last = Math.min(items.length, indexAt(view.top + view.height + OVERSCAN) + 1)
+  const shown = items.slice(first, last)
+  // The group the top of the screen is in: its heading stays pinned while its own heading is scrolled away
+  const topIndex = indexAt(view.top)
+  let pin: Extract<Item, { kind: 'day' }> | null = null
+  for (let i = Math.min(topIndex, items.length - 1); i >= 0; i--) {
+    const it = items[i]
+    if (it.kind === 'day') {
+      pin = it
+      break
+    }
+  }
+
+  const readView = () => {
+    const el = listRef.current
+    if (!el) return
+    const top = el.scrollTop - (innerRef.current?.offsetTop ?? 0)
+    setView((v) => (v.top === top && v.height === el.clientHeight ? v : { top, height: el.clientHeight }))
+  }
+  useEffect(() => {
+    const el = listRef.current
+    if (!el) return
+    const ro = new ResizeObserver(readView)
+    ro.observe(el)
+    readView()
+    return () => ro.disconnect()
+  }, [messages.length > 0])
+
+  // Measure what was drawn
+  useLayoutEffect(() => {
+    let changed = false
+    for (const el of innerRef.current?.querySelectorAll<HTMLElement>(':scope > [data-vkey]') ?? []) {
+      const h = el.getBoundingClientRect().height
+      const k = el.dataset.vkey!
+      if (Math.abs((heights.current.get(k) ?? -1) - h) > 0.5) {
+        heights.current.set(k, h)
+        changed = true
+      }
+    }
+    if (changed) setMeasured((n) => n + 1)
+  })
 
   // Moving onto a message (arrow keys, a notification) in a collapsed group opens the group
   useEffect(() => {
@@ -54,10 +147,17 @@ export function MessageList({ messages, primary, selected, accounts, showAccount
     }
   }, [primary])
 
-  // Keep the keyboard selection in view
+  // Keep the keyboard selection in view (it may not be drawn yet, so this works from the layout)
   useEffect(() => {
-    listRef.current?.querySelector('.msg.primary')?.scrollIntoView({ block: 'nearest' })
-  }, [primary])
+    const el = listRef.current
+    const i = items.findIndex((it) => it.key === primary)
+    if (!el || i < 0) return
+    const base = innerRef.current?.offsetTop ?? 0
+    const top = base + layout[i] - DAY_H // room for the pinned heading
+    const bottom = base + layout[i + 1]
+    if (top < el.scrollTop) el.scrollTop = top
+    else if (bottom > el.scrollTop + el.clientHeight) el.scrollTop = bottom - el.clientHeight
+  }, [primary, items])
 
   // A short list that doesn't fill the pane can't be scrolled, so ask for more straight away
   useEffect(() => {
@@ -73,127 +173,173 @@ export function MessageList({ messages, primary, selected, accounts, showAccount
       </div>
     )
 
+  const toggleGroup = (label: string) => {
+    const next = new Set(shut)
+    next.has(label) ? next.delete(label) : next.add(label)
+    saveShut(next)
+  }
+  const toggleAll = () => {
+    const anyOpen = groups.some(([l]) => !shut.has(l))
+    saveShut(anyOpen ? new Set([...shut, ...groups.map(([l]) => l)]) : new Set([...shut].filter((l) => !groups.some(([g]) => g === l))))
+  }
+  const head = (it: Extract<Item, { kind: 'day' }>, vkey?: string) => (
+    <DayHead key={vkey ? it.key : 'pin'} vkey={vkey} label={it.label} group={it.group} closed={shut.has(it.label)} onToggle={toggleGroup} onAll={toggleAll} />
+  )
+
   return (
     <div
       className="message-list"
       ref={listRef}
+      role="listbox"
+      aria-label="Messages"
+      aria-multiselectable="true"
       onScroll={(e) => {
         const el = e.currentTarget
+        readView()
         if (el.scrollTop + el.clientHeight > el.scrollHeight - 400) onEndReached()
       }}
     >
       {notice && <div className="list-notice">{notice}</div>}
-      {groups.map(([label, group]) => {
-        const closed = shut.has(label)
-        const unreadHere = group.filter((m) => (m.threadUnread !== undefined ? m.threadUnread > 0 : m.unread)).length
-        return (
-        <div key={label}>
-          <button
-            className="day"
-            aria-expanded={!closed}
-            title={closed ? 'Show these messages (right-click: all groups)' : 'Hide these messages (right-click: all groups)'}
-            onClick={() => {
-              const next = new Set(shut)
-              closed ? next.delete(label) : next.add(label)
-              saveShut(next)
-            }}
-            onContextMenu={(e) => {
-              // Right-click: all groups at once
-              e.preventDefault()
-              const anyOpen = groups.some(([l]) => !shut.has(l))
-              saveShut(anyOpen ? new Set([...shut, ...groups.map(([l]) => l)]) : new Set([...shut].filter((l) => !groups.some(([g]) => g === l))))
-            }}
-          >
-            <span className="twisty">{closed ? '▸' : '▾'}</span>
-            {label}
-            {closed && (
-              <span className="day-count">
-                {group.length}
-                {unreadHere > 0 && <b> · {unreadHere} unread</b>}
-              </span>
-            )}
-          </button>
-          {!closed && group.map((m) => {
-            const acct = accounts[m.accountId]
-            const unread = m.threadUnread !== undefined ? m.threadUnread > 0 : m.unread
-            return (
-              <div
-                key={m.key}
-                className={`msg ${unread ? 'unread' : ''} ${selected.has(m.key) ? 'active' : ''} ${m.key === primary ? 'primary' : ''}`}
-                draggable
-                onDragStart={(e) => {
-                  const keys = selected.has(m.key) ? [...selected] : [m.key]
-                  e.dataTransfer.setData(DRAG_TYPE, JSON.stringify(keys))
-                  e.dataTransfer.effectAllowed = 'move'
-                  // A small see-through label beside the pointer, not a picture of the whole row over the folders
-                  const ghost = document.createElement('div')
-                  ghost.className = 'drag-ghost'
-                  ghost.textContent = keys.length > 1 ? `📧 ${keys.length} messages` : `📧 ${m.subject || '(no subject)'}`
-                  document.body.appendChild(ghost)
-                  e.dataTransfer.setDragImage(ghost, -14, -10)
-                  setTimeout(() => ghost.remove(), 0)
-                }}
-                onClick={(e) => onSelect(m, e.shiftKey ? 'range' : e.ctrlKey || e.metaKey ? 'toggle' : 'single')}
-                onDoubleClick={() => onOpen(m)}
-                onContextMenu={(e) => onMenu(e, m)}
-                data-key={m.key}
-              >
-                <div className="avatar" style={{ ['--h' as string]: hue(m.from?.address ?? '') }}>
-                  {initials(m.from)}
-                </div>
-                <div className="msg-main">
-                  <div className="msg-top">
-                    <span className="sender">{who(m.from)}</span>
-                    {(m.threadCount ?? 1) > 1 && (
-                      <span className="thread-count" title={`${m.threadCount} messages in this conversation`}>
-                        {m.threadCount}
-                      </span>
-                    )}
-                    {m.answered && (
-                      <span className={`answered ${m.answered}`} title={m.answered === 'both' ? 'You replied and forwarded this' : m.answered === 'reply' ? 'You replied to this' : 'You forwarded this'}>
-                        {m.answered === 'both' ? '↩↪' : m.answered === 'reply' ? '↩' : '↪'}
-                      </span>
-                    )}
-                    {m.hasAttachments && <span title="Has attachments">📎</span>}
-                    <span className="date">{shortDate(m.date)}</span>
-                  </div>
-                  <div className="subject">
-                    {m.categories?.map((c) => (
-                      <span key={c} className="category" style={{ ['--cat' as string]: categoryColors?.[m.accountId]?.[c] ?? '#7a7a7a' }} title={`Category: ${c}`}>
-                        {c}
-                      </span>
-                    ))}
-                    {m.subject}
-                  </div>
-                  {m.preview && <div className="preview">{m.preview}</div>}
-                </div>
-                <div className="msg-side">
-                  {showAccount && acct && (
-                    <span className="badge small" style={{ ['--acct' as string]: acct.color }} title={acct.name}>
-                      {acct.label}
-                    </span>
-                  )}
-                  <button
-                    className={`flag ${m.flagged ? 'on' : ''}`}
-                    title={m.flagged ? 'Unflag' : 'Flag'}
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      onFlag(m)
-                    }}
-                  >
-                    ⚑
-                  </button>
-                </div>
-              </div>
-            )
-          })}
-        </div>
-        )
-      })}
+      <div ref={innerRef} className="vlist" style={{ height: total }}>
+        {pin && first > items.indexOf(pin) && <div className="day-pin">{head(pin)}</div>}
+        <div style={{ height: layout[first] }} aria-hidden="true" />
+        {shown.map((it) =>
+          it.kind === 'day' ? (
+            head(it, it.key)
+          ) : (
+            <Row
+              key={it.key}
+              m={it.m}
+              acct={showAccount ? accounts[it.m.accountId] : undefined}
+              active={selected.has(it.key)}
+              primary={it.key === primary}
+              colors={categoryColors?.[it.m.accountId]}
+              live={live}
+            />
+          )
+        )}
+      </div>
       {loadingMore && <div className="day">Loading older messages…</div>}
     </div>
   )
 }
+
+function DayHead({ vkey, label, group, closed, onToggle, onAll }: { vkey?: string; label: string; group: MessageSummary[]; closed: boolean; onToggle(l: string): void; onAll(): void }) {
+  const unreadHere = closed ? group.filter((m) => (m.threadUnread !== undefined ? m.threadUnread > 0 : m.unread)).length : 0
+  return (
+    <button
+      className="day"
+      data-vkey={vkey}
+      aria-expanded={!closed}
+      title={closed ? 'Show these messages (right-click: all groups)' : 'Hide these messages (right-click: all groups)'}
+      onClick={() => onToggle(label)}
+      onContextMenu={(e) => {
+        // Right-click: all groups at once
+        e.preventDefault()
+        onAll()
+      }}
+    >
+      <span className="twisty">{closed ? '▸' : '▾'}</span>
+      {label}
+      {closed && (
+        <span className="day-count">
+          {group.length}
+          {unreadHere > 0 && <b> · {unreadHere} unread</b>}
+        </span>
+      )}
+    </button>
+  )
+}
+
+interface RowProps {
+  m: MessageSummary
+  acct: Account | undefined
+  active: boolean
+  primary: boolean
+  colors: Record<string, string> | undefined
+  live: React.RefObject<Props>
+}
+
+const Row = memo(function Row({ m, acct, active, primary, colors, live }: RowProps) {
+  const unread = m.threadUnread !== undefined ? m.threadUnread > 0 : m.unread
+  const p = () => live.current!
+  return (
+    <div
+      className={`msg ${unread ? 'unread' : ''} ${active ? 'active' : ''} ${primary ? 'primary' : ''}`}
+      role="option"
+      aria-selected={active}
+      aria-label={`${unread ? 'Unread, ' : ''}${who(m.from)}, ${m.subject}, ${shortDate(m.date)}${m.flagged ? ', flagged' : ''}${m.hasAttachments ? ', has attachments' : ''}`}
+      draggable
+      onDragStart={(e) => {
+        const sel = p().selected
+        const keys = sel.has(m.key) ? [...sel] : [m.key]
+        e.dataTransfer.setData(DRAG_TYPE, JSON.stringify(keys))
+        e.dataTransfer.effectAllowed = 'move'
+        // A small see-through label beside the pointer, not a picture of the whole row over the folders
+        const ghost = document.createElement('div')
+        ghost.className = 'drag-ghost'
+        ghost.textContent = keys.length > 1 ? `📧 ${keys.length} messages` : `📧 ${m.subject || '(no subject)'}`
+        document.body.appendChild(ghost)
+        e.dataTransfer.setDragImage(ghost, -14, -10)
+        setTimeout(() => ghost.remove(), 0)
+      }}
+      onClick={(e) => p().onSelect(m, e.shiftKey ? 'range' : e.ctrlKey || e.metaKey ? 'toggle' : 'single')}
+      onDoubleClick={() => p().onOpen(m)}
+      onContextMenu={(e) => p().onMenu(e, m)}
+      data-key={m.key}
+      data-vkey={m.key}
+    >
+      <div className="avatar" aria-hidden="true" style={{ ['--h' as string]: hue(m.from?.address ?? '') }}>
+        {initials(m.from)}
+      </div>
+      <div className="msg-main">
+        <div className="msg-top">
+          <span className="sender">{who(m.from)}</span>
+          {(m.threadCount ?? 1) > 1 && (
+            <span className="thread-count" title={`${m.threadCount} messages in this conversation`}>
+              {m.threadCount}
+            </span>
+          )}
+          {m.answered && (
+            <span className={`answered ${m.answered}`} title={m.answered === 'both' ? 'You replied and forwarded this' : m.answered === 'reply' ? 'You replied to this' : 'You forwarded this'}>
+              {m.answered === 'both' ? '↩↪' : m.answered === 'reply' ? '↩' : '↪'}
+            </span>
+          )}
+          {m.hasAttachments && <span title="Has attachments">📎</span>}
+          <span className="date">{shortDate(m.date)}</span>
+        </div>
+        <div className="subject">
+          {m.categories?.map((c) => (
+            <span key={c} className="category" style={{ ['--cat' as string]: colors?.[c] ?? '#7a7a7a' }} title={`Category: ${c}`}>
+              {c}
+            </span>
+          ))}
+          {m.subject}
+        </div>
+        {m.preview && <div className="preview">{m.preview}</div>}
+      </div>
+      <div className="msg-side">
+        {acct && (
+          <span className="badge small" style={{ ['--acct' as string]: acct.color }} title={acct.name}>
+            {acct.label}
+          </span>
+        )}
+        <button
+          className={`flag ${m.flagged ? 'on' : ''}`}
+          title={m.flagged ? 'Unflag' : 'Flag'}
+          aria-label={m.flagged ? 'Unflag' : 'Flag'}
+          aria-pressed={m.flagged}
+          onClick={(e) => {
+            e.stopPropagation()
+            p().onFlag(m)
+          }}
+        >
+          ⚑
+        </button>
+      </div>
+    </div>
+  )
+})
 
 function groupByDay(messages: MessageSummary[]): [string, MessageSummary[]][] {
   const today = new Date()

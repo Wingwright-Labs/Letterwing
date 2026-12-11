@@ -683,3 +683,8 @@ button.ghost.strong { border: 1px solid var(--border); font-weight: 600; }
   color: color-mix(in srgb, var(--cat) 75%, var(--text)); background: color-mix(in srgb, var(--cat) 22%, transparent); border: 1px solid color-mix(in srgb, var(--cat) 50%, transparent); }
 
 .editor .lw-emoji { display: inline-block; }
+
+/* Message list: only the rows on screen are drawn; the pinned heading floats without taking room */
+.vlist { position: relative; }
+.day-pin { position: sticky; top: 0; z-index: 1; height: 0; }
+.day-pin > .day { position: static; width: 100%; }
