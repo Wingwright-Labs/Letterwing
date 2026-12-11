@@ -82,6 +82,9 @@ app.whenReady().then(() => {
   db.openDb()
   // Before anything reads or stores message text
   applyMailEncryption()
+  // An account removal that didn't finish: finish it
+  const orphans = db.removeOrphans(store.getAccounts().map((a) => a.id))
+  if (orphans.length) console.log('[accounts] removed data of', orphans.length, 'removed account(s)')
   sync.init(send, notifyNewMail)
   createWindow()
   calendar.init(send, showWindow)

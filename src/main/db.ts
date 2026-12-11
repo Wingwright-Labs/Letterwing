@@ -123,13 +123,19 @@ function toSummary(r: Row): MessageSummary {
   }
 }
 
+/** One transaction; inside another one it simply joins it */
+let txDepth = 0
 function tx<T>(fn: () => T): T {
+  if (txDepth > 0) return fn()
   db.exec('BEGIN')
+  txDepth++
   try {
     const r = fn()
+    txDepth--
     db.exec('COMMIT')
     return r
   } catch (e) {
+    txDepth--
     db.exec('ROLLBACK')
     throw e
   }
@@ -162,15 +168,23 @@ function clearFolderMessages(accountId: string, folderId: string): void {
   deleteKeys(keys.map((k) => k.key as string))
 }
 
+/**
+ * Removes messages, their text and their search entries, all at once. The search index can't look rows up by
+ * key (it's full-text), so deleting one key at a time read the whole index for every message: removing an
+ * account with tens of thousands of messages took hours with the window frozen. Now it's one pass.
+ */
 function deleteKeys(keys: string[]): void {
-  const m = db.prepare('DELETE FROM messages WHERE key = ?')
-  const b = db.prepare('DELETE FROM bodies WHERE key = ?')
-  const s = db.prepare('DELETE FROM search WHERE key = ?')
-  for (const k of keys) {
-    m.run(k)
-    b.run(k)
-    s.run(k)
-  }
+  if (!keys.length) return
+  tx(() => {
+    db.exec('CREATE TEMP TABLE IF NOT EXISTS gone (key TEXT PRIMARY KEY)')
+    db.exec('DELETE FROM gone')
+    const add = db.prepare('INSERT OR IGNORE INTO gone (key) VALUES (?)')
+    for (const k of keys) add.run(k)
+    db.exec('DELETE FROM messages WHERE key IN (SELECT key FROM gone)')
+    db.exec('DELETE FROM bodies WHERE key IN (SELECT key FROM gone)')
+    db.exec('DELETE FROM search WHERE rowid IN (SELECT s.rowid FROM search s JOIN gone g ON g.key = s.key)')
+    db.exec('DELETE FROM gone')
+  })
 }
 
 function toFolder(r: Row): Folder {
@@ -644,9 +658,26 @@ export function restoreLocal(items: { message: MessageSummary; body: MessageBody
 }
 
 export function removeAccountData(accountId: string): void {
-  for (const f of listFolders(accountId)) dropFolder(accountId, f.id)
-  db.prepare('DELETE FROM events WHERE account_id = ?').run(accountId)
-  db.prepare('DELETE FROM calendars WHERE account_id = ?').run(accountId)
+  tx(() => {
+    // All its mail at once (also any whose folder is already gone)
+    const keys = db.prepare('SELECT key FROM messages WHERE account_id = ?').all(accountId) as Row[]
+    deleteKeys(keys.map((k) => k.key as string))
+    db.prepare('DELETE FROM folders WHERE account_id = ?').run(accountId)
+    db.prepare('DELETE FROM events WHERE account_id = ?').run(accountId)
+    db.prepare('DELETE FROM calendars WHERE account_id = ?').run(accountId)
+    db.prepare('DELETE FROM reminders WHERE account_id = ?').run(accountId)
+  })
+}
+
+/** Mail of accounts that are no longer set up (a removal cut short, e.g. by quitting): removed at start */
+export function removeOrphans(accountIds: string[]): string[] {
+  // No accounts at all may mean the account list couldn't be read: never take that as "remove everything"
+  if (!accountIds.length) return []
+  const known = new Set(accountIds)
+  const ids = (db.prepare('SELECT DISTINCT account_id FROM messages UNION SELECT DISTINCT account_id FROM folders').all() as Row[]).map((r) => r.account_id as string)
+  const orphans = ids.filter((id) => !known.has(id))
+  for (const id of orphans) removeAccountData(id)
+  return orphans
 }
 
 // ---------------------------------------------------------------- calendars
