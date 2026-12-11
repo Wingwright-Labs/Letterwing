@@ -273,6 +273,19 @@ export function setFolderState(accountId: string, folderId: string, state: strin
   db.prepare('UPDATE folders SET sync_state = ? WHERE account_id = ? AND id = ?').run(state, accountId, folderId)
 }
 
+/** Messages since `since` whose full text isn't on this computer yet, newest first (inbox first on equal dates) */
+export function missingBodies(since: number, limit: number): { key: string; accountId: string; folderId: string; remoteId: string }[] {
+  return (
+    db
+      .prepare(
+        `SELECT m.key, m.account_id, m.folder_id, m.remote_id FROM messages m JOIN folders f ON f.account_id = m.account_id AND f.id = m.folder_id
+         WHERE m.date >= ? AND f.role NOT IN ('junk', 'trash') AND NOT EXISTS (SELECT 1 FROM bodies b WHERE b.key = m.key)
+         ORDER BY m.date DESC LIMIT ?`
+      )
+      .all(since, limit) as Row[]
+  ).map((r) => ({ key: r.key as string, accountId: r.account_id as string, folderId: r.folder_id as string, remoteId: r.remote_id as string }))
+}
+
 /** For Settings: how much mail is stored */
 export function cacheCounts(): { messages: number; bodies: number; oldest: number | null } {
   const m = db.prepare('SELECT COUNT(*) AS n, MIN(date) AS oldest FROM messages').get() as Row

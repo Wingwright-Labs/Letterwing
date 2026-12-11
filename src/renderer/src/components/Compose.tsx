@@ -1,6 +1,6 @@
 import { sendLaterChoices } from '../sendLater'
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
-import type { Account, Address, Contact, Outgoing, OutgoingAttachment } from '@shared/types'
+import type { Account, Address, Contact, MailTemplate, Outgoing, OutgoingAttachment } from '@shared/types'
 import { api } from '../api'
 import { bytes, whoFull } from '../format'
 import { replySignature, swapSignature } from '../replies'
@@ -87,6 +87,43 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
       }
     })
     return saving.current
+  }
+
+  /** Where the cursor was in the mail, so a template goes there even after clicking the menu */
+  const lastRange = useRef<Range | null>(null)
+  useEffect(() => {
+    const keep = () => {
+      const sel = window.getSelection()
+      if (sel?.rangeCount && editor.current?.contains(sel.anchorNode)) lastRange.current = sel.getRangeAt(0).cloneRange()
+    }
+    document.addEventListener('selectionchange', keep)
+    return () => document.removeEventListener('selectionchange', keep)
+  }, [])
+  /** Templates ▾ → Save this mail as a template: the name row under the toolbar */
+  const [naming, setNaming] = useState<string | null>(null)
+
+  const insertTemplate = (t: MailTemplate) => {
+    const el = editor.current
+    if (!el) return
+    el.focus()
+    const sel = window.getSelection()
+    if (lastRange.current && el.contains(lastRange.current.startContainer)) {
+      sel?.removeAllRanges()
+      sel?.addRange(lastRange.current)
+    } else focusEditorStart()
+    document.execCommand('insertHTML', false, t.html)
+    change(!latest.current.subject.trim() && t.subject ? { subject: t.subject } : {})
+  }
+
+  /** The mail as a template: what you wrote, without the signature or the quoted original */
+  const saveTemplate = async (name: string) => {
+    const copy = editor.current?.cloneNode(true) as HTMLElement | undefined
+    if (!copy) return
+    copy.querySelectorAll('.ink-signature, .ink-reply-header, .ink-quoted').forEach((n) => n.remove())
+    const s = await api.getSettings()
+    const template: MailTemplate = { id: crypto.randomUUID(), name, html: restoreRemote(copy.innerHTML), ...(latest.current.subject.trim() ? { subject: latest.current.subject.trim() } : {}) }
+    await api.saveSettings({ templates: [...s.templates.filter((x) => x.name !== name), template] })
+    onStatus(`Saved the template "${name}". Use it from Templates ▾, or Quick reply on a message.`)
   }
 
   /** Send later → Pick a date and time: the picker row under the toolbar */
@@ -227,6 +264,26 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
         </button>
         <button
           className="ghost"
+          title="Insert a saved text, or save this mail as one"
+          onClick={async () => {
+            const { templates } = await api.getSettings()
+            const pick = await api.showMenu([
+              ...(templates.length ? templates.map((t) => ({ id: `use:${t.id}`, label: t.name })) : [{ id: 'none', label: 'No templates yet', enabled: false }]),
+              { type: 'separator' as const },
+              { id: 'save', label: 'Save this mail as a template…' },
+              ...(templates.length ? [{ label: 'Delete a template', submenu: templates.map((t) => ({ id: `del:${t.id}`, label: t.name })) }] : [])
+            ])
+            if (pick === 'save') return setNaming('')
+            const t = templates.find((x) => pick === `use:${x.id}`)
+            if (t) return insertTemplate(t)
+            const gone = templates.find((x) => pick === `del:${x.id}`)
+            if (gone && (await api.confirm({ message: `Delete the template "${gone.name}"?`, ok: 'Delete' }))) await api.saveSettings({ templates: templates.filter((x) => x.id !== gone.id) })
+          }}
+        >
+          📋 Templates ▾
+        </button>
+        <button
+          className="ghost"
           title="Delivery and read reports"
           onClick={async () => {
             const pick = await api.showMenu([
@@ -263,6 +320,28 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
           ✕
         </button>
       </div>
+      {naming !== null && (
+        <form
+          className="send-later-row"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (!naming.trim()) return
+            void saveTemplate(naming.trim())
+            setNaming(null)
+          }}
+        >
+          <label>
+            Template name
+            <input value={naming} onChange={(e) => setNaming(e.target.value)} placeholder="e.g. Thanks, will look at it" autoFocus />
+          </label>
+          <button className="primary" disabled={!naming.trim()}>
+            Save template
+          </button>
+          <button type="button" className="ghost" onClick={() => setNaming(null)}>
+            Cancel
+          </button>
+        </form>
+      )}
       {pickTime && (
         <div className="send-later-row">
           <label>

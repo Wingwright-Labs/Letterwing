@@ -202,6 +202,17 @@ export function SettingsDialog({ settings, accounts, onChange, onAccountChange, 
               Show messages as conversations
             </label>
             <KeepMailSetting settings={settings} onChange={onChange} />
+            <label>
+              Download full messages for reading offline
+              <select value={settings.offlineDays} onChange={(e) => void onChange({ offlineDays: Number(e.target.value) })}>
+                <option value={0}>No: only when I open them</option>
+                <option value={7}>From the last week</option>
+                <option value={30}>From the last month</option>
+                <option value={90}>From the last 3 months</option>
+                <option value={365}>From the last year</option>
+              </select>
+              <small className="hint">A batch at each sync, newest first, so unread mail opens straight away and can be read without a connection. Junk and Deleted are skipped.</small>
+            </label>
             {settings.conversations && (
               <label>
                 Clicking a conversation shows
@@ -871,7 +882,7 @@ function KeepMailSetting({ settings, onChange }: { settings: Settings; onChange(
         {info && (
           <>
             {' '}
-            Now: {info.messages.toLocaleString()} messages
+            Now: {info.messages.toLocaleString()} messages ({info.bodies.toLocaleString()} fully downloaded)
             {info.oldest ? ` back to ${new Date(info.oldest).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}, {mb(info.bytes)}
             {info.filling ? ' · downloading older mail…' : ''}
           </>

@@ -20,6 +20,8 @@ export interface ReaderActions {
   status(message: string, error?: boolean): void
   /** Start a server rule from this message (where the account has rules) */
   createRule?(message: MessageSummary): void
+  /** Reply with a saved template already written in */
+  quickReply?(message: MessageSummary, templateId: string): void
 }
 
 interface Props {
@@ -112,6 +114,9 @@ export function Reader({ message, selectedCount, accounts, settings, isDraft, im
   }
   const moreMenu = async () => {
     const pick = await api.showMenu([
+      ...(actions.quickReply && settings.templates.length
+        ? [{ label: 'Quick reply', submenu: settings.templates.map((t) => ({ id: `quick:${t.id}`, label: t.name })) }, { type: 'separator' as const }]
+        : []),
       { id: 'resend', label: 'Resend this message…' },
       ...(popout ? [] : [{ id: 'popout', label: 'Open in new window' }]),
       ...(actions.createRule && message.from ? [{ id: 'rule', label: `Create rule for mail from ${message.from.address}…` }] : []),
@@ -119,6 +124,7 @@ export function Reader({ message, selectedCount, accounts, settings, isDraft, im
       { id: 'copyFrom', label: 'Copy sender address', enabled: !!message.from },
       { id: 'copySubject', label: 'Copy subject' }
     ])
+    if (pick?.startsWith('quick:')) actions.quickReply?.(message, pick.slice(6))
     if (pick === 'resend') actions.reply('resend', message)
     if (pick === 'rule') actions.createRule?.(message)
     if (pick === 'popout') void api.popOut(message.key).catch((e: Error) => actions.status(e.message, true))

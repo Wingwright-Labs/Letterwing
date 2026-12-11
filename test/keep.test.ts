@@ -36,6 +36,12 @@ assert.deepEqual(hit[0].oldest, { remoteId: '11', date: 200 })
 assert.equal(db.listMessages(A, 'Drafts', 10).length, 1)
 assert.equal(db.cacheCounts().messages, 4)
 
+// Full messages to download for offline reading: newest first, not ones already here, not Drafts older than the cut
+db.cacheBody({ key: db.messageKey(A, 'INBOX', '13'), html: '<p>x</p>', text: 'x', cc: [], attachments: [], hasRemoteContent: false, messageId: '', references: [], replyTo: [] })
+assert.deepEqual(db.missingBodies(150, 10).map((m) => m.remoteId), ['12', '11'])
+assert.deepEqual(db.missingBodies(950, 10), [], 'only since the date')
+assert.equal(db.cacheCounts().bodies, 1)
+
 // each connector: where the folder now starts, and "older" can be fetched again
 const account = { id: A, kind: 'imap', name: 'X', email: 'me@x.co.za', label: 'X', color: '#000', auth: 'password' } as Account
 const imap = new ImapConnector(account, async () => ({ pass: 'pw' }))

@@ -294,8 +294,12 @@ export interface Settings {
    * when you scroll or search), or everything from the last month(s) / year, or all of it
    */
   keepMail: KeepMail
+  /** Also download the full text of mail from the last this-many days in the background, for reading offline (0: only when opened) */
+  offlineDays: number
   /** The newest version whose "What's new" was dismissed with Got it (shown again after each update) */
   seenVersion?: string
+  /** Saved texts to start a mail or reply with (Templates ▾ in compose, Quick reply in the reader) */
+  templates: MailTemplate[]
   /** Seconds to change your mind after Send (the message waits in the Outbox); 0 sends at once */
   undoSendSeconds: number
   /** For markRead 'delay': how many seconds a message stays open before it counts as read */
@@ -387,6 +391,14 @@ export interface UpdateStatus {
   file?: string
   /** Command to install a downloaded Linux package */
   installCommand?: string
+}
+
+export interface MailTemplate {
+  id: string
+  name: string
+  html: string
+  /** Filled in when the mail has no subject yet */
+  subject?: string
 }
 
 export type KeepMail = 'recent' | '1m' | '3m' | '6m' | '1y' | 'all'

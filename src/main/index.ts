@@ -401,6 +401,32 @@ async function markAnswered(key: string, kind: 'reply' | 'forward'): Promise<voi
   await (acc && sync.connector(acc).markAnswered?.(m.folderId, m.remoteId, kind))?.catch((e: Error) => console.warn('[answered]', e.message))
 }
 
+/**
+ * Full messages for reading offline: the newest mail without its text downloaded, a batch per sync (Settings →
+ * General, "Download full messages"). Junk and Deleted are skipped; one failing message doesn't stop the rest.
+ */
+let prefetching = false
+async function prefetchBodies(): Promise<void> {
+  const days = store.getSettings().offlineDays
+  if (!days || prefetching || !net.isOnline()) return
+  prefetching = true
+  try {
+    const accounts = new Map(store.getAccounts().map((a) => [a.id, a]))
+    for (const m of db.missingBodies(Date.now() - days * 86_400_000, 150)) {
+      const acc = accounts.get(m.accountId)
+      if (!acc || db.getCachedBody(m.key)) continue
+      try {
+        db.cacheBody({ key: m.key, ...(await sync.connector(acc).fetchBody(m.folderId, m.remoteId)) })
+      } catch (e) {
+        if (outbox.isConnectionError(e)) break
+        console.warn('[offline]', (e as Error).message)
+      }
+    }
+  } finally {
+    prefetching = false
+  }
+}
+
 /** Wake up when the next send-later (or undo-send) message is due, instead of waiting for the 20-second check */
 let wakeTimer: ReturnType<typeof setTimeout> | undefined
 function wakeForScheduled(): void {
@@ -541,6 +567,7 @@ const api: Api = {
     if (patch.theme) applyTheme()
     if (patch.syncInterval) sync.schedule(s.syncInterval)
     if (patch.keepMail) sync.keepMailChanged()
+    if (patch.offlineDays) void prefetchBodies()
     if (patch.icsSubscriptions) void calendar.syncAll()
     return s
   },
@@ -1165,7 +1192,8 @@ app.whenReady().then(() => {
   sync.onCycle(() => void calendar.syncAll())
   // Then, in the background, older mail in every folder back to the chosen date (Settings → General)
   sync.onCycle(() => void sync.fillCache())
-  void sync.syncAll().then(() => (void calendar.syncAll(), void sync.fillCache()))
+  sync.onCycle(() => void prefetchBodies())
+  void sync.syncAll().then(() => (void calendar.syncAll(), void sync.fillCache(), void prefetchBodies()))
   // The Outbox tries again whenever the connection may be back
   setInterval(() => {
     if (outbox.count() && net.isOnline()) void flushOutbox()

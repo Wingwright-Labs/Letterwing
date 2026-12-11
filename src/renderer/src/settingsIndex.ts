@@ -13,6 +13,7 @@ export const SETTINGS_INDEX: { tab: SettingsTab; name: string; find: string; wor
   { tab: 'general', name: 'Always load remote images', find: 'Always load remote images', words: 'pictures tracking privacy' },
   { tab: 'general', name: 'Show messages as conversations', find: 'Show messages as conversations', words: 'threads grouping' },
   { tab: 'general', name: 'Keep mail on this computer', find: 'Keep mail on this computer', words: 'cache offline storage download months year disk space' },
+  { tab: 'general', name: 'Download full messages for reading offline', find: 'Download full messages', words: 'offline bodies cache prefetch' },
   { tab: 'general', name: 'Clicking a conversation shows', find: 'Clicking a conversation shows', words: 'thread newest latest expand' },
   { tab: 'general', name: 'Email colours', find: 'Email colours', words: 'dark emails as designed original' },
   { tab: 'general', name: 'Fonts and size', find: 'App font', words: 'typeface mail font size text' },

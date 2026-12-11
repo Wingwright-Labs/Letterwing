@@ -474,6 +474,19 @@ export function App() {
     }
   }
 
+  /** Reply with a saved template written in above the signature and the quoted original */
+  const quickReply = async (m: MessageSummary, templateId: string) => {
+    const t = settings?.templates.find((x) => x.id === templateId)
+    const acc = accountById[m.accountId]
+    if (!t || !acc) return
+    try {
+      const out = buildReply('reply', m, await api.getBody(m.key), acc)
+      await startCompose({ ...out, html: t.html + out.html })
+    } catch (e) {
+      fail(e as Error)
+    }
+  }
+
   const open = async (m: MessageSummary | null = current) => {
     if (!m) return
     if (folderOf(m)?.role === 'drafts') {
@@ -1431,6 +1444,7 @@ export function App() {
                   imagesRequest={imagesRequest}
                   actions={{
                     reply: (kind, m) => void reply(kind, m),
+                    quickReply: (m, id) => void quickReply(m, id),
                     archive,
                     remove: () => void remove(),
                     move: openMove,
