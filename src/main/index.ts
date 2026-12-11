@@ -15,6 +15,7 @@ import type { AttachmentData, RemoteSummary } from './connectors/types'
 import * as db from './db'
 import { adminConsentUrl, cancelSignIn, signIn, signInAgain, signInAs } from './oauth'
 import * as rules from './rules'
+import { getAutoReplies, setAutoReplies } from './autoReplies'
 import * as store from './store'
 import * as sync from './sync'
 import * as calendar from './calendar'
@@ -655,6 +656,8 @@ const api: Api = {
   async cancelSignIn() {
     cancelSignIn()
   },
+  getAutoReplies: (accountId) => getAutoReplies(account(accountId)),
+  setAutoReplies: (accountId, replies) => setAutoReplies(account(accountId), replies),
   listRules: (accountId) => rules.listRules(account(accountId)),
   allowRules: (accountId) => rules.allowRules(account(accountId)),
   async signInAgain(accountId) {

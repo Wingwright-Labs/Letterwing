@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { searchSettings, type SettingsTab } from '../settingsIndex'
-import { prefKey, type Account, type CacheInfo, type CalendarInfo, type KeepMail, type Settings } from '@shared/types'
+import { prefKey, type Account, type AutoReplies, type AutoRepliesResult, type CacheInfo, type CalendarInfo, type KeepMail, type Settings } from '@shared/types'
 import { KeybindingsEditor } from './KeybindingsEditor'
 import { UpdateSettings } from './Updates'
 import { api } from '../api'
@@ -414,9 +414,11 @@ function AccountSettings({ account: a, onChange, onRemove }: { account: Account;
   const [name, setName] = useState(a.name)
   const [badge, setBadge] = useState(a.label)
   const [signIn, setSignIn] = useState<{ busy: boolean; text: string; error?: boolean } | null>(null)
+  const [ooo, setOoo] = useState(false)
 
   return (
     <div className="account-block">
+      {ooo && <AutoRepliesEditor account={a} onClose={() => setOoo(false)} />}
       <div className="account-row">
         <span className="badge small" style={{ ['--acct' as string]: a.color }}>
           {a.label}
@@ -427,6 +429,11 @@ function AccountSettings({ account: a, onChange, onRemove }: { account: Account;
         <button className="ghost small" onClick={() => setOpen(!open)}>
           {open ? 'Close' : 'Edit'}
         </button>
+        {a.kind === 'microsoft' && (
+          <button className="ghost small" onClick={() => setOoo(!ooo)} title="Automatic replies while you're away, sent by Microsoft 365 even when Letterwing is closed">
+            Out of office
+          </button>
+        )}
         {a.kind !== 'imap' && (
           <button
             className="ghost small"
@@ -889,5 +896,130 @@ function KeepMailSetting({ settings, onChange }: { settings: Settings; onChange(
         )}
       </small>
     </label>
+  )
+}
+
+/** Plain text for the reply boxes, and back: Microsoft keeps the replies as HTML */
+const htmlToText = (html: string) => {
+  const d = new DOMParser().parseFromString(html.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div)>/gi, '\n'), 'text/html')
+  return (d.body.textContent ?? '').replace(/\n{3,}/g, '\n\n').trim()
+}
+const textToHtml = (text: string) =>
+  text
+    .split('\n')
+    .map((l) => l.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!))
+    .join('<br>')
+/** For <input type="datetime-local">: local time, minutes */
+const localInput = (ms: number | null) => (ms ? new Date(ms - new Date(ms).getTimezoneOffset() * 60_000).toISOString().slice(0, 16) : '')
+
+/** Settings → Accounts → Out of office: Microsoft 365 automatic replies */
+function AutoRepliesEditor({ account, onClose }: { account: Account; onClose(): void }) {
+  const [result, setResult] = useState<AutoRepliesResult | null>(null)
+  const [r, setR] = useState<AutoReplies | null>(null)
+  const [internal, setInternal] = useState('')
+  const [external, setExternal] = useState('')
+  const [sameText, setSameText] = useState(true)
+  const [state, setState] = useState<{ busy?: boolean; text?: string; error?: boolean }>({})
+  const load = () =>
+    void api.getAutoReplies(account.id).then(
+      (res) => {
+        setResult(res)
+        if (res.state !== 'ok') return
+        setR(res.replies)
+        setInternal(htmlToText(res.replies.internal))
+        setExternal(htmlToText(res.replies.external))
+        setSameText(!res.replies.external || htmlToText(res.replies.external) === htmlToText(res.replies.internal))
+      },
+      (e: Error) => setState({ text: e.message, error: true })
+    )
+  useEffect(load, [account.id])
+
+  const save = async () => {
+    if (!r) return
+    setState({ busy: true })
+    try {
+      await api.setAutoReplies(account.id, { ...r, internal: textToHtml(internal), external: textToHtml(sameText ? internal : external) })
+      setState({ text: r.status === 'disabled' ? 'Automatic replies are off.' : r.status === 'scheduled' ? 'Automatic replies are set for those dates.' : 'Automatic replies are on until you turn them off.' })
+    } catch (e) {
+      setState({ text: (e as Error).message, error: true })
+    }
+  }
+
+  return (
+    <fieldset className="ooo">
+      <legend>Automatic replies (out of office) · {account.email}</legend>
+      {!result && !state.error && <p className="hint">Loading…</p>}
+      {result?.state === 'needsApproval' && (
+        <p className="hint">
+          This needs the same permission as mail rules. Open the Rules tab and allow it there (or ask your IT admin), then come back.
+        </p>
+      )}
+      {r && (
+        <>
+          <p className="hint">Microsoft 365 sends these itself, so they work while Letterwing is closed.</p>
+          <label>
+            Automatic replies
+            <select value={r.status} onChange={(e) => setR({ ...r, status: e.target.value as AutoReplies['status'] })}>
+              <option value="disabled">Off</option>
+              <option value="alwaysEnabled">On, until I turn them off</option>
+              <option value="scheduled">On, only between these times</option>
+            </select>
+          </label>
+          {r.status === 'scheduled' && (
+            <div className="row">
+              <label>
+                From
+                <input type="datetime-local" value={localInput(r.start)} onChange={(e) => setR({ ...r, start: e.target.value ? new Date(e.target.value).getTime() : null })} />
+              </label>
+              <label>
+                Until
+                <input type="datetime-local" value={localInput(r.end)} onChange={(e) => setR({ ...r, end: e.target.value ? new Date(e.target.value).getTime() : null })} />
+              </label>
+            </div>
+          )}
+          {r.status !== 'disabled' && (
+            <>
+              <label>
+                Reply to people in my organisation
+                <textarea rows={4} value={internal} onChange={(e) => setInternal(e.target.value)} placeholder="I'm out of the office until Monday 15 December, with limited access to email." />
+              </label>
+              <label>
+                Also reply to people outside my organisation
+                <select value={r.audience} onChange={(e) => setR({ ...r, audience: e.target.value as AutoReplies['audience'] })}>
+                  <option value="none">No</option>
+                  <option value="contactsOnly">Only my contacts</option>
+                  <option value="all">Everyone</option>
+                </select>
+              </label>
+              {r.audience !== 'none' && (
+                <>
+                  <label className="check">
+                    <input type="checkbox" checked={sameText} onChange={(e) => setSameText(e.target.checked)} />
+                    The same message
+                  </label>
+                  {!sameText && (
+                    <label>
+                      Reply to people outside my organisation
+                      <textarea rows={4} value={external} onChange={(e) => setExternal(e.target.value)} />
+                    </label>
+                  )}
+                </>
+              )}
+            </>
+          )}
+        </>
+      )}
+      {state.text && <div className={state.error ? 'error' : 'hint'}>{state.text}</div>}
+      <div className="actions">
+        <button className="ghost" onClick={onClose}>
+          Close
+        </button>
+        {r && (
+          <button className="primary" disabled={state.busy} onClick={() => void save()}>
+            {state.busy ? 'Saving…' : 'Save'}
+          </button>
+        )}
+      </div>
+    </fieldset>
   )
 }

@@ -38,6 +38,7 @@ export const SETTINGS_INDEX: { tab: SettingsTab; name: string; find: string; wor
   { tab: 'accounts', name: 'Accounts', find: 'Accounts', words: 'mailbox email address remove' },
   { tab: 'accounts', name: 'Add account', find: '+ Add account', words: 'new mailbox gmail microsoft imap' },
   { tab: 'accounts', name: 'Sign in again', find: 'Sign in again', words: 'password login token expired' },
+  { tab: 'accounts', name: 'Out of office (automatic replies)', find: 'Accounts', words: 'ooo vacation holiday away leave automatic reply' },
   { tab: 'accounts', name: 'Signatures', find: 'Signature for new mails', words: 'signature replies forwards' },
   { tab: 'accounts', name: 'Mailbox name, badge and colour', find: 'Accounts', words: 'label tag three letter colour color' },
   { tab: 'rules', name: 'Mail rules', find: '+ New rule', words: 'filters move automatically inbox rules' },

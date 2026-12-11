@@ -508,6 +508,24 @@ export interface MailRule {
 }
 
 /** What the Rules screen gets for an account */
+/** Microsoft 365 automatic replies (out of office) */
+export interface AutoReplies {
+  status: 'disabled' | 'alwaysEnabled' | 'scheduled'
+  /** For 'scheduled' (ms) */
+  start: number | null
+  end: number | null
+  /** To people in your organisation (HTML) */
+  internal: string
+  /** To everyone else (HTML), if `audience` isn't 'none' */
+  external: string
+  audience: 'none' | 'contactsOnly' | 'all'
+}
+
+export type AutoRepliesResult =
+  | { state: 'ok'; replies: AutoReplies }
+  | { state: 'needsApproval'; adminLink: string | null }
+  | { state: 'unsupported' }
+
 export type RulesResult =
   | { state: 'ok'; rules: MailRule[] }
   /** The rules permission isn't approved yet; `adminLink` is the approval link for an IT admin */

@@ -25,7 +25,7 @@ interface GRule {
   actions?: Record<string, unknown> | null
 }
 
-function graph(account: Account): GraphConnector {
+export function graph(account: Account): GraphConnector {
   return new GraphConnector(account, () => accessToken(account, MICROSOFT_RULES_SCOPES))
 }
 
@@ -90,7 +90,7 @@ async function fetchRules(account: Account): Promise<GRule[]> {
   return [...page.value].sort((a, b) => a.sequence - b.sequence)
 }
 
-function isDenied(e: unknown): boolean {
+export function isDenied(e: unknown): boolean {
   const err = e as { status?: number; message?: string }
   return err.status === 403 || /AccessDenied|Access is denied|ErrorAccessDenied/i.test(err.message ?? '')
 }

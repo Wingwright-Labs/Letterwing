@@ -1,4 +1,4 @@
-import type { Account, MailRule, RulesResult, MailtoRequest, OutboxItem, AccountKind, ServerSettings, CalendarEvent, CalendarInfo, Contact, EventInput, Folder, MessageBody, MessageSummary, NewAccount, Outgoing, OutgoingAttachment, Settings, SyncStatus, UpdateStatus, CacheInfo } from './types'
+import type { Account, MailRule, RulesResult, MailtoRequest, OutboxItem, AccountKind, ServerSettings, CalendarEvent, CalendarInfo, Contact, EventInput, Folder, MessageBody, MessageSummary, NewAccount, Outgoing, OutgoingAttachment, Settings, SyncStatus, UpdateStatus, CacheInfo, AutoReplies, AutoRepliesResult } from './types'
 
 /** One entry of a right-click menu. The menu is drawn by the OS; the renderer gets back the id that was clicked. */
 export interface MenuItem {
@@ -158,6 +158,9 @@ export interface Api {
   syncCalendars(): Promise<void>
 
   // mail rules
+  /** Microsoft 365 automatic replies (out of office) */
+  getAutoReplies(accountId: string): Promise<AutoRepliesResult>
+  setAutoReplies(accountId: string, replies: AutoReplies): Promise<void>
   listRules(accountId: string): Promise<RulesResult>
   /** Browser sign-in asking for the rules permission (where people may approve it themselves) */
   allowRules(accountId: string): Promise<void>
