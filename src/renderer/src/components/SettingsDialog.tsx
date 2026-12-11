@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Account, CacheInfo, KeepMail, Settings } from '@shared/types'
+import { searchSettings, type SettingsTab } from '../settingsIndex'
+import { prefKey, type Account, type CacheInfo, type CalendarInfo, type KeepMail, type Settings } from '@shared/types'
 import { KeybindingsEditor } from './KeybindingsEditor'
 import { UpdateSettings } from './Updates'
 import { api } from '../api'
@@ -23,7 +24,7 @@ interface Props {
   ruleDraft?: RuleDraft
 }
 
-export type SettingsTab = 'general' | 'theme' | 'sounds' | 'keyboard' | 'accounts' | 'rules' | 'calendars'
+export type { SettingsTab }
 
 /** Variables exposed in the theme editor. Anything in styles.css :root can also be set via the raw JSON box. */
 const THEME_VARS: [string, string][] = [
@@ -72,6 +73,23 @@ export function SettingsDialog({ settings, accounts, onChange, onAccountChange, 
   const [rawError, setRawError] = useState<string | null>(null)
   const [tab, setTab] = useState<SettingsTab>(initialTab ?? 'general')
   const css = getComputedStyle(document.documentElement)
+  const [query, setQuery] = useState('')
+  const found = searchSettings(query)
+  const body = useRef<HTMLDivElement>(null)
+  /** Go to a setting: its tab, scrolled to it and briefly highlighted */
+  const goTo = (e: (typeof found)[number]) => {
+    setQuery('')
+    setTab(e.tab)
+    if (!e.find) return
+    setTimeout(() => {
+      const els = [...(body.current?.querySelectorAll('h3, label, summary, button, p') ?? [])] as HTMLElement[]
+      const hit = els.find((el) => el.textContent?.trim().startsWith(e.find)) ?? els.find((el) => el.textContent?.includes(e.find))
+      if (!hit) return
+      hit.scrollIntoView({ block: 'center' })
+      hit.classList.add('flash')
+      setTimeout(() => hit.classList.remove('flash'), 1600)
+    }, 60)
+  }
 
   const setVar = (k: string, v: string) => {
     const next = { ...themeVars, [k]: v }
@@ -81,9 +99,35 @@ export function SettingsDialog({ settings, accounts, onChange, onAccountChange, 
 
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="dialog wide">
-        <h2>Settings</h2>
-        <div className="tabs">
+      <div className="dialog wide" ref={body}>
+        <div className="settings-head">
+          <h2>Settings</h2>
+          <input
+            className="settings-search"
+            type="search"
+            placeholder="Search settings"
+            aria-label="Search settings"
+            value={query}
+            autoFocus
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && found[0]) goTo(found[0])
+              if (e.key === 'Escape' && query) (e.stopPropagation(), setQuery(''))
+            }}
+          />
+        </div>
+        {query.trim() && (
+          <div className="settings-found" role="listbox" aria-label="Matching settings">
+            {found.length === 0 && <p className="hint">No setting matches "{query.trim()}".</p>}
+            {found.map((e) => (
+              <button key={`${e.tab}${e.name}`} role="option" className="found" onClick={() => goTo(e)}>
+                <span>{e.name}</span>
+                <small className="hint">{e.tab.charAt(0).toUpperCase() + e.tab.slice(1)}</small>
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="tabs" hidden={!!query.trim()}>
           {(
             [
               ['general', 'General'],
@@ -101,6 +145,7 @@ export function SettingsDialog({ settings, accounts, onChange, onAccountChange, 
           ))}
         </div>
 
+        <div hidden={!!query.trim()}>
         {tab === 'general' && (
           <>
             <h3>Layout</h3>
@@ -200,6 +245,23 @@ export function SettingsDialog({ settings, accounts, onChange, onAccountChange, 
               <input type="checkbox" checked={settings.notifications} onChange={(e) => void onChange({ notifications: e.target.checked })} />
               Desktop notification for new mail <small className="hint">(sounds: Settings → Sounds)</small>
             </label>
+            <div className="row">
+              <label className="check">
+                <input type="checkbox" checked={settings.autoHide.on} onChange={(e) => void onChange({ autoHide: { ...settings.autoHide, on: e.target.checked } })} />
+                Hide notifications by themselves
+              </label>
+              {settings.autoHide.on && (
+                <select value={settings.autoHide.seconds} onChange={(e) => void onChange({ autoHide: { on: true, seconds: Number(e.target.value) } })} aria-label="Hide notifications after">
+                  <option value={0}>when the desktop does</option>
+                  {[5, 10, 20, 30, 60, 120].map((n) => (
+                    <option key={n} value={n}>
+                      after {n < 60 ? `${n} seconds` : n === 60 ? '1 minute' : `${n / 60} minutes`}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+            <p className="hint">{settings.autoHide.on ? 'For every notification: new mail, reminders, the Outbox.' : 'Every notification (new mail, reminders, the Outbox) stays until you close it.'}</p>
             <label className="check">
               <input type="checkbox" checked={settings.unreadBadge} onChange={(e) => void onChange({ unreadBadge: e.target.checked })} />
               Show the number of unread messages on Letterwing's icon in the taskbar
@@ -276,7 +338,7 @@ export function SettingsDialog({ settings, accounts, onChange, onAccountChange, 
         {tab === 'keyboard' && <KeybindingsEditor settings={settings} onChange={onChange} />}
 
         {tab === 'rules' && <RulesSettings accounts={accounts} draft={ruleDraft} />}
-        {tab === 'calendars' && <CalendarSettings settings={settings} onChange={onChange} />}
+        {tab === 'calendars' && <CalendarSettings settings={settings} accounts={accounts} onChange={onChange} />}
         {tab === 'sounds' && <SoundSettings settings={settings} accounts={accounts} onChange={onChange} onAccountChange={onAccountChange} />}
 
         {tab === 'accounts' && (
@@ -312,6 +374,7 @@ export function SettingsDialog({ settings, accounts, onChange, onAccountChange, 
             </details>
           </>
         )}
+        </div>
 
         <div className="actions">
           <button className="primary" onClick={onClose}>
@@ -443,7 +506,10 @@ function AccountSettings({ account: a, onChange, onRemove }: { account: Account;
 
 const SUB_COLOURS = ['#4cc38a', '#e6c84f', '#e07ab8', '#3cc0c0', '#f0a04b', '#9a7cf0']
 
-function CalendarSettings({ settings, onChange }: { settings: Settings; onChange(patch: Partial<Settings>): Promise<void> }) {
+function CalendarSettings({ settings, accounts, onChange }: { settings: Settings; accounts: Account[]; onChange(patch: Partial<Settings>): Promise<void> }) {
+  const [calendars, setCalendars] = useState<CalendarInfo[]>([])
+  useEffect(() => void api.listCalendars().then(setCalendars), [])
+  const quiet = new Set(settings.quietCalendars)
   const [name, setName] = useState('')
   const [url, setUrl] = useState('')
   const hours = Array.from({ length: 25 }, (_, h) => h)
@@ -482,6 +548,29 @@ function CalendarSettings({ settings, onChange }: { settings: Settings; onChange
           </select>
         </label>
       </div>
+
+      {calendars.length > 0 && settings.reminderMinutes > 0 && (
+        <>
+          <h3>Reminder notifications</h3>
+          <p className="hint">Which calendars pop up a reminder before their events.</p>
+          {calendars.map((c) => {
+            const k = prefKey(c.accountId, c.id)
+            const acct = accounts.find((a) => a.id === c.accountId)
+            return (
+              <label key={k} className="check">
+                <input
+                  type="checkbox"
+                  checked={!quiet.has(k)}
+                  onChange={(e) => void onChange({ quietCalendars: e.target.checked ? settings.quietCalendars.filter((x) => x !== k) : [...settings.quietCalendars, k] })}
+                />
+                <span className="swatch on" style={{ background: settings.calendarColors[k] ?? c.color }} />
+                {c.name}
+                {acct && <small className="hint"> · {acct.email}</small>}
+              </label>
+            )
+          })}
+        </>
+      )}
 
       <h3>Subscribed calendars</h3>
       <p className="hint">Read-only calendars from a link: public holidays, sports fixtures, someone's published calendar (.ics or webcal://).</p>

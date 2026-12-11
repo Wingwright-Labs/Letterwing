@@ -1,0 +1,23 @@
+/** Renderer helpers with no window needed: the settings search and picking release notes after an update */
+import assert from 'node:assert/strict'
+import { searchSettings, SETTINGS_INDEX } from '../src/renderer/src/settingsIndex'
+import { compareVersions, notesSince, releaseNotes } from '../src/renderer/src/whatsNew'
+
+// Settings search
+assert.equal(searchSettings('')[0], undefined)
+assert.ok(searchSettings('dark').some((e) => e.name.startsWith('Appearance')))
+assert.equal(searchSettings('tray')[0].name, 'When I close the window', 'found by other words')
+assert.equal(searchSettings('notification hide')[0].name, 'Hide notifications by themselves')
+assert.deepEqual(searchSettings('zzz'), [])
+assert.ok(new Set(SETTINGS_INDEX.map((e) => e.name)).size === SETTINGS_INDEX.length, 'names are unique')
+
+// What's new
+const log = '# Changelog\n\n## 0.1.35\n\n- New thing\n\n## 0.1.34\n\n**Keep mail**\n- Old thing\n\n## 0.1.9\n\n- Ancient\n'
+assert.deepEqual(releaseNotes(log).map((s) => s.version), ['0.1.35', '0.1.34', '0.1.9'])
+assert.equal(compareVersions('0.1.10', '0.1.9'), 1, 'numbers, not text')
+assert.equal(compareVersions('0.1.9', '0.1.9'), 0)
+assert.deepEqual(notesSince(log, '0.1.9', '0.1.35').map((s) => s.version), ['0.1.35', '0.1.34'], 'everything since the version you had')
+assert.deepEqual(notesSince(log, undefined, '0.1.35').map((s) => s.version), ['0.1.35'], 'unknown: just this one')
+assert.deepEqual(notesSince(log, '0.1.35', '0.1.35'), [])
+assert.equal(notesSince(log, '0.1.34', '0.1.35')[0].text, '- New thing')
+console.log('renderer helper tests passed')

@@ -34,12 +34,10 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
   const [showBcc, setShowBcc] = useState(initial.bcc.length > 0)
   const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'sending'>('idle')
   // Light or dark writing area: only how it looks here, the mail goes out as written. Until switched, it follows
-  // the theme (dark in dark mode unless Settings → General shows emails as designed). Remembered on this computer.
+  // the theme (dark in dark mode unless Settings → General shows emails as designed). The switch is for this mail
+  // only: the next one follows the theme again, as the reading pane's does.
   const themeDark = () => matchMedia('(prefers-color-scheme: dark)').matches && document.documentElement.dataset.mailcolors !== 'original'
-  const [bodyLook, setBodyLook] = useState<'light' | 'dark' | null>(() => {
-    const v = localStorage.getItem('letterwing.composeLook')
-    return v === 'light' || v === 'dark' ? v : null
-  })
+  const [bodyLook, setBodyLook] = useState<'light' | 'dark' | null>(null)
   const darkBody = bodyLook ? bodyLook === 'dark' : themeDark()
   const editor = useRef<HTMLDivElement>(null)
   const latest = useRef(out)
@@ -220,9 +218,7 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
           title={darkBody ? 'Show the mail on a light background while you write (only here: recipients see it as written)' : 'Show the mail on a dark background while you write (only here: recipients see it as written)'}
           aria-pressed={darkBody}
           onClick={() => {
-            const next = darkBody ? 'light' : 'dark'
-            localStorage.setItem('letterwing.composeLook', next)
-            setBodyLook(next)
+            setBodyLook(darkBody ? 'light' : 'dark')
           }}
         >
           {darkBody ? '☀ Light' : '☾ Dark'}

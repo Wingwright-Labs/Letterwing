@@ -57,6 +57,8 @@ export const DEFAULT_SETTINGS: Settings = {
   closeAction: 'tray',
   unreadBadge: true,
   notifications: true,
+  autoHide: { on: true, seconds: 0 },
+  quietCalendars: [],
   sounds: { newMail: 'system', reminder: 'system', sent: 'none' },
   senderSounds: [],
   soundVolume: 70,

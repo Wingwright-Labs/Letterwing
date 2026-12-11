@@ -34,6 +34,7 @@ export function RulesSettings({ accounts, draft }: { accounts: Account[]; draft?
   const [busy, setBusy] = useState(false)
   const [folders, setFolders] = useState<Folder[]>([])
   const [editing, setEditing] = useState<MailRule | null>(draft ? { ...EMPTY, ...draft.rule } : null)
+  const [filter, setFilter] = useState('')
   const account = accounts.find((a) => a.id === accountId)
 
   const load = async () => {
@@ -105,9 +106,31 @@ export function RulesSettings({ accounts, draft }: { accounts: Account[]; draft?
           />
         ) : (
           <>
+            <div className="row rules-bar">
+              <button className="primary" disabled={busy} onClick={() => setEditing({ ...EMPTY })}>
+                + New rule
+              </button>
+              {result.rules.length > 0 && (
+                <input
+                  className="grow"
+                  type="search"
+                  placeholder="Search rules: name, sender, folder…"
+                  aria-label="Search rules"
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value)}
+                />
+              )}
+            </div>
             {result.rules.length === 0 && <p className="hint">No rules yet.</p>}
+            {(() => {
+              const words = filter.toLowerCase().split(/\s+/).filter(Boolean)
+              const shown = result.rules.filter((r) => words.every((w) => `${r.name} ${summary(r, folderName)}`.toLowerCase().includes(w)))
+              return words.length > 0 && shown.length === 0 ? <p className="hint">No rule matches "{filter.trim()}".</p> : null
+            })()}
             <div className="rules">
               {result.rules.map((r, i) => {
+                const words = filter.toLowerCase().split(/\s+/).filter(Boolean)
+                if (!words.every((w) => `${r.name} ${summary(r, folderName)}`.toLowerCase().includes(w))) return null
                 const editable = !r.readOnly && r.other.length === 0
                 return (
                   <div key={r.id} className={`rule ${r.enabled ? '' : 'off'}`}>
@@ -153,12 +176,7 @@ export function RulesSettings({ accounts, draft }: { accounts: Account[]; draft?
                 )
               })}
             </div>
-            <div className="row">
-              <button className="ghost" disabled={busy} onClick={() => setEditing({ ...EMPTY })}>
-                New rule
-              </button>
-              {result.rules.length > 1 && <span className="hint">Rules run from the top down.</span>}
-            </div>
+            {result.rules.length > 1 && <p className="hint">Rules run from the top down.</p>}
           </>
         ))}
     </>

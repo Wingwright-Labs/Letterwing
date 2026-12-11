@@ -1,3 +1,4 @@
+import { showNotification } from './notifications'
 import { checkCalendarUrl } from './plaintext'
 import { Notification } from 'electron'
 import type { Account, CalendarEvent, CalendarInfo, EventInput } from '@shared/types'
@@ -198,21 +199,23 @@ function checkReminders(): void {
   const minutes = getSettings().reminderMinutes
   if (!minutes || !Notification.isSupported()) return
   const now = Date.now()
-  const hidden = new Set(getSettings().hiddenCalendars)
+  // Hidden calendars, and calendars you've turned reminders off for (Settings → Calendars), stay quiet
+  const quiet = new Set([...getSettings().hiddenCalendars, ...getSettings().quietCalendars])
   for (const e of db.eventsStarting(now - 60_000, now + minutes * 60_000)) {
-    if (e.allDay || e.cancelled || e.myStatus === 'declined' || reminded.has(e.key) || hidden.has(`${e.accountId}\u0000${e.calendarId}`)) continue
+    if (e.allDay || e.cancelled || e.myStatus === 'declined' || reminded.has(e.key) || quiet.has(`${e.accountId}\u0000${e.calendarId}`)) continue
     reminded.add(e.key)
     const mins = Math.round((e.start - now) / 60_000)
     const systemSound = playFor('reminder', e.accountId, (sound, volume) => notify('sound:play', { sound, volume }))
-    const n = new Notification({
-      silent: !systemSound,
-      title: e.title,
-      body: `${mins <= 0 ? 'Now' : `In ${mins} min`} · ${new Date(e.start).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}${e.location ? ` · ${e.location}` : ''}`
-    })
-    n.on('click', () => {
-      focusWindow()
-      notify('open:event', { key: e.key })
-    })
-    n.show()
+    showNotification(
+      {
+        silent: !systemSound,
+        title: e.title,
+        body: `${mins <= 0 ? 'Now' : `In ${mins} min`} · ${new Date(e.start).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}${e.location ? ` · ${e.location}` : ''}`
+      },
+      () => {
+        focusWindow()
+        notify('open:event', { key: e.key })
+      }
+    )
   }
 }

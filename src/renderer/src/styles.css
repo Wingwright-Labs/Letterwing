@@ -645,3 +645,25 @@ body.resizing-x iframe, body.resizing-y iframe { pointer-events: none; }
 .crash { padding: 20px; overflow: auto; color: var(--text); }
 .crash.whole { height: 100vh; background: var(--bg-0); }
 .crash pre { white-space: pre-wrap; font-size: 11px; color: var(--text-dim); max-height: 240px; overflow: auto; }
+/* Settings search */
+.settings-head { display: flex; align-items: center; gap: 12px; }
+.settings-head h2 { flex: 1; }
+.dialog input.settings-search { width: 240px; }
+.settings-found { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
+.settings-found .found { display: flex; justify-content: space-between; align-items: baseline; text-align: left; padding: 8px 10px; border-radius: var(--radius); background: var(--bg-2); border: 1px solid transparent; }
+.settings-found .found:hover, .settings-found .found:focus-visible { border-color: var(--accent); }
+.flash { animation: flash 1.6s ease-out; border-radius: var(--radius); }
+@keyframes flash { 0%, 40% { background: color-mix(in srgb, var(--accent) 30%, transparent); } 100% { background: transparent; } }
+/* Reply, Reply all, Forward: easy to find, in the toolbar and under each message */
+.reply-group { display: inline-flex; gap: 6px; margin-right: 8px; padding-right: 10px; border-right: 1px solid var(--border); }
+button.ghost.strong { border: 1px solid var(--border); font-weight: 600; }
+.card-actions button { padding: 6px 14px; }
+/* What's new after an update */
+.whats-new-body { max-height: 60vh; overflow: auto; padding-right: 6px; }
+.whats-new-body h4 { margin: 14px 0 4px; font-size: 13px; }
+.whats-new-body ul { margin: 0; padding-left: 20px; }
+.whats-new-body li { margin: 3px 0; line-height: 1.45; }
+.whats-new-body code { background: var(--bg-2); padding: 0 4px; border-radius: 4px; }
+
+/* The hidden attribute always hides, whatever display a class sets */
+[hidden] { display: none !important; }

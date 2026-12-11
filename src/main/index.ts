@@ -30,6 +30,7 @@ import * as sounds from './sounds'
 import { resetBadge, setUnreadBadge } from './badge'
 import { keepWindowState, loadWindowState } from './windowState'
 import { openLink } from './links'
+import { showNotification } from './notifications'
 import { checkForUpdates, getUpdateStatus, initUpdater, installUpdate, openReleasePage, showUpdateFile } from './updater'
 import { captureMode, devServerUrl, runCapture, useProfileOverride } from './devcapture'
 
@@ -424,7 +425,7 @@ function flushOutbox(force = false, only?: string): Promise<void> {
       send('outbox:changed', {})
     }
     if (sentCount && Notification.isSupported())
-      new Notification({ title: 'Letterwing', body: sentCount === 1 ? 'A message from your Outbox was sent.' : `${sentCount} messages from your Outbox were sent.` }).show()
+      showNotification({ title: 'Letterwing', body: sentCount === 1 ? 'A message from your Outbox was sent.' : `${sentCount} messages from your Outbox were sent.` })
   })().finally(() => (flushing = null))
   return flushing
 }
@@ -1007,16 +1008,17 @@ function notifyNewMail(acc: Account, messages: MessageSummary[]): void {
   const newest = messages.sort((a, b) => b.date - a.date)[0]
   const systemSound = sounds.playFor('newMail', acc, playSound, newest.from?.address)
   if (!store.getSettings().notifications || !Notification.isSupported()) return
-  const n = new Notification({
-    title: messages.length === 1 ? `${newest.from?.name || newest.from?.address || 'New mail'}` : `${messages.length} new messages · ${acc.name}`,
-    body: messages.length === 1 ? newest.subject : messages.slice(0, 3).map((m) => `${m.from?.name || m.from?.address}: ${m.subject}`).join('\n'),
-    silent: !systemSound
-  })
-  n.on('click', () => {
-    showWindow()
-    send('open:message', { key: newest.key })
-  })
-  n.show()
+  showNotification(
+    {
+      title: messages.length === 1 ? `${newest.from?.name || newest.from?.address || 'New mail'}` : `${messages.length} new messages · ${acc.name}`,
+      body: messages.length === 1 ? newest.subject : messages.slice(0, 3).map((m) => `${m.from?.name || m.from?.address}: ${m.subject}`).join('\n'),
+      silent: !systemSound
+    },
+    () => {
+      showWindow()
+      send('open:message', { key: newest.key })
+    }
+  )
 }
 
 /** Only Letterwing's own page, in a window's top frame, may call the API (not an email frame, not some other page) */

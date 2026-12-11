@@ -291,6 +291,8 @@ export interface Settings {
    * when you scroll or search), or everything from the last month(s) / year, or all of it
    */
   keepMail: KeepMail
+  /** The newest version whose "What's new" was dismissed with Got it (shown again after each update) */
+  seenVersion?: string
   /** For markRead 'delay': how many seconds a message stays open before it counts as read */
   markReadAfter: number
   /** Group messages into conversations */
@@ -302,6 +304,10 @@ export interface Settings {
   threadView: 'newest' | 'conversation' | 'all'
   /** Desktop notification for new mail in an inbox */
   notifications: boolean
+  /** How long notifications stay: off keeps them until closed; seconds 0 leaves it to the desktop */
+  autoHide: { on: boolean; seconds: number }
+  /** Calendars (prefKey of account and calendar) that give no reminder notifications */
+  quietCalendars: string[]
   /** What plays for each event (see shared/sounds.ts for the format) */
   sounds: Record<'newMail' | 'reminder' | 'sent', string>
   /** Sounds for particular senders or domains, first match wins */

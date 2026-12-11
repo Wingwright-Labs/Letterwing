@@ -133,6 +133,20 @@ export function Reader({ message, selectedCount, accounts, settings, isDraft, im
             ← Back
           </button>
         )}
+        {/* Answering first and most visible: it's what you most often do next */}
+        {selectedCount <= 1 && (
+          <span className="reply-group">
+            <button className="primary" onClick={() => actions.reply('reply', message)} title="Reply to the sender">
+              ↩ Reply
+            </button>
+            <button className="ghost strong" onClick={() => actions.reply('replyAll', message)} title="Reply to everyone on the message">
+              ↩↩ Reply all
+            </button>
+            <button className="ghost strong" onClick={() => actions.reply('forward', message)} title="Forward to someone else">
+              ↪ Forward
+            </button>
+          </span>
+        )}
         <button className="ghost" onClick={actions.archive} title="Archive">
           🗄 Archive
         </button>
@@ -267,13 +281,13 @@ function MessageCard(props: {
       </div>
       {body && (
         <div className="card-actions">
-          <button className="ghost small" onClick={() => props.onReply('reply', m, body)}>
+          <button className={"primary"} onClick={() => props.onReply('reply', m, body)}>
             ↩ Reply
           </button>
-          <button className="ghost small" onClick={() => props.onReply('replyAll', m, body)}>
+          <button className={"ghost strong"} onClick={() => props.onReply('replyAll', m, body)}>
             ↩↩ Reply all
           </button>
-          <button className="ghost small" onClick={() => props.onReply('forward', m, body)}>
+          <button className={"ghost strong"} onClick={() => props.onReply('forward', m, body)}>
             ↪ Forward
           </button>
           {props.look?.dark && (

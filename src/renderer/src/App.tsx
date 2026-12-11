@@ -30,6 +30,9 @@ import { PromptDialog } from './components/PromptDialog'
 import { colourMenu } from './menus'
 import { Sidebar as SidebarPane, sortFolders } from './components/Sidebar'
 import { guarded } from './components/ErrorBoundary'
+import { WhatsNew } from './components/WhatsNew'
+import { notesSince } from './whatsNew'
+import changelog from '../../../CHANGELOG.md?raw'
 
 // A rendering bug in one part shows a message there instead of blanking the window
 const Sidebar = guarded(SidebarPane, 'the folder pane')
@@ -75,6 +78,20 @@ export function App() {
   const [serverSearch, setServerSearch] = useState<{ busy: boolean; failed: string[] } | null>(null)
   const [status, setStatus] = useState<Record<string, SyncStatus>>({})
   const [dialog, setDialog] = useState<'account' | 'settings' | 'move' | null>(null)
+  /** "What's new" after an update: decided once settings and accounts have loaded, at start only */
+  const [whatsNew, setWhatsNew] = useState<{ version: string; text: string }[] | null>(null)
+  const whatsNewChecked = useRef(false)
+  useEffect(() => {
+    if (!settings || whatsNewChecked.current) return
+    whatsNewChecked.current = true
+    if (settings.seenVersion === __APP_VERSION__) return
+    void api.listAccounts().then((list) => {
+      // A fresh install has nothing new to tell: remember this version quietly
+      if (!list.length && !settings.seenVersion) return void api.saveSettings({ seenVersion: __APP_VERSION__ })
+      const notes = notesSince(changelog, settings.seenVersion, __APP_VERSION__)
+      if (notes.length) setWhatsNew(notes)
+    })
+  }, [settings])
   const [settingsTab, setSettingsTab] = useState<SettingsTab | undefined>(undefined)
   const [ruleDraft, setRuleDraft] = useState<RuleDraft | undefined>(undefined)
   const [colorPick, setColorPick] = useState<{ title: string; initial?: string; onPick(color: string): void } | null>(null)
@@ -832,6 +849,7 @@ export function App() {
     const parents = parentsOf(all)
     const under = (id: string): string[] => all.filter((x) => x.parentId === id).flatMap((x) => [x.id, ...under(x.id)])
     const subKeys = parents.has(f.id) ? [f.id, ...under(f.id)].filter((id) => parents.has(id)).map((id) => folderKey(prefKey(a.id, id))) : []
+    const allParentKeys = [...parents].map((id) => folderKey(prefKey(a.id, id)))
     const pick = await api.showMenu([
       ...(isFav
         ? [
@@ -849,10 +867,13 @@ export function App() {
       ...(subKeys.length
         ? [
             { id: 'collapse', label: 'Collapse subfolders' },
-            { id: 'expand', label: 'Expand all subfolders' },
-            SEP
+            { id: 'expand', label: 'Expand all subfolders' }
           ]
         : []),
+      // Every folder in this mailbox, from wherever you right-click
+      { id: 'collapseAll', label: 'Minimise all folders', enabled: allParentKeys.length > 0 },
+      { id: 'expandAll', label: 'Expand all folders', enabled: allParentKeys.length > 0 },
+      SEP,
       ...(a.kind === 'microsoft' && f.role !== 'drafts' && f.role !== 'sent' ? [{ id: 'ruleHere', label: `New rule to move mail into ${f.name}…` }, SEP] : []),
       { id: 'new', label: 'New subfolder…' },
       { id: 'rename', label: 'Rename…', enabled: !special },
@@ -860,6 +881,7 @@ export function App() {
     ])
     if (pick === 'ruleHere') return draftRule(a.id, { name: `Into ${f.name}`, moveTo: f.id })
     if (pick === 'collapse') return setCollapsed(subKeys.slice(0, 1), true)
+    if (pick === 'collapseAll' || pick === 'expandAll') return setCollapsed(allParentKeys, pick === 'collapseAll')
     if (pick === 'expand') return setCollapsed(subKeys, false)
     if (pick?.startsWith('color:')) {
       const c = pick.slice(6)
@@ -1449,6 +1471,16 @@ export function App() {
             setColorPick(null)
           }}
           onClose={() => setColorPick(null)}
+        />
+      )}
+      {whatsNew && (
+        <WhatsNew
+          notes={whatsNew}
+          onLater={() => setWhatsNew(null)}
+          onGotIt={() => {
+            setWhatsNew(null)
+            void api.saveSettings({ seenVersion: __APP_VERSION__ }).then(setSettings)
+          }}
         />
       )}
       {dialog === 'settings' && (
