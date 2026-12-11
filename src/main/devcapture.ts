@@ -1,3 +1,4 @@
+import type { MenuItem } from '@shared/api'
 import { app, BrowserWindow } from 'electron'
 import { writeFileSync } from 'node:fs'
 
@@ -12,6 +13,20 @@ const dev = !app.isPackaged
 export const captureMode = dev && !!process.env.LETTERWING_CAPTURE
 
 /** The page to load from the development server (electron-vite); never in an installed copy */
+/**
+ * Capture runs can't click native menus: with LETTERWING_MENU_PICKS ("id|id|..."), each menu instead prints its
+ * items to the log and answers with the next id ("-" for none). Undefined outside capture runs.
+ */
+const menuPicks = captureMode ? (process.env.LETTERWING_MENU_PICKS ?? '').split('|').filter(Boolean) : []
+export function captureMenuPick(items: MenuItem[]): string | null | undefined {
+  if (!captureMode || !process.env.LETTERWING_MENU_PICKS) return undefined
+  const list = (xs: MenuItem[], depth = 0): string[] =>
+    xs.flatMap((x) => (x.type === 'separator' ? [] : [`${'  '.repeat(depth)}${x.label}${x.id ? ` [${x.id}]` : ''}${x.enabled === false ? ' (off)' : ''}`, ...list(x.submenu ?? [], depth + 1)]))
+  console.log(`[menu]\n${list(items).join('\n')}`)
+  const pick = menuPicks.shift()
+  return !pick || pick === '-' ? null : pick
+}
+
 export const devServerUrl = dev ? process.env.ELECTRON_RENDERER_URL : undefined
 
 export function useProfileOverride(): void {

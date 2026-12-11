@@ -10,7 +10,7 @@ import { hasTray, iconPath } from './tray'
 import { resetBadge } from './badge'
 import { keepWindowState, loadWindowState } from './windowState'
 import { openLink } from './links'
-import { captureMode, devServerUrl, runCapture } from './devcapture'
+import { captureMode, devServerUrl, runCapture, captureMenuPick } from './devcapture'
 
 /** The main window, message windows, native menus, mail links and closing */
 
@@ -205,6 +205,8 @@ export function accelerator(binding: string | undefined): string | undefined {
 
 /** Right-click menus are native, so they sit above the mail frame, never run off-screen and follow the OS look */
 export function showMenu(items: MenuItem[], at?: { x: number; y: number }): Promise<string | null> {
+  const picked = captureMenuPick(items)
+  if (picked !== undefined) return Promise.resolve(picked)
   return new Promise((resolve) => {
     let done = false
     const finish = (id: string | null) => {
