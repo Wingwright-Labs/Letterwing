@@ -2,8 +2,11 @@ import { app, shell } from 'electron'
 import { execFile, spawn } from 'node:child_process'
 import { readdir, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { posix } from 'node:path'
 import type { TeamsApp } from '@shared/types'
+
+// Desktop entries are a Linux thing: their paths are always /-separated
+const { join } = posix
 
 /** A Teams meeting link (the join link in an invite), which the Teams app can open itself */
 export function teamsAppLink(url: string): string | null {
