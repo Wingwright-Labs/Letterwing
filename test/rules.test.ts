@@ -109,3 +109,87 @@ assert.equal(ruleMatches({ ...simple, subjectContains: ['invoice'] }, mail), fal
 assert.equal(ruleMatches({ ...simple, hasAttachments: true }, mail), false)
 assert.equal(ruleMatches({ ...simple, from: [], subjectContains: [], hasAttachments: false }, mail), true, 'a rule for all mail')
 
+
+// ---- Run now: strict matching, as Exchange does it ----
+{
+  const { cantRun, matchesForRun } = await import('../src/shared/ruleMatch')
+  const { runRule } = await import('../src/main/rules')
+  const { GraphConnector } = await import('../src/main/connectors/graph')
+  const msg = (over: Partial<import('../src/shared/ruleMatch').RuleCandidate> = {}) => ({
+    id: 'm',
+    subject: 'Ticket 42 updated',
+    from: { name: 'ISSUE Helpdesk', address: 'helpdesk@example.com' },
+    to: [{ name: 'Me', address: 'me@example.com' }],
+    hasAttachments: false,
+    isRead: false,
+    body: 'Hello there',
+    ...over
+  })
+  const rule = { ...simple, from: ['helpdesk@example.com'] }
+  assert.equal(matchesForRun(rule, msg()), true)
+  assert.equal(matchesForRun(rule, msg({ from: { name: '', address: 'HelpDesk@Example.com' } })), true, 'addresses match whatever the case')
+  assert.equal(matchesForRun(rule, msg({ from: { name: 'helpdesk@example.com', address: 'spoof@evil.test' } })), false, 'an exact address is the address, not the name')
+  assert.equal(matchesForRun({ ...rule, from: ['@example.com'] }, msg()), true, 'part of an address')
+  assert.equal(matchesForRun({ ...rule, sentTo: ['boss@example.com'] }, msg()), false, 'every kind of condition must match')
+  assert.equal(matchesForRun({ ...rule, sentTo: ['boss@example.com'] }, msg({ to: [{ name: '', address: 'boss@example.com' }] })), true, 'Cc counts as sent to')
+  assert.equal(matchesForRun({ ...rule, bodyOrSubjectContains: ['there'] }, msg()), true, 'the body is checked')
+  assert.equal(matchesForRun({ ...rule, bodyOrSubjectContains: ['invoice'] }, msg()), false)
+  assert.equal(matchesForRun({ ...rule, hasAttachments: true }, msg()), false)
+
+  const all = { ...simple, from: [], subjectContains: [], sentTo: [], bodyOrSubjectContains: [], hasAttachments: false }
+  assert.match(cantRun(all) ?? '', /no conditions/, 'a rule for all mail would move every message: not run')
+  assert.match(cantRun({ ...rule, moveTo: null, markRead: false, delete: false }) ?? '', /nothing to run/)
+  assert.match(cantRun({ ...rule, other: ['Forward to x'] }) ?? '', /Outlook/)
+  assert.equal(cantRun(rule), null)
+
+  // Against a fake Graph: pages are followed, only matches are marked read and moved, the target folder is skipped
+  db.saveFolders(acc.id, [
+    { id: 'INBOX', name: 'Inbox', parentId: null, role: 'inbox', unread: 0, total: 0 },
+    { id: 'F1', name: 'Helpdesk', parentId: null, role: 'other', unread: 0, total: 0 },
+    { id: 'TRASH', name: 'Deleted Items', parentId: null, role: 'trash', unread: 0, total: 0 },
+    { id: 'DRAFTS', name: 'Drafts', parentId: null, role: 'drafts', unread: 0, total: 0 }
+  ])
+  const seen: string[] = []
+  const posted: { method: string; url: string; body?: unknown }[] = []
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    const u = decodeURIComponent(String(url))
+    if (u.endsWith('/$batch')) {
+      const reqs = (JSON.parse(String(init?.body)) as { requests: { id: string; method: string; url: string; body?: unknown }[] }).requests
+      posted.push(...reqs)
+      return new Response(JSON.stringify({ responses: reqs.map((r) => ({ id: r.id, status: 200 })) }))
+    }
+    seen.push(u)
+    if (u.includes('/mailFolders/INBOX/messages') && !u.includes('page=2'))
+      return new Response(
+        JSON.stringify({
+          value: [
+            { id: 'a', subject: 'Ticket 1', from: { emailAddress: { address: 'helpdesk@example.com' } }, isRead: false },
+            { id: 'b', subject: 'Lunch', from: { emailAddress: { address: 'friend@example.com' } }, isRead: false }
+          ],
+          '@odata.nextLink': 'https://graph.microsoft.com/v1.0/me/mailFolders/INBOX/messages?page=2'
+        })
+      )
+    if (u.includes('page=2')) return new Response(JSON.stringify({ value: [{ id: 'c', subject: 'Ticket 2', from: { emailAddress: { address: 'helpdesk@example.com' } }, isRead: true }] }))
+    return new Response(JSON.stringify({ value: [] }))
+  }) as typeof fetch
+  const c = new GraphConnector(acc, async () => 'token')
+  const r = await runRule(acc, { ...rule, markRead: true }, null, c)
+  globalThis.fetch = realFetch
+  assert.deepEqual(r, { folders: 1, checked: 3, matched: 2 }, 'all folders: only Inbox here (not Helpdesk, the target, nor Drafts or Deleted Items)')
+  assert.ok(!seen.some((u) => u.includes('$select=') && u.includes('body')), 'the body is only fetched when the rule needs it')
+  assert.deepEqual(
+    posted.filter((p) => p.method === 'PATCH').map((p) => p.url),
+    ['/me/messages/a'],
+    'only unread matches are marked read'
+  )
+  assert.deepEqual(
+    posted.filter((p) => p.method === 'POST').map((p) => [p.url, (p.body as { destinationId: string }).destinationId]),
+    [
+      ['/me/messages/a/move', 'F1'],
+      ['/me/messages/c/move', 'F1']
+    ],
+    'matches are moved to the rule\'s folder'
+  )
+  await assert.rejects(runRule(acc, all, ['INBOX'], c), /no conditions/)
+}

@@ -37,7 +37,7 @@ export async function printMessages(messages: MessageSummary[], opts: { pdf: boo
 <title>${escapeHtml(title)}</title>
 <style>
   @page { margin: 15mm; }
-  body { margin: 0; font: 11pt/1.45 system-ui, 'Segoe UI', Arial, sans-serif; color: #000; background: #fff; overflow-wrap: anywhere; }
+  body { margin: 0; font: 11pt/normal system-ui, 'Segoe UI', Arial, sans-serif; color: #000; background: #fff; overflow-wrap: anywhere; }
   h1 { font-size: 15pt; margin: 0 0 10pt; }
   .msg + .msg { border-top: 1.5pt solid #000; margin-top: 16pt; padding-top: 12pt; }
   .head { border-collapse: collapse; margin-bottom: 12pt; font-size: 10pt; break-inside: avoid; }

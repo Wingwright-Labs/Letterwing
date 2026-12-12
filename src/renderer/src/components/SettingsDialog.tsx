@@ -4,6 +4,7 @@ import { prefKey, type Account, type AutoReplies, type AutoRepliesResult, type C
 import { KeybindingsEditor } from './KeybindingsEditor'
 import { UpdateNav, UpdateSettings } from './Updates'
 import { api } from '../api'
+import { FormatBar } from './FormatBar'
 import { blockEntry } from '@shared/blocking'
 import { RulesSettings, type RuleDraft } from './RulesSettings'
 import { installedFonts } from '../fonts'
@@ -1189,6 +1190,7 @@ function SignatureEditor({ value, onSave }: { value: string; onSave(html: string
 
   return (
     <>
+      <FormatBar target={sig} onChange={save} className="signature-format" />
       <div ref={sig} className="editor signature-editor" contentEditable suppressContentEditableWarning onBlur={save} onPaste={(e) => fromFiles(e.clipboardData.files, e)} onDrop={(e) => fromFiles(e.dataTransfer.files, e)} />
       <div className="row">
         <button

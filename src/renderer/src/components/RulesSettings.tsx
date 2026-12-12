@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Account, Folder, MailRule, RulesResult } from '@shared/types'
+import { cantRun } from '@shared/ruleMatch'
 import { api } from '../api'
 import { AtOnce, Card, Switch } from './settingsUi'
 
@@ -39,6 +40,8 @@ export function RulesSettings({ accounts, draft }: { accounts: Account[]; draft?
   /** Drag to reorder: the rule being dragged, and the rule it would go before (null: the end) */
   const [dragging, setDragging] = useState<string | null>(null)
   const [dropBefore, setDropBefore] = useState<string | null>(null)
+  /** ⋯ → Run now…: the rule whose run panel is open */
+  const [runNow, setRunNow] = useState<MailRule | null>(null)
   const account = accounts.find((a) => a.id === accountId)
 
   const load = async () => {
@@ -95,6 +98,7 @@ export function RulesSettings({ accounts, draft }: { accounts: Account[]; draft?
       [
         { id: 'edit', label: 'Edit…', enabled: editable && !busy },
         { id: 'dup', label: 'Duplicate…', enabled: editable && !busy },
+        { id: 'run', label: 'Run now…', enabled: !busy && !cantRun(r) },
         { type: 'separator' },
         { id: 'up', label: 'Move up', enabled: i > 0 && !busy },
         { id: 'down', label: 'Move down', enabled: i < rules.length - 1 && !busy },
@@ -104,6 +108,7 @@ export function RulesSettings({ accounts, draft }: { accounts: Account[]; draft?
       { x: e.clientX, y: e.clientY }
     )
     if (pick === 'edit') setEditing(r)
+    if (pick === 'run') setRunNow(r)
     // A copy to change before it's saved: nothing reaches the server until Save
     if (pick === 'dup') setEditing({ ...r, id: '', name: `${r.name} (copy)` })
     if (pick === 'up' || pick === 'down') void run(() => api.moveRule(accountId, r.id, pick === 'up' ? -1 : 1))
@@ -115,7 +120,7 @@ export function RulesSettings({ accounts, draft }: { accounts: Account[]; draft?
     <>
       <div className="rules-bar">
         {accounts.length > 1 && (
-          <select aria-label="Account" value={accountId} onChange={(e) => (setEditing(null), setFilter(''), setAccountId(e.target.value))}>
+          <select aria-label="Account" value={accountId} onChange={(e) => (setEditing(null), setRunNow(null), setFilter(''), setAccountId(e.target.value))}>
             {accounts.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.email}
@@ -138,6 +143,7 @@ export function RulesSettings({ accounts, draft }: { accounts: Account[]; draft?
           <Card title={editing.id ? `Edit "${editing.name}"` : 'New rule'} aside={<AtOnce>Saved on the server</AtOnce>}>
             <RuleEditor
               rule={editing}
+              accountId={accountId}
               folders={folders}
               busy={busy}
               onCancel={() => setEditing(null)}
@@ -150,6 +156,12 @@ export function RulesSettings({ accounts, draft }: { accounts: Account[]; draft?
             />
           </Card>
         ) : (
+          <>
+          {runNow && (
+            <Card title={`Run "${runNow.name}" now`} aside={<button className="ghost small" onClick={() => setRunNow(null)}>Close</button>}>
+              <RunNow key={runNow.id} accountId={accountId} rule={runNow} folders={folders} />
+            </Card>
+          )}
           <Card
             title={`Rules for ${account?.email ?? ''}`}
             aside={<AtOnce>Changes here are saved on the server at once</AtOnce>}
@@ -216,8 +228,90 @@ export function RulesSettings({ accounts, draft }: { accounts: Account[]; draft?
               })}
             </div>
           </Card>
+          </>
         ))}
     </>
+  )
+}
+
+/** Folder ids under this one, at any depth */
+function descendants(folders: Folder[], id: string): string[] {
+  const kids = folders.filter((f) => f.parentId === id).map((f) => f.id)
+  return kids.flatMap((k) => [k, ...descendants(folders, k)])
+}
+
+/**
+ * Run a rule on mail already in a folder, or in all of them. Server rules only see new mail, so Letterwing goes
+ * through the folder itself and does what the rule does to each message that matches.
+ */
+function RunNow({ accountId, rule, folders }: { accountId: string; rule: MailRule; folders: Folder[] }) {
+  const [where, setWhere] = useState(() => folders.find((f) => f.role === 'inbox')?.id ?? '*')
+  const [subfolders, setSubfolders] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [done, setDone] = useState<{ text: string; error: boolean } | null>(null)
+  const why = cantRun(rule)
+  const all = where === '*'
+  const folder = folders.find((f) => f.id === where)
+  const hasKids = !!folder && folders.some((f) => f.parentId === folder.id)
+  const target = rule.moveTo ? folders.find((f) => f.id === rule.moveTo)?.name : null
+  const does = [rule.markRead && 'marked as read', rule.delete ? 'moved to Deleted Items' : target && `moved to ${target}`].filter(Boolean).join(' and ')
+
+  const go = async () => {
+    const place = all ? 'every folder' : `${folder?.name ?? 'this folder'}${subfolders && hasKids ? ' and its subfolders' : ''}`
+    const ok = await api.confirm({
+      message: `Run "${rule.name.trim() || 'this rule'}" on ${place} now?`,
+      detail: `Every message there that matches will be ${does}. This can't be undone in one step.`,
+      ok: 'Run now'
+    })
+    if (!ok) return
+    setBusy(true)
+    setDone(null)
+    try {
+      const ids = all ? null : [where, ...(subfolders ? descendants(folders, where) : [])]
+      const r = await api.runRule(accountId, rule, ids)
+      const n = (x: number, one: string) => `${x} ${one}${x === 1 ? '' : 's'}`
+      setDone({
+        text: r.matched ? `Done: ${n(r.matched, 'message')} ${does}, out of ${r.checked} checked.` : `No message matched (${n(r.checked, 'message')} checked in ${n(r.folders, 'folder')}).`,
+        error: false
+      })
+    } catch (e) {
+      setDone({ text: (e as Error).message, error: true })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (why) return <p className="hint">Run now isn't available for this rule. {why}</p>
+  return (
+    <div className="rule-run">
+      <div className="row">
+        <label className="grow">
+          On mail already in
+          <select value={where} disabled={busy} onChange={(e) => (setWhere(e.target.value), setDone(null))}>
+            <option value="*">All folders (not Drafts, Deleted Items or Junk)</option>
+            {folderOptions(folders)
+              .filter(({ folder: f }) => f.id !== rule.moveTo)
+              .map(({ folder: f, depth }) => (
+                <option key={f.id} value={f.id}>
+                  {'\u00a0\u00a0'.repeat(depth)}
+                  {f.name}
+                </option>
+              ))}
+          </select>
+        </label>
+        <button className="primary" disabled={busy} onClick={() => void go()}>
+          {busy ? 'Running…' : 'Run now'}
+        </button>
+      </div>
+      {!all && hasKids && (
+        <label className="check">
+          <input type="checkbox" checked={subfolders} disabled={busy} onChange={(e) => setSubfolders(e.target.checked)} />
+          Include its subfolders
+        </label>
+      )}
+      {busy && <p className="hint">Going through the mail on the server: a big folder can take a minute.</p>}
+      {done && <div className={done.error ? 'error' : 'hint rule-run-done'} role="status">{done.text}</div>}
+    </div>
   )
 }
 
@@ -298,7 +392,7 @@ const split = (s: string) =>
     .map((x) => x.trim())
     .filter(Boolean)
 
-function RuleEditor({ rule, folders, busy, onSave, onCancel }: { rule: MailRule; folders: Folder[]; busy: boolean; onSave(r: MailRule): void; onCancel(): void }) {
+function RuleEditor({ rule, accountId, folders, busy, onSave, onCancel }: { rule: MailRule; accountId: string; folders: Folder[]; busy: boolean; onSave(r: MailRule): void; onCancel(): void }) {
   const [name, setName] = useState(rule.name)
   const [from, setFrom] = useState(rule.from.join(', '))
   const [sentTo, setSentTo] = useState(rule.sentTo.join(', '))
@@ -315,6 +409,21 @@ function RuleEditor({ rule, folders, busy, onSave, onCancel }: { rule: MailRule;
   const noAction = !(move && moveTo) && !markRead && !del
   const noCondition = !split(from).length && !split(sentTo).length && !split(subject).length && !split(any).length && !hasAttachments
   const problem = move && !moveTo ? 'Choose the folder to move to.' : noAction ? 'Choose at least one thing to do.' : null
+  /** The rule as the boxes have it now */
+  const built = (): MailRule => ({
+    ...rule,
+    name: name.trim() || autoName(split(from), split(subject)),
+    from: split(from),
+    sentTo: split(sentTo),
+    subjectContains: split(subject),
+    bodyOrSubjectContains: split(any),
+    hasAttachments,
+    moveTo: move ? moveTo : null,
+    notify: move && notify ? notify : undefined,
+    markRead,
+    delete: del,
+    stop
+  })
 
   return (
     <div className="rule-editor">
@@ -392,26 +501,18 @@ function RuleEditor({ rule, folders, busy, onSave, onCancel }: { rule: MailRule;
         <button
           className="primary"
           disabled={busy || !!problem}
-          onClick={() =>
-            onSave({
-              ...rule,
-              name: name.trim() || autoName(split(from), split(subject)),
-              from: split(from),
-              sentTo: split(sentTo),
-              subjectContains: split(subject),
-              bodyOrSubjectContains: split(any),
-              hasAttachments,
-              moveTo: move ? moveTo : null,
-              notify: move && notify ? notify : undefined,
-              markRead,
-              delete: del,
-              stop
-            })
-          }
+          onClick={() => onSave(built())}
         >
           {busy ? 'Saving…' : rule.id ? 'Save rule' : 'Create rule'}
         </button>
       </div>
+      {!problem && (
+        <>
+          <h3>Run it now on mail already in a folder</h3>
+          <p className="hint">Rules on the server only sort new mail. This runs the rule as it is above, saved or not.</p>
+          <RunNow accountId={accountId} rule={built()} folders={folders} />
+        </>
+      )}
     </div>
   )
 }

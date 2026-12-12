@@ -232,6 +232,13 @@ export const api: Api = {
   deleteRule: (accountId, id) => rules.deleteRule(account(accountId), id),
   moveRule: (accountId, id, direction) => rules.moveRule(account(accountId), id, direction),
   orderRules: (accountId, ids) => rules.orderRules(account(accountId), ids),
+  async runRule(accountId, rule, folderIds) {
+    const acc = account(accountId)
+    const result = await rules.runRule(acc, rule, folderIds)
+    // Show where the mail went
+    if (result.matched) void sync.syncAccount(acc, undefined, true)
+    return result
+  },
   async adminConsentUrl(email) {
     return adminConsentUrl({ kind: 'microsoft', email })
   },

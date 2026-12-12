@@ -47,6 +47,9 @@ export const steps = [
   ['wait', 2500],
   ['window', 'popout'],
   ['check', ['a message window shows the whole conversation', until(`const n = ${$$('.reader .card')}.length; return n === 3 || n + ' messages'`)]],
+  // A long mail scrolls inside the window instead of running off its bottom
+  ['js', `const tall = document.createElement('div'); tall.style.height = '4000px'; ${$('.reader-scroll')}.append(tall)`],
+  ['check', ['a long mail scrolls in the message window', `const s = ${$('.reader-scroll')}; s.scrollTop = 500; const r = s.getBoundingClientRect(); return (r.bottom <= innerHeight + 1 && s.scrollTop > 0) || 'bottom ' + Math.round(r.bottom) + ' of ' + innerHeight + ', scrollTop ' + s.scrollTop`]],
   ['js', 'window.close()'],
   ['window', 'main'],
   ['wait', 300],
@@ -79,6 +82,16 @@ export const steps = [
   ['check', ['Save is off until something changes', `return document.querySelector('.settings-foot .primary').disabled || 'Save is on'`]],
   // Every section: built from cards, and every control has a name
   ['check', ['every Settings section has named controls', `(async () => { const out = []; for (const b of [...document.querySelectorAll('.settings-nav > button')]) { b.click(); await new Promise((r) => setTimeout(r, 500)); if (!document.querySelector('.settings-content .set-card, .settings-content .rules-bar')) out.push(b.textContent + ': no cards'); const r = (() => { ${unnamed} })(); if (r !== true) out.push(b.textContent + ': ' + JSON.stringify(r)) } return out.length === 0 || out })()`]],
+  // Signatures: a formatting bar with fonts and sizes
+  ['js', `[...document.querySelectorAll('.settings-nav > button')].find((b) => /Accounts/.test(b.textContent)).click()`],
+  ['wait', 300],
+  ['js', `[...document.querySelectorAll('.account-card .account-row button')].find((b) => b.textContent === 'Edit').click()`],
+  ['check', ['the signature editor has fonts, sizes and bold', until(`const b = document.querySelector('.signature-format'); return (!!b && !!b.querySelector('[aria-label=Font]') && !!b.querySelector('[aria-label="Font size"]') && !!b.querySelector('[aria-label=Bold]')) || 'no format bar'`)]],
+  ['js', `(() => { const e = document.querySelector('.signature-editor'); e.innerHTML = 'Kind regards'; e.focus(); const r = document.createRange(); r.selectNodeContents(e); const s = getSelection(); s.removeAllRanges(); s.addRange(r) })()`],
+  ['wait', 150],
+  ['js', `document.querySelector('.signature-format [aria-label=Bold]').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))`],
+  ['js', `(() => { const s = document.querySelector('.signature-format [aria-label="Font size"]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '14'); s.dispatchEvent(new Event('change', { bubbles: true })) })()`],
+  ['check', ['Bold and a size in points apply to the signature', until(`const e = document.querySelector('.signature-editor'); return (/<b>|font-weight: bold/.test(e.innerHTML) && /font-size: 14pt/.test(e.innerHTML)) || e.innerHTML`)]],
   ['js', `[...document.querySelectorAll('.settings-nav > button')].find((b) => /Calendars/.test(b.textContent)).click()`],
   ['check', ['Calendars groups calendars under their mailbox, with square colours', until(`const g = document.querySelector('.cal-settings-group'); const q = [...document.querySelectorAll('.cal-settings-group .set-row')].find((r) => /Work calendar/.test(r.textContent))?.querySelector('.cal-square'); return (!!g && /me@example.test/.test(g.textContent) && !!q && getComputedStyle(q).borderRadius === '3px' && getComputedStyle(q).backgroundColor === 'rgb(229, 72, 77)') || (q ? getComputedStyle(q).backgroundColor : 'no calendar row')`)]],
   ['js', `(() => { const s = [...document.querySelectorAll('.set-row')].find((r) => /Colour events by/.test(r.textContent)).querySelector('select'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'mailbox'); s.dispatchEvent(new Event('change', { bubbles: true })) })()`],
@@ -110,6 +123,9 @@ export const steps = [
   ['check', ['every control in the editor has a name', unnamed]],
   ['check', ['no Sign or Encrypt without a certificate', `return ![...document.querySelectorAll('button')].some((b) => /🔏 Sign|🔒 Encrypt/.test(b.textContent)) || 'shown'`]],
   ['check', ['the editor has Templates', `return [...document.querySelectorAll('button')].some((b) => /templates/i.test(b.textContent)) || 'no Templates button'`]],
+  ['js', `document.querySelector('.compose .format-bar [aria-label=Link]').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))`],
+  ['check', ['Link asks for the address in the editor', until(`return !!document.querySelector('.link-row input[aria-label="Link address"]') || 'no link row'`)]],
+  ['check', ['the mail editor uses normal line spacing, as Outlook does', `return getComputedStyle(document.querySelector('.compose .editor')).lineHeight === 'normal' || getComputedStyle(document.querySelector('.compose .editor')).lineHeight`]],
   ['shot', 'last']
 ]
 // Right-click menu answers, in order (capture runs only)

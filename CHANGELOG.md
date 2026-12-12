@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.43
+
+**New**
+- **Run a rule now**: rules on the server only sort new mail, so ⋯ → *Run now…* (and the bottom of the rule editor) runs a rule on mail that's already there: pick a folder, with or without its subfolders, or *All folders* (not Drafts, Deleted Items or Junk). Letterwing goes through the mail and moves, marks as read or deletes what matches, and says how many it did. It asks first. In the editor it runs the rule as you've set it, saved or not. Rules with parts made in Outlook that Letterwing can't check, or with no conditions at all, can't be run this way.
+- **Formatting for signatures**: the signature editors have a formatting bar: font, size in points, bold, italic, underline, strikethrough, text colour, highlight, alignment, lists, indent, links and clear formatting. New mails get the same bar.
+
+**Fixes**
+- A message opened in its own window (double-click, or right-click → open in a new window) scrolls again: a long mail or conversation was cut off after the first screen.
+- Signatures and mail look the way Outlook shows them: lines were spaced wider than Outlook spaces them (1.45 to 1.5 times the font size instead of its normal spacing), and a picture in a table, like a signature logo, was squeezed narrower without getting shorter.
+- *Link* in the mail editor asks for the address in a row under the toolbar. It did nothing before.
+
 ## 0.1.42
 
 **New**

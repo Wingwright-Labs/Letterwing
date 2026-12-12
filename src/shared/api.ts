@@ -1,4 +1,4 @@
-import type { Account, MailRule, RulesResult, MailtoRequest, OutboxItem, AccountKind, ServerSettings, CalendarEvent, CalendarInfo, Contact, EventInput, Folder, MessageBody, MessageSummary, NewAccount, Outgoing, OutgoingAttachment, Settings, SyncStatus, UpdateStatus, CacheInfo, AutoReplies, AutoRepliesResult, Category, SmimeCert, TeamsApp } from './types'
+import type { Account, MailRule, RuleRunResult, RulesResult, MailtoRequest, OutboxItem, AccountKind, ServerSettings, CalendarEvent, CalendarInfo, Contact, EventInput, Folder, MessageBody, MessageSummary, NewAccount, Outgoing, OutgoingAttachment, Settings, SyncStatus, UpdateStatus, CacheInfo, AutoReplies, AutoRepliesResult, Category, SmimeCert, TeamsApp } from './types'
 
 /** One entry of a right-click menu. The menu is drawn by the OS; the renderer gets back the id that was clicked. */
 export interface MenuItem {
@@ -197,6 +197,8 @@ export interface Api {
   moveRule(accountId: string, id: string, direction: -1 | 1): Promise<void>
   /** Put the rules in this order (dragged into place); rules not listed keep their place after them */
   orderRules(accountId: string, ids: string[]): Promise<void>
+  /** Run a rule (saved or not) on mail already in these folders; null: every folder but Drafts, Deleted Items and Junk */
+  runRule(accountId: string, rule: MailRule, folderIds: string[] | null): Promise<RuleRunResult>
 }
 
 export type ApiMethod = keyof Api

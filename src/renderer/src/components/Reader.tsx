@@ -538,8 +538,9 @@ function renderDoc(body: MessageBody, remoteImages: boolean, look: MailLook | nu
 <base target="_blank">
 <style>
   html { overflow-y: hidden; overflow-x: auto; }
-  body { margin: 0; padding: 16px 20px; font: 14px/1.5 system-ui, sans-serif; color: #1a1d24; background: #fff; overflow-wrap: anywhere; }
+  body { margin: 0; padding: 16px 20px; font: 14px/normal system-ui, sans-serif; color: #1a1d24; background: #fff; overflow-wrap: anywhere; }
   img { max-width: 100%; height: auto; }
+  table img { max-width: none; }
   pre.plain { white-space: pre-wrap; font: 13px/1.5 ui-monospace, monospace; margin: 0; }
   blockquote { border-left: 3px solid #c8cdd6; margin: 0 0 0 4px; padding-left: 12px; color: #555; }
   a { color: #2563eb; }${remoteImages ? '' : "\n  img[src^='http:'], img[src^='https:'] { visibility: hidden; }"}${lookCss(look, body.html)}

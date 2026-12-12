@@ -1,5 +1,6 @@
-import type { Account, MailRule, RulesResult } from '@shared/types'
+import type { Account, MailRule, RuleRunResult, RulesResult } from '@shared/types'
 import { GraphConnector } from './connectors/graph'
+import { cantRun, matchesForRun } from '@shared/ruleMatch'
 import * as db from './db'
 import { accessToken, adminConsentUrl, MICROSOFT_RULES_SCOPES, NeedsApprovalError, signIn } from './oauth'
 import { getSecret, getSettings, saveSettings, setSecret } from './store'
@@ -270,6 +271,36 @@ function toGraph(rule: MailRule): Record<string, unknown> {
   if (rule.delete) actions.delete = true
 
   return { displayName: rule.name.trim() || 'Rule', isEnabled: rule.enabled, conditions, actions }
+}
+
+// ---- Run a rule now, on mail already in folders ----
+
+/** Folders "All folders" runs on: not Drafts, Deleted Items or Junk, and not where the rule moves mail to */
+export function allRunFolders(accountId: string, rule: MailRule): string[] {
+  return db
+    .listFolders(accountId)
+    .filter((f) => !['drafts', 'trash', 'junk'].includes(f.role) && !/^outbox$/i.test(f.name) && f.id !== rule.moveTo)
+    .map((f) => f.id)
+}
+
+/** Run a rule on the mail already in these folders (null: all folders). The rule doesn't need to be saved. */
+export async function runRule(account: Account, rule: MailRule, folderIds: string[] | null, c = new GraphConnector(account, () => accessToken(account))): Promise<RuleRunResult> {
+  if (!supported(account)) throw new Error('Rules run on Microsoft 365 accounts only.')
+  const why = cantRun(rule)
+  if (why) throw new Error(`This rule can't be run now. ${why}`)
+  const trash = db.listFolders(account.id).find((f) => f.role === 'trash')?.id ?? 'deleteditems'
+  const to = rule.delete ? trash : rule.moveTo
+  const folders = (folderIds ?? allRunFolders(account.id, rule)).filter((id) => id !== to)
+  const withBody = rule.bodyOrSubjectContains.some((x) => x.trim())
+  let checked = 0
+  let matched = 0
+  for (const folderId of folders) {
+    const found = (await c.ruleCandidates(folderId, withBody)).filter((m) => (checked++, matchesForRun(rule, m)))
+    matched += found.length
+    if (!found.length) continue
+    await c.applyRule({ read: rule.markRead ? found.filter((m) => !m.isRead).map((m) => m.id) : [], move: found.map((m) => m.id) }, to)
+  }
+  return { folders: folders.length, checked, matched }
 }
 
 export const forTesting = { toRule, toGraph, keepAlerts, changeAlert }

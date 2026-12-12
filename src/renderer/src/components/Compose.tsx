@@ -2,6 +2,7 @@ import { sendLaterChoices } from '../sendLater'
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import type { Account, Address, Contact, MailTemplate, Outgoing, OutgoingAttachment } from '@shared/types'
 import { api } from '../api'
+import { FormatBar } from './FormatBar'
 import { bytes, whoFull } from '../format'
 import { replySignature, swapSignature } from '../replies'
 import { inertHtml, restoreRemote } from '../inert'
@@ -243,12 +244,6 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
     }
   }
 
-  const exec = (cmd: string, value?: string) => {
-    editor.current?.focus()
-    document.execCommand(cmd, false, value)
-    change()
-  }
-
   const from = accounts.find((a) => a.id === out.accountId)
   const total = out.attachments.reduce((n, a) => n + a.size, 0)
 
@@ -485,37 +480,7 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
         </div>
       )}
 
-      <div className="toolbar">
-        <button title="Bold (Ctrl+B)" onMouseDown={(e) => (e.preventDefault(), exec('bold'))}>
-          <b>B</b>
-        </button>
-        <button title="Italic (Ctrl+I)" onMouseDown={(e) => (e.preventDefault(), exec('italic'))}>
-          <i>I</i>
-        </button>
-        <button title="Underline (Ctrl+U)" onMouseDown={(e) => (e.preventDefault(), exec('underline'))}>
-          <u>U</u>
-        </button>
-        <button title="Bulleted list" onMouseDown={(e) => (e.preventDefault(), exec('insertUnorderedList'))}>
-          •≡
-        </button>
-        <button title="Numbered list" onMouseDown={(e) => (e.preventDefault(), exec('insertOrderedList'))}>
-          1≡
-        </button>
-        <button
-          title="Link"
-          onMouseDown={(e) => {
-            e.preventDefault()
-            const url = prompt('Link address', 'https://')
-            if (url && /^(https?:|mailto:)/i.test(url)) exec('createLink', url)
-          }}
-        >
-          🔗
-        </button>
-        <input type="color" title="Text colour" onChange={(e) => exec('foreColor', e.target.value)} />
-        <button title="Clear formatting" onMouseDown={(e) => (e.preventDefault(), exec('removeFormat'))}>
-          T̸
-        </button>
-      </div>
+      <FormatBar target={editor} onChange={change} />
 
       <div
         ref={editor}

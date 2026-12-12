@@ -1,3 +1,4 @@
+import type { RuleCandidate } from '@shared/ruleMatch'
 import { parseListUnsubscribe } from '@shared/unsubscribe'
 import type { SearchQuery } from '@shared/search'
 import type { Account, Address, FolderRole, Invite, SmimeInfo } from '@shared/types'
@@ -564,6 +565,40 @@ export class GraphConnector implements MailConnector {
       url = page['@odata.nextLink']
     }
     return ids
+  }
+
+  /**
+   * Every message in a folder with what a mail rule looks at, for running a rule on mail already there.
+   * The body (as plain text) only when the rule needs it, since it makes each page much bigger.
+   */
+  async ruleCandidates(folderId: string, withBody: boolean): Promise<RuleCandidate[]> {
+    type GAddr = { emailAddress?: { address?: string; name?: string } }
+    type G = { id: string; subject?: string; from?: GAddr; toRecipients?: GAddr[]; ccRecipients?: GAddr[]; hasAttachments?: boolean; isRead?: boolean; body?: { content?: string } }
+    const addr = (a?: GAddr) => ({ address: a?.emailAddress?.address ?? '', name: a?.emailAddress?.name ?? '' })
+    const select = `id,subject,from,toRecipients,ccRecipients,hasAttachments,isRead${withBody ? ',body' : ''}`
+    const out: RuleCandidate[] = []
+    let url: string | undefined = `/me/mailFolders/${folderId}/messages?$select=${select}&$top=${withBody ? 50 : 200}`
+    while (url) {
+      const page: { value: G[]; '@odata.nextLink'?: string } = await this.call(url, withBody ? { headers: { Prefer: 'outlook.body-content-type="text"' } } : {})
+      for (const m of page.value)
+        out.push({
+          id: m.id,
+          subject: m.subject ?? '',
+          from: addr(m.from),
+          to: [...(m.toRecipients ?? []), ...(m.ccRecipients ?? [])].map(addr),
+          hasAttachments: !!m.hasAttachments,
+          isRead: !!m.isRead,
+          body: m.body?.content ?? ''
+        })
+      url = page['@odata.nextLink']
+    }
+    return out
+  }
+
+  /** Mark read, then move: what a server rule does to new mail, done to these messages */
+  async applyRule(ids: { read: string[]; move: string[] }, toFolderId: string | null): Promise<void> {
+    if (ids.read.length) await this.batch(ids.read.map((id) => ({ method: 'PATCH', url: `/me/messages/${id}`, body: { isRead: true } })))
+    if (toFolderId && ids.move.length) await this.move('', ids.move, toFolderId)
   }
 
   async markFolderRead(folderId: string): Promise<void> {

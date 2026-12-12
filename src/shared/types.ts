@@ -573,6 +573,15 @@ export interface MailRule {
   notify?: 'alert' | 'sound'
 }
 
+/** What running a rule now did */
+export interface RuleRunResult {
+  folders: number
+  /** Messages looked at */
+  checked: number
+  /** Messages the rule acted on */
+  matched: number
+}
+
 /** A rule that notifies, as Letterwing keeps it: a copy of the rule, to recognise its mail */
 export interface RuleAlert {
   accountId: string
