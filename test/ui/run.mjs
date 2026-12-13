@@ -2,7 +2,7 @@
 // runs the checks in checks.mjs. Linux without a display: run under xvfb-run.
 // UI_KEYRING=gnome-libsecret (or kwallet6...) uses the real system keyring instead of none; UI_KEEP=1 keeps the test profile.
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import electron from 'electron'
@@ -18,6 +18,14 @@ if (esb.status !== 0) process.exit(1)
 
 const profile = mkdtempSync(join(tmpdir(), 'letterwing-ui-'))
 const shots = mkdtempSync(join(tmpdir(), 'letterwing-ui-shots-'))
+// A saved email to open from disk (outside the profile: Letterwing won't open its own data files)
+const savedEml = join(shots, 'Site photos.eml')
+const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+writeFileSync(
+  savedEml,
+  ['From: "Thandi M" <thandi@example.test>', 'To: me@example.test', 'Subject: Site photos', 'Date: Fri, 11 Dec 2026 14:05:00 +0200', 'MIME-Version: 1.0', 'Content-Type: multipart/mixed; boundary="b"', '',
+    '--b', 'Content-Type: text/plain; charset=utf-8', '', 'Photos from Thursday attached.', '--b', 'Content-Type: image/png; name="site.png"', 'Content-Disposition: attachment; filename="site.png"', 'Content-Transfer-Encoding: base64', '', pixel, '--b--', ''].join('\r\n')
+)
 let code = 1
 try {
   const f = run(electron, ['out/test-ui/fixture.mjs', profile], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } })
@@ -28,7 +36,8 @@ try {
       ...process.env,
       LETTERWING_PROFILE: profile,
       LETTERWING_CAPTURE: shots,
-      LETTERWING_STEPS: JSON.stringify([['wait', 1500], ...steps]),
+      // Forward slashes work on Windows too, and need no escaping inside the steps' JavaScript
+      LETTERWING_STEPS: JSON.stringify([['wait', 1500], ...steps]).replaceAll('__SAVED_EML__', savedEml.replaceAll('\\', '/')),
       LETTERWING_MENU_PICKS: menuPicks.join('|'),
       LETTERWING_PASSWORD_STORE: process.env.UI_KEYRING || 'basic',
       ELECTRON_ENABLE_LOGGING: '0'

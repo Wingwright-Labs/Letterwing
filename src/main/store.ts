@@ -60,6 +60,9 @@ export const DEFAULT_SETTINGS: Settings = {
   autoUpdate: true,
   closeToTray: true,
   closeAction: 'tray',
+  startAtLogin: 'off',
+  zoom: 100,
+  readingTextSize: 100,
   unreadBadge: true,
   notifications: true,
   autoHide: { on: true, seconds: 0 },
@@ -78,6 +81,8 @@ export const DEFAULT_SETTINGS: Settings = {
   googleClientSecret: ''
 }
 
+const clampPercent = (v: unknown, min: number, max: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : 100)
+
 export function getSettings(): Settings {
   const s = { ...DEFAULT_SETTINGS, ...readJson<Partial<Settings>>('settings.json', {}) }
   // A scheme name from an older version falls back to the default
@@ -86,6 +91,9 @@ export function getSettings(): Settings {
   // Older versions only had the tray tick box
   if (!(s.closeAction as string | undefined) || !['tray', 'minimize', 'quit', 'ask'].includes(s.closeAction)) s.closeAction = s.closeToTray === false ? 'quit' : 'tray'
   s.quietHours = { ...DEFAULT_SETTINGS.quietHours, ...s.quietHours }
+  if (!['off', 'open', 'tray'].includes(s.startAtLogin)) s.startAtLogin = 'off'
+  s.zoom = clampPercent(s.zoom, 50, 200)
+  s.readingTextSize = clampPercent(s.readingTextSize, 50, 300)
   return s
 }
 

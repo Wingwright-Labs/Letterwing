@@ -614,10 +614,13 @@ export function appMenus(ctx: MenuContext) {
     e.preventDefault()
     const pick = await api.showMenu([
       { id: 'read', label: 'Mark all inboxes as read' },
-      { id: 'sync', label: 'Sync all accounts', shortcut: sc('syncAll') }
+      { id: 'sync', label: 'Sync all accounts', shortcut: sc('syncAll') },
+      { type: 'separator' },
+      { id: 'openFile', label: 'Open a saved message…', shortcut: sc('openFile') }
     ])
     if (pick === 'read') markFolderRead(null, '*inbox', 'All inboxes')
     else if (pick === 'sync') void api.syncNow().catch(report('sync'))
+    else if (pick === 'openFile') void api.openMailFiles().catch(report('open the message'))
   }
 
   return { accountMenu, folderMenu, messageMenu, moveFolderInto, reorderFolder, setFolderPref, unifiedMenu }

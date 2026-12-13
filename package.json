@@ -158,7 +158,9 @@
       ],
       "syncDesktopName": true,
       "mimeTypes": [
-        "x-scheme-handler/mailto"
+        "x-scheme-handler/mailto",
+        "message/rfc822",
+        "application/vnd.ms-outlook"
       ]
     },
     "deb": {

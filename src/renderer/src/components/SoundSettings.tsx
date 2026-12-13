@@ -209,7 +209,7 @@ export function SoundSettings(props: {
       </Card>
 
       <Card title="Quiet hours">
-        <Row name="No sounds during quiet hours" help="Notifications still show, silently." as="div">
+        <Row name="Quiet hours" help="No sounds and no new-mail alerts. Reminders still show, silently." as="div">
           <select aria-label="Quiet from" disabled={!s.quietHours.on} value={s.quietHours.start} onChange={(e) => void props.onChange({ quietHours: { ...s.quietHours, start: Number(e.target.value) } })}>
             {HALF_HOURS.map((h) => (
               <option key={h} value={h}>

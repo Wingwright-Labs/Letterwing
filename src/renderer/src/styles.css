@@ -150,6 +150,23 @@ small { color: var(--text-faint); }
 .chip-open { background: none; border: 0; padding: 4px 4px 4px 9px; }
 .chip-open:hover { color: var(--accent); }
 .chip-x { background: none; border: 0; color: var(--text-faint); padding: 0 6px; }
+.file-notice { border-left: 3px solid var(--accent); }
+
+/* Attached pictures, over the whole window */
+.image-viewer { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; background: rgba(8, 10, 14, 0.96); color: #e8ebf2; }
+.image-viewer-bar { display: flex; align-items: center; gap: 6px; padding: 8px 12px; background: rgba(0, 0, 0, 0.35); }
+.image-viewer-bar .ghost { color: #e8ebf2; border-color: rgba(255, 255, 255, 0.25); }
+.image-viewer-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.image-viewer-name small { font-weight: 400; opacity: 0.7; margin-left: 6px; }
+.image-viewer-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 16px 56px; overflow: hidden; }
+.image-viewer-stage img { max-width: 100%; max-height: 100%; object-fit: contain; cursor: zoom-in; background: repeating-conic-gradient(#ffffff10 0 25%, transparent 0 50%) 0 0 / 16px 16px; box-shadow: 0 8px 40px rgba(0, 0, 0, 0.5); }
+.image-viewer-stage.full { overflow: auto; display: block; text-align: center; }
+.image-viewer-stage.full img { max-width: none; max-height: none; cursor: zoom-out; }
+.image-viewer-msg { opacity: 0.8; }
+.image-viewer-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 40px; height: 64px; border: 0; border-radius: 8px; background: rgba(255, 255, 255, 0.08); color: #fff; font-size: 32px; line-height: 1; cursor: pointer; }
+.image-viewer-nav:hover { background: rgba(255, 255, 255, 0.18); }
+.image-viewer-nav.prev { left: 8px; }
+.image-viewer-nav.next { right: 8px; }
 .chip-x:hover { color: var(--accent); }
 .chip.invalid { border-color: var(--danger); color: var(--danger); }
 .mail-frame { display: block; border: 0; background: transparent; width: 100%; color-scheme: normal; }

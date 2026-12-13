@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { simpleParser } from 'mailparser'
 import * as reader from '@kenjiuno/msgreader'
-import { buildMsg, msgInputFrom } from '../src/main/msgFile'
+import { buildMsg, msgInputFrom, msgToMime, readMsg } from '../src/main/msgFile'
 
 // (A CommonJS package: its class is .default, once or twice over depending on the loader)
 const MsgReader = ((reader as any).default?.default ?? (reader as any).default) as typeof reader.default
@@ -89,3 +89,34 @@ assert.equal(d2.recipients.length, 0)
 assert.equal(d2.attachments.length, 0)
 
 console.log('msg file tests passed')
+
+// Reading .msg files back (opened from disk or attached to mail): everything shown comes through
+{
+  const back = readMsg(file)
+  assert.equal(back.subject, 'Re: Quarterly figures 😊')
+  assert.deepEqual(back.from, { name: 'Retha van Wyk', address: 'retha@example.co.za' })
+  assert.deepEqual(back.to.map((x) => x.address), ['jo@example.com', 'sam@example.com'])
+  assert.deepEqual(back.cc.map((x) => x.address), ['boss@example.com'])
+  assert.equal(back.date?.toISOString(), '2026-12-10T07:30:00.000Z')
+  assert.equal(back.importance, 'high')
+  assert.match(back.html ?? '', /<b>figures<\/b>/)
+  assert.equal(back.attachments.length, 2)
+
+  // As a MIME message, which is how Letterwing shows it
+  const again = await simpleParser(msgToMime(back), { keepCidLinks: true })
+  assert.equal(again.subject, 'Re: Quarterly figures 😊')
+  assert.equal(again.from?.value[0].name, 'Retha van Wyk')
+  assert.match(String(again.html), /<b>figures<\/b>/)
+  assert.match(again.text ?? '', /Sure Retha 😊/)
+  const csvBack = again.attachments.find((a) => a.filename === 'figures.csv')!
+  assert.equal(csvBack.content.toString(), 'quarter,amount\r\nQ4,1200')
+  const logoBack = again.attachments.find((a) => a.filename === 'logo.png')!
+  assert.equal(logoBack.contentId, '<logo@x>')
+  assert.ok(logoBack.content.equals(pixel))
+
+  // A message attached to the .msg comes out as a mail file of its own
+  const outer = buildMsg({ ...msgInputFrom(p, true), attachments: [] })
+  assert.ok(readMsg(outer).attachments.length === 0)
+  assert.throws(() => readMsg(Buffer.from('From: x\r\n\r\nhi')), /isn't an Outlook message/)
+  console.log('reading .msg files: passed')
+}

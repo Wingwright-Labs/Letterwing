@@ -11,6 +11,7 @@ import { installedFonts } from '../fonts'
 import { SoundSettings } from './SoundSettings'
 import { COLOURS } from './AccountDialog'
 import { AtOnce, Card, Row, Switch } from './settingsUi'
+import { READING_SIZES, ZOOM_STEPS } from '@shared/zoom'
 
 interface Props {
   settings: Settings
@@ -31,7 +32,7 @@ interface Props {
 export type { SettingsTab }
 
 /** Settings the app can show before they're saved: the look of the window */
-const PREVIEWED: (keyof Settings)[] = ['density', 'readingPane', 'mailColors', 'themeVars', 'themeVarsLight', 'appFont', 'mailFont', 'mailFontSize']
+const PREVIEWED: (keyof Settings)[] = ['readingTextSize', 'density', 'readingPane', 'mailColors', 'themeVars', 'themeVarsLight', 'appFont', 'mailFont', 'mailFontSize']
 
 /** Variables exposed in the theme editor. Anything in styles.css :root can also be set via the raw JSON box. */
 const THEME_VARS: [string, string][] = [
@@ -328,6 +329,17 @@ function AppearanceSection({ settings, onChange }: SectionProps) {
           </select>
         </Row>
         <FontRow name="App font" help="Any installed font; empty is the built-in one." value={settings.appFont} placeholder="Built-in (Inter, else your system font)" onChange={(appFont) => void onChange({ appFont })} />
+        <Row name="Zoom" help="Everything bigger or smaller, in every Letterwing window. Ctrl + and Ctrl − change it anywhere; Ctrl 0 goes back to 100%.">
+          <select aria-label="Zoom" value={settings.zoom} onChange={(e) => void onChange({ zoom: Number(e.target.value) })}>
+            {[...new Set([...ZOOM_STEPS, settings.zoom])]
+              .sort((a, b) => a - b)
+              .map((z) => (
+                <option key={z} value={z}>
+                  {z}%
+                </option>
+              ))}
+          </select>
+        </Row>
       </Card>
       <Card title="Layout">
         <Row name="Layout" help="Narrow windows show one pane at a time.">
@@ -420,6 +432,17 @@ function ReadingSection({ settings, onChange }: SectionProps) {
                 </option>
               ))}
             <option value="manual">Never: only when I mark them (Ctrl+Q)</option>
+          </select>
+        </Row>
+        <Row name="Text size when reading" help="Makes emails bigger or smaller, pictures included. The rest of the window stays as it is.">
+          <select aria-label="Text size when reading" value={settings.readingTextSize} onChange={(e) => void onChange({ readingTextSize: Number(e.target.value) })}>
+            {[...new Set([...READING_SIZES, settings.readingTextSize])]
+              .sort((a, b) => a - b)
+              .map((z) => (
+                <option key={z} value={z}>
+                  {z === 100 ? '100% (as sent)' : `${z}%`}
+                </option>
+              ))}
           </select>
         </Row>
         <Row name="Email colours" help="Dark mode can make emails dark too.">
@@ -524,6 +547,17 @@ function NotificationsSection({ settings, onChange, onSounds }: SectionProps & {
             <option value="minimize">Minimise to the taskbar</option>
             <option value="quit">Quit Letterwing</option>
             <option value="ask">Ask me each time</option>
+          </select>
+        </Row>
+        <Row
+          name="Start with the computer"
+          help={settings.startAtLogin === 'tray' ? 'Letterwing starts in the tray when you log in, so mail and reminders arrive without a window opening.' : undefined}
+          more="On Linux this adds Letterwing to ~/.config/autostart, which KDE, GNOME, Xfce and most desktops follow. Under Hyprland or Sway, start it from your own config with: letterwing --hidden"
+        >
+          <select value={settings.startAtLogin} onChange={(e) => void onChange({ startAtLogin: e.target.value as Settings['startAtLogin'] })}>
+            <option value="off">No</option>
+            <option value="open">Yes, with its window open</option>
+            <option value="tray">Yes, quietly in the tray</option>
           </select>
         </Row>
       </Card>

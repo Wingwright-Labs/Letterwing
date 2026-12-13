@@ -119,6 +119,13 @@ export interface Api {
   deleteFolder(accountId: string, folderId: string): Promise<void>
   openAttachment(key: string, attachmentId: string): Promise<void>
   saveAttachment(key: string, attachmentId: string): Promise<boolean>
+  /**
+   * Shows an attachment without another app: a picture comes back to show in the window; a PDF or an attached
+   * message opens in a window of its own ('window'). Null when it isn't something Letterwing can show.
+   */
+  previewAttachment(key: string, attachmentId: string): Promise<{ kind: 'image'; dataUrl: string } | { kind: 'window' } | null>
+  /** Open saved .eml / .msg files: asks which when no paths are given (Ctrl+O), each in its own window */
+  openMailFiles(paths?: string[]): Promise<number>
   /** Saves messages as .eml or Outlook .msg files (asks where). Returns how many were saved. */
   saveMessages(keys: string[], format: 'eml' | 'msg'): Promise<number>
   syncNow(accountId?: string): Promise<void>
@@ -213,5 +220,5 @@ export type ApiMethod = keyof Api
 export type IpcResult<T> = { ok: true; value: T } | { ok: false; error: string }
 
 /** Push events from main to renderer */
-export type EventChannel = 'outbox:changed' | 'compose:mailto' | 'sync:status' | 'mail:changed' | 'mail:error' | 'key:forward' | 'open:message' | 'calendar:changed' | 'open:event' | 'update:status' | 'compose:new' | 'compose:from' | 'sound:play'
+export type EventChannel = 'outbox:changed' | 'compose:mailto' | 'sync:status' | 'mail:changed' | 'mail:error' | 'zoom:changed' | 'open:file' | 'key:forward' | 'open:message' | 'calendar:changed' | 'open:event' | 'update:status' | 'compose:new' | 'compose:from' | 'sound:play'
 export type SyncEvent = SyncStatus

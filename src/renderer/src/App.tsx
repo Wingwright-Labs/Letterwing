@@ -261,6 +261,12 @@ export function App() {
     })
     // A move or delete the server refused after all (it's been put back)
     const offError = on('mail:error', (p) => say((p as { text: string }).text, true))
+    // Ctrl + / Ctrl − / Ctrl 0 (handled by the main process, in every window)
+    const offZoom = on('zoom:changed', (p) => {
+      const { zoom } = p as { zoom: number }
+      setSettings((s) => (s ? { ...s, zoom } : s))
+      say(zoom === 100 ? 'Zoom 100%' : `Zoom ${zoom}% · Ctrl 0 goes back to 100%`)
+    })
     const offStatus = on('sync:status', (p) => {
       const s = p as SyncStatus
       setStatus((prev) => ({ ...prev, [s.accountId]: s }))
@@ -297,6 +303,7 @@ export function App() {
       offChanged()
       offStatus()
       offError()
+      offZoom()
       offFrom()
       offSound()
       offOpen()
@@ -506,7 +513,8 @@ export function App() {
 
   const reply = async (kind: ReplyKind, m: MessageSummary | null = current) => {
     if (!m) return
-    const acc = accountById[m.accountId]
+    // A message opened from a file has no mailbox: answer from the one you'd write new mail from
+    const acc = accountById[m.accountId] ?? (m.key.startsWith('file:') ? defaultAccount() : undefined)
     if (!acc) return
     try {
       await startCompose(buildReply(kind, m, await api.getBody(m.key), acc))
@@ -696,6 +704,7 @@ export function App() {
       searchRef.current?.blur()
     },
     syncAll: () => void api.syncNow().catch(fail),
+    openFile: () => void openSavedMessages(),
     openSettings: () => setDialog('settings'),
     addAccount: () => setDialog('account'),
     // Only while writing; otherwise the key does whatever it normally does
@@ -750,8 +759,25 @@ export function App() {
     />
   )
 
+  /** Saved .eml / .msg files: picked (Ctrl+Shift+O) or dropped on the window; each opens in its own window */
+  const openSavedMessages = async (paths?: string[]) => {
+    try {
+      await api.openMailFiles(paths)
+    } catch (e) {
+      fail(e as Error)
+    }
+  }
+  const dropFiles = (e: React.DragEvent) => {
+    // A message being written takes dropped files as attachments (it handles the drop first)
+    if (e.defaultPrevented || !e.dataTransfer.files.length) return
+    e.preventDefault()
+    const paths = [...e.dataTransfer.files].map((f) => window.bridge.pathForFile(f)).filter((p) => /\.(eml|msg)$/i.test(p))
+    if (paths.length) void openSavedMessages(paths)
+    else say('Drop saved emails (.eml or .msg) here to open them. To attach a file, drop it on the message you are writing.')
+  }
+
   return (
-    <div className="app">
+    <div className="app" onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()} onDrop={dropFiles}>
       <header className="topbar">
         {layout !== 'wide' && (
           <button

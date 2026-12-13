@@ -1,7 +1,9 @@
 import { cleanBody, hasOwnColours, imagesAllowed, lookCss, wrapEmoji, type MailLook } from '../mailHtml'
 import { printMessages } from '../print'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Account, CalendarEvent, Invite, MessageBody, MessageSummary, Settings, SmimeInfo } from '@shared/types'
+import { createPortal } from 'react-dom'
+import { previewKind } from '@shared/preview'
+import type { Account, Attachment, CalendarEvent, Invite, MessageBody, MessageSummary, Settings, SmimeInfo } from '@shared/types'
 import { whenLabel } from './calendar/dates'
 import { api } from '../api'
 import { bytes, fullDate, hue, initials, shortDate, who, whoFull } from '../format'
@@ -99,6 +101,8 @@ export function Reader({ message, selectedCount, accounts, settings, isDraft, im
     )
 
   const multi = selectedCount > 1
+  /** Opened from a saved .eml / .msg file: it's in no mailbox, so nothing can move, flag or delete it */
+  const fromFile = message.key.startsWith('file:')
   const printMenu = async () => {
     const whole = thread.length > 1
     const pick = await api.showMenu([
@@ -114,12 +118,12 @@ export function Reader({ message, selectedCount, accounts, settings, isDraft, im
   }
   const moreMenu = async () => {
     const pick = await api.showMenu([
-      ...(actions.quickReply && settings.templates.length
+      ...(actions.quickReply && settings.templates.length && !fromFile
         ? [{ label: 'Quick reply', submenu: settings.templates.map((t) => ({ id: `quick:${t.id}`, label: t.name })) }, { type: 'separator' as const }]
         : []),
-      { id: 'resend', label: 'Resend this message…' },
+      ...(fromFile ? [] : [{ id: 'resend', label: 'Resend this message…' }]),
       ...(popout ? [] : [{ id: 'popout', label: 'Open in new window' }]),
-      ...(actions.createRule && message.from ? [{ id: 'rule', label: `Create rule for mail from ${message.from.address}…` }] : []),
+      ...(actions.createRule && message.from && !fromFile ? [{ id: 'rule', label: `Create rule for mail from ${message.from.address}…` }] : []),
       { type: 'separator' as const },
       { id: 'copyFrom', label: 'Copy sender address', enabled: !!message.from },
       { id: 'copySubject', label: 'Copy subject' }
@@ -153,21 +157,25 @@ export function Reader({ message, selectedCount, accounts, settings, isDraft, im
             </button>
           </span>
         )}
-        <button className="ghost" onClick={actions.archive} title="Archive">
-          🗄 Archive
-        </button>
-        <button className="ghost" onClick={actions.remove} title="Delete">
-          🗑 Delete
-        </button>
-        <button className="ghost" onClick={actions.move} title="Move to folder">
-          📁 Move
-        </button>
-        <button className="ghost" onClick={actions.toggleRead}>
-          {message.unread ? 'Mark read' : 'Mark unread'}
-        </button>
-        <button className={`ghost ${message.flagged ? 'flag-on' : ''}`} onClick={actions.toggleFlag}>
-          ⚑ {message.flagged ? 'Unflag' : 'Flag'}
-        </button>
+        {!fromFile && (
+          <>
+            <button className="ghost" onClick={actions.archive} title="Archive">
+              🗄 Archive
+            </button>
+            <button className="ghost" onClick={actions.remove} title="Delete">
+              🗑 Delete
+            </button>
+            <button className="ghost" onClick={actions.move} title="Move to folder">
+              📁 Move
+            </button>
+            <button className="ghost" onClick={actions.toggleRead}>
+              {message.unread ? 'Mark read' : 'Mark unread'}
+            </button>
+            <button className={`ghost ${message.flagged ? 'flag-on' : ''}`} onClick={actions.toggleFlag}>
+              ⚑ {message.flagged ? 'Unflag' : 'Flag'}
+            </button>
+          </>
+        )}
         <button className="ghost" title="Print or save as PDF (Ctrl+P prints)" onClick={() => void printMenu()}>
           🖨 Print
         </button>
@@ -211,8 +219,10 @@ export function Reader({ message, selectedCount, accounts, settings, isDraft, im
             remoteImages={settings.loadRemoteImages || allowImages}
             onAllowImages={() => setAllowImages(true)}
             look={look}
+            textSize={settings.readingTextSize ?? 100}
             onReply={actions.reply}
             onRespond={actions.respondInvite}
+            onStatus={actions.status}
           />
         ))}
       </div>
@@ -229,13 +239,18 @@ function MessageCard(props: {
   onAllowImages(): void
   /** The theme's colours for the email body, or null to show it as sent */
   look: MailLook | null
+  /** Settings → Reading: the email's size in percent */
+  textSize: number
   onReply(kind: ReplyKind, message: MessageSummary, body: MessageBody): void
   onRespond(message: MessageSummary, answer: 'accepted' | 'tentative' | 'declined'): void
+  onStatus(text: string, error?: boolean): void
 }) {
   const { message: m, account, expanded, onToggle, remoteImages } = props
   const [body, setBody] = useState<MessageBody | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [unsub, setUnsub] = useState<{ busy?: boolean; done?: string; error?: string }>({})
+  /** The picture open in the viewer, by its place among this message's pictures */
+  const [viewing, setViewing] = useState<number | null>(null)
   const unsubscribe = async () => {
     const who = m.from?.name || m.from?.address || 'this sender'
     const how = body?.unsubscribe
@@ -292,6 +307,15 @@ function MessageCard(props: {
     )
 
   const files = body?.attachments.filter((a) => !a.inline) ?? []
+  const pictures = files.filter((a) => previewKind(a.filename, a.contentType) === 'image')
+  const fail = (e: Error) => props.onStatus(e.message, true)
+  /** Pictures show in the window, PDFs and attached mail in a window of their own; anything else opens in its app */
+  const show = async (a: Attachment) => {
+    const kind = previewKind(a.filename, a.contentType)
+    if (kind === 'image') return setViewing(pictures.indexOf(a))
+    if (kind && (await api.previewAttachment(m.key, a.id))) return
+    await api.openAttachment(m.key, a.id)
+  }
   return (
     <div className="card">
       <div className="card-head" role="button" tabIndex={0} aria-expanded onClick={onToggle} onKeyDown={(e) => {
@@ -350,39 +374,51 @@ function MessageCard(props: {
           </button>
         </div>
       )}
+      {body?.fromFile && (
+        <div className="notice file-notice">
+          Opened from the file “{body.fromFile}”. It isn't in any of your mailboxes, and Letterwing can't check who really sent a saved message.
+        </div>
+      )}
       {files.length > 0 && (
         <div className="attachments">
-          {files.map((a) => (
-            <span
-              key={a.id}
-              className="chip attachment"
-              title={`${a.contentType} · click to open`}
-              onContextMenu={async (e) => {
-                e.preventDefault()
-                const pick = await api.showMenu([
-                  { id: 'open', label: 'Open' },
-                  { id: 'save', label: 'Save as…' }
-                ])
-                const run = pick === 'open' ? api.openAttachment(m.key, a.id) : pick === 'save' ? api.saveAttachment(m.key, a.id) : null
-                void run?.catch((err: Error) => setError(err.message))
-              }}
-            >
-              <button className="chip-open" onClick={() => void api.openAttachment(m.key, a.id).catch((e: Error) => setError(e.message))}>
-                📎 {a.filename} <small>{bytes(a.size)}</small>
-              </button>
-              <button className="chip-x" title="Save as…" onClick={() => void api.saveAttachment(m.key, a.id).catch((e: Error) => setError(e.message))}>
-                ⤓
-              </button>
-            </span>
-          ))}
+          {files.map((a) => {
+            const kind = previewKind(a.filename, a.contentType)
+            return (
+              <span
+                key={a.id}
+                className="chip attachment"
+                title={`${a.contentType} · ${kind === 'message' ? 'click to open in Letterwing' : kind ? 'click to preview' : 'click to open'}`}
+                onContextMenu={async (e) => {
+                  e.preventDefault()
+                  const pick = await api.showMenu([
+                    ...(kind ? [{ id: 'preview', label: kind === 'message' ? 'Open in Letterwing' : 'Preview' }] : []),
+                    { id: 'open', label: kind ? 'Open with another app' : 'Open' },
+                    { id: 'save', label: 'Save as…' }
+                  ])
+                  const run = pick === 'preview' ? show(a) : pick === 'open' ? api.openAttachment(m.key, a.id) : pick === 'save' ? api.saveAttachment(m.key, a.id) : null
+                  void run?.catch(fail)
+                }}
+              >
+                <button className="chip-open" onClick={() => void show(a).catch(fail)}>
+                  {kind === 'image' ? '🖼' : kind === 'pdf' ? '📄' : kind === 'message' ? '✉' : '📎'} {a.filename} <small>{bytes(a.size)}</small>
+                </button>
+                <button className="chip-x" title="Save as…" onClick={() => void api.saveAttachment(m.key, a.id).catch(fail)}>
+                  ⤓
+                </button>
+              </span>
+            )
+          })}
         </div>
+      )}
+      {viewing !== null && pictures[viewing] && (
+        <ImageViewer messageKey={m.key} pictures={pictures} start={viewing} onClose={() => setViewing(null)} onError={fail} />
       )}
       {error ? (
         <div className="reader-error">Couldn't load this message: {error}</div>
       ) : !body ? (
         <div className="reader-loading">Loading…</div>
       ) : (
-        <MailFrame body={body} remoteImages={remoteImages} look={props.look} />
+        <MailFrame body={body} remoteImages={remoteImages} look={props.look} textSize={props.textSize} />
       )}
     </div>
   )
@@ -452,9 +488,9 @@ function InviteCard({ invite: i, onRespond }: { invite: Invite; onRespond(a: 'ac
  * The email itself, in a sandboxed iframe sized to its content. No allow-scripts, so the mail can
  * never run code; allow-same-origin only lets us measure its height. Links open in the browser.
  */
-function MailFrame({ body, remoteImages, look }: { body: MessageBody; remoteImages: boolean; look: MailLook | null }) {
+function MailFrame({ body, remoteImages, look, textSize }: { body: MessageBody; remoteImages: boolean; look: MailLook | null; textSize: number }) {
   const frame = useRef<HTMLIFrameElement>(null)
-  const doc = useMemo(() => renderDoc(body, remoteImages, look), [body, remoteImages, look])
+  const doc = useMemo(() => renderDoc(body, remoteImages, look, textSize), [body, remoteImages, look, textSize])
   const [height, setHeight] = useState(120)
 
   useEffect(() => {
@@ -529,7 +565,7 @@ function useMailLook(enabled: boolean): MailLook | null {
   return enabled ? look : null
 }
 
-function renderDoc(body: MessageBody, remoteImages: boolean, look: MailLook | null): string {
+function renderDoc(body: MessageBody, remoteImages: boolean, look: MailLook | null, textSize: number): string {
   // A flipped (dark) email: emoji flipped back to their real colours
   const content = look?.dark && hasOwnColours(body.html) ? wrapEmoji(cleanBody(body)) : cleanBody(body)
   const csp = `default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data: cid:${remoteImages ? ' https: http:' : ''}; font-src data:`
@@ -537,7 +573,7 @@ function renderDoc(body: MessageBody, remoteImages: boolean, look: MailLook | nu
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <base target="_blank">
 <style>
-  html { overflow-y: hidden; overflow-x: auto; }
+  html { overflow-y: hidden; overflow-x: auto;${textSize !== 100 ? ` zoom: ${textSize / 100};` : ''} }
   body { margin: 0; padding: 16px 20px; font: 14px/normal system-ui, sans-serif; color: #1a1d24; background: #fff; overflow-wrap: anywhere; }
   img { max-width: 100%; height: auto; }
   table img { max-width: none; }
@@ -545,6 +581,86 @@ function renderDoc(body: MessageBody, remoteImages: boolean, look: MailLook | nu
   blockquote { border-left: 3px solid #c8cdd6; margin: 0 0 0 4px; padding-left: 12px; color: #555; }
   a { color: #2563eb; }${remoteImages ? '' : "\n  img[src^='http:'], img[src^='https:'] { visibility: hidden; }"}${lookCss(look, body.html)}
 </style></head><body>${content}</body></html>`
+}
+
+/**
+ * Pictures attached to a message, over the whole window: one at a time, fitted to the window or at full size
+ * (click it), with the arrow keys for the others. Esc closes.
+ */
+function ImageViewer({ messageKey, pictures, start, onClose, onError }: { messageKey: string; pictures: Attachment[]; start: number; onClose(): void; onError(e: Error): void }) {
+  const [index, setIndex] = useState(start)
+  const [src, setSrc] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [full, setFull] = useState(false)
+  const a = pictures[index]
+  const step = (d: number) => setIndex((i) => (i + d + pictures.length) % pictures.length)
+
+  useEffect(() => {
+    let live = true
+    setSrc(null)
+    setFailed(false)
+    setFull(false)
+    api.previewAttachment(messageKey, a.id).then(
+      (r) => live && (r?.kind === 'image' ? setSrc(r.dataUrl) : setFailed(true)),
+      (e: Error) => live && (setFailed(true), onError(e))
+    )
+    return () => {
+      live = false
+    }
+  }, [messageKey, a.id])
+
+  // Keys belong to the viewer while it's open (the app's own shortcuts wait)
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+      else if (e.key === 'ArrowRight' && pictures.length > 1) step(1)
+      else if (e.key === 'ArrowLeft' && pictures.length > 1) step(-1)
+      else return
+      e.preventDefault()
+      e.stopImmediatePropagation()
+    }
+    window.addEventListener('keydown', key, true)
+    return () => window.removeEventListener('keydown', key, true)
+  }, [pictures.length, onClose])
+
+  return createPortal(
+    <div className="image-viewer" role="dialog" aria-label={`Picture: ${a.filename}`} onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="image-viewer-bar">
+        <span className="image-viewer-name" title={a.filename}>
+          {a.filename} <small>{bytes(a.size)}{pictures.length > 1 ? ` · ${index + 1} of ${pictures.length}` : ''}</small>
+        </span>
+        <button className="ghost small" onClick={() => setFull((f) => !f)} disabled={!src}>
+          {full ? 'Fit to window' : 'Full size'}
+        </button>
+        <button className="ghost small" onClick={() => void api.openAttachment(messageKey, a.id).catch(onError)}>
+          Open with another app
+        </button>
+        <button className="ghost small" onClick={() => void api.saveAttachment(messageKey, a.id).catch(onError)}>
+          Save as…
+        </button>
+        <button className="ghost small" aria-label="Close" title="Close (Esc)" onClick={onClose}>
+          ✕
+        </button>
+      </div>
+      <div className={`image-viewer-stage ${full ? 'full' : ''}`} onClick={(e) => e.target === e.currentTarget && onClose()}>
+        {src ? (
+          <img src={src} alt={a.filename} onClick={() => setFull((f) => !f)} onError={() => setFailed(true)} style={failed ? { display: 'none' } : undefined} />
+        ) : null}
+        {failed ? <div className="image-viewer-msg">Letterwing can't show this picture. Try “Open with another app”.</div> : !src && <div className="image-viewer-msg">Loading…</div>}
+      </div>
+      {pictures.length > 1 && (
+        <>
+          <button className="image-viewer-nav prev" aria-label="Previous picture" title="Previous (←)" onClick={() => step(-1)}>
+            ‹
+          </button>
+          <button className="image-viewer-nav next" aria-label="Next picture" title="Next (→)" onClick={() => step(1)}>
+            ›
+          </button>
+        </>
+      )}
+    </div>,
+    document.body
+  )
 }
 
 /** Signed and/or encrypted (S/MIME): by whom, and whether to trust it */

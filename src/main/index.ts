@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Menu, type IpcMainInvokeEvent, net, powerMonitor } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, type IpcMainInvokeEvent, net, powerMonitor } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { ApiMethod, IpcResult } from '@shared/api'
@@ -15,12 +15,14 @@ import { createTray, hasTray, setTrayUnread } from './tray'
 import { setUnreadBadge } from './badge'
 import { initUpdater } from './updater'
 import { captureMode, devServerUrl, useProfileOverride } from './devcapture'
-import { applyTheme, caller, createWindow, openMailto, mainWindow, pendingMailto, send, setQuitting, showWindow } from './windows'
+import { applyTheme, caller, createWindow, openMailto, openMessageWindow, mainWindow, pendingMailto, send, setQuitting, showWindow } from './windows'
 import { account, removeTempFiles } from './mail'
 import { checkReminders, flushOutbox, notifyNewMail, notifyRuleMail, prefetchBodies, wakeForScheduled } from './background'
 import { api } from './api'
 import { applyMailEncryption } from './mailCrypto'
 import { log } from './log'
+import { applyAutostart } from './autostart'
+import { mailFilesFromArgs, openMailFilePath } from './mailFiles'
 
 useProfileOverride()
 
@@ -58,10 +60,28 @@ ipcMain.handle('api', async (_e, method: ApiMethod, args: unknown[]): Promise<Ip
 if (!app.requestSingleInstanceLock()) app.quit()
 
 // Launching Letterwing again (menu, dock, desktop file, a mail link) brings back the running copy
-app.on('second-instance', (_e, argv) => {
-  showWindow()
+app.on('second-instance', (_e, argv, cwd) => {
+  const files = mailFilesFromArgs(argv, cwd)
+  // A saved message opened from the file manager comes up in its own window, without the main one
+  if (!files.length) showWindow()
   openMailto(mailtoFromArgs(argv))
+  openFiles(files)
 })
+// macOS: a file opened with Letterwing from Finder
+const waitingFiles: string[] = []
+app.on('open-file', (e, path) => {
+  e.preventDefault()
+  if (app.isReady()) openFiles([path])
+  else waitingFiles.push(path)
+})
+/** Saved .eml / .msg files, each in a message window */
+function openFiles(paths: string[]): void {
+  for (const p of paths)
+    void openMailFilePath(p).then(openMessageWindow, (e: Error) => {
+      log.warn('[files]', e.message)
+      dialog.showErrorBox("Letterwing couldn't open that message", e.message)
+    })
+}
 app.on('open-url', (e, url) => {
   e.preventDefault()
   if (app.isReady()) openMailto(url)
@@ -102,6 +122,11 @@ app.whenReady().then(() => {
     }
   })
   createWindow()
+  // Saved messages named on the command line (or double-clicked in a file manager)
+  openFiles([...mailFilesFromArgs(process.argv), ...waitingFiles.splice(0)])
+  // Starting with the computer: keep the login item pointing at this copy (an AppImage may have moved)
+  const startAt = store.getSettings().startAtLogin
+  if (startAt !== 'off' && !captureMode) void applyAutostart(startAt).catch(() => {})
   calendar.init(send, showWindow)
   if (!captureMode)
     createTray({

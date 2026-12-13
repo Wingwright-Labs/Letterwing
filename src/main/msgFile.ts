@@ -57,7 +57,8 @@ const people = (a: AddressObject | AddressObject[] | undefined): MsgPerson[] =>
 
 /** What a .msg needs, from a parsed message */
 export function msgInputFrom(p: ParsedMail, read: boolean): MsgInput {
-  const imp = String(p.headers.get('importance') ?? p.headers.get('x-priority') ?? '').toLowerCase()
+  // mailparser files Importance / X-Priority / X-MSMail-Priority under "priority" (high, normal or low)
+  const imp = String(p.headers.get('priority') ?? p.headers.get('importance') ?? p.headers.get('x-priority') ?? '').toLowerCase()
   const refs = p.references ? (Array.isArray(p.references) ? p.references.join(' ') : p.references) : undefined
   return {
     subject: p.subject ?? '',
@@ -207,3 +208,172 @@ export function buildMsg(m: MsgInput): Buffer {
 
   return Buffer.from(CFB.write(cfb, { type: 'buffer' }) as Uint8Array)
 }
+
+// Reading .msg files: opened from disk, or attached to a mail. They become a MIME message (msgToMime), so they're
+// shown, forwarded and saved like any other mail.
+
+const PT_STRING8 = 0x001e
+const PT_OBJECT = 0x000d
+
+/** A .msg file starts with the compound-file signature */
+export const isMsgFile = (data: Buffer): boolean => data.length > 8 && data.subarray(0, 8).equals(Buffer.from('d0cf11e0a1b11ae1', 'hex'))
+
+/** One storage (the message, a recipient, an attachment, or an attached message) and its properties */
+class Storage {
+  constructor(
+    readonly streams: Map<string, Buffer>,
+    readonly dir: string
+  ) {}
+  private stream(id: number, type: number): Buffer | undefined {
+    return this.streams.get(`${this.dir}__substg1.0_${hex(id, 4)}${hex(type, 4)}`)
+  }
+  str(...ids: number[]): string {
+    for (const id of ids) {
+      const u = this.stream(id, PT_UNICODE)
+      if (u) return u.toString('utf16le').replace(/\0+$/, '')
+      const a = this.stream(id, PT_STRING8)
+      if (a) return decode8(a).replace(/\0+$/, '')
+    }
+    return ''
+  }
+  bin(id: number): Buffer | undefined {
+    return this.stream(id, PT_BINARY)
+  }
+  /** Fixed-size values (numbers, booleans, times) sit in the properties stream, after a header */
+  fixed(id: number, headerSize: number): Buffer | undefined {
+    const props = this.streams.get(`${this.dir}__properties_version1.0`)
+    if (!props) return undefined
+    for (let at = headerSize; at + 16 <= props.length; at += 16) if (props.readUInt32LE(at) >>> 16 === id) return props.subarray(at + 8, at + 16)
+    return undefined
+  }
+  /** Sub-storages: recipients, attachments, or an attached message's own */
+  children(prefix: string): Storage[] {
+    const names = new Set<string>()
+    for (const path of this.streams.keys()) {
+      if (!path.startsWith(this.dir + prefix)) continue
+      names.add(path.slice(this.dir.length).split('/')[0])
+    }
+    return [...names].sort().map((n) => new Storage(this.streams, `${this.dir}${n}/`))
+  }
+  has(sub: string): boolean {
+    for (const path of this.streams.keys()) if (path.startsWith(this.dir + sub)) return true
+    return false
+  }
+}
+
+/** 8-bit strings: UTF-8 when they are, else Windows-1252 (close enough to Latin-1 for names and subjects) */
+function decode8(b: Buffer): string {
+  const s = b.toString('utf8')
+  return s.includes('\ufffd') ? b.toString('latin1') : s
+}
+
+const smtpOnly = (s: string) => (/^[^@\s]+@[^@\s]+$/.test(s) ? s : '')
+
+function readStorage(s: Storage, top: boolean): MsgInput {
+  const headerSize = top ? 32 : 24
+  const timeAt = (id: number): Date | null => {
+    const v = s.fixed(id, headerSize)
+    if (!v) return null
+    const ms = Number(v.readBigUInt64LE(0) / 10000n) - 11644473600000
+    return ms > 0 ? new Date(ms) : null
+  }
+  const imp = s.fixed(0x0017, headerSize)?.readInt32LE(0)
+  const people = (kind: number) =>
+    s
+      .children('__recip_version1.0_#')
+      .filter((r) => (r.fixed(0x0c15, 8)?.readInt32LE(0) ?? 1) === kind)
+      .map((r) => {
+        const address = smtpOnly(r.str(0x39fe)) || smtpOnly(r.str(0x3003))
+        return { name: r.str(0x3001) || address, address }
+      })
+      .filter((p) => p.address)
+  const fromAddress = smtpOnly(s.str(0x5d01)) || smtpOnly(s.str(0x0c1f)) || smtpOnly(s.str(0x5d02)) || smtpOnly(s.str(0x0065))
+  const fromName = s.str(0x0c1a, 0x0042) || fromAddress
+  const html = s.bin(0x1013)?.toString('utf8') ?? (s.str(0x1013) || null)
+  const attachments = s.children('__attach_version1.0_#').flatMap((a) => {
+    const name = a.str(0x3707, 0x3704, 0x3001)
+    const inline = a.fixed(0x7ffe, 8)?.readUInt16LE(0) === 1
+    const contentId = a.str(0x3712) || undefined
+    const data = a.bin(0x3701)
+    if (data) return [{ filename: name || 'attachment', contentType: a.str(0x370e) || 'application/octet-stream', content: data, contentId, inline }]
+    // An attached Outlook message: kept as a mail file of its own (opens in Letterwing too)
+    const sub = `__substg1.0_${hex(0x3701, 4)}${hex(PT_OBJECT, 4)}/`
+    if (a.has(sub)) {
+      const inner = readStorage(new Storage(a.streams, a.dir + sub), false)
+      return [{ filename: `${(name || inner.subject || 'message').replace(/\.msg$/i, '')}.eml`, contentType: 'message/rfc822', content: msgMimeSync(inner), inline: false }]
+    }
+    return []
+  })
+  return {
+    subject: s.str(0x0037),
+    from: fromAddress ? { name: fromName, address: fromAddress } : null,
+    to: people(1),
+    cc: people(2),
+    bcc: people(3),
+    date: timeAt(0x0039) ?? timeAt(0x0e06),
+    messageId: s.str(0x1035) || undefined,
+    inReplyTo: s.str(0x1042) || undefined,
+    references: s.str(0x1039) || undefined,
+    headers: s.str(0x007d),
+    text: s.str(0x1000),
+    html,
+    importance: imp === 2 ? 'high' : imp === 0 ? 'low' : 'normal',
+    read: true,
+    attachments
+  }
+}
+
+/** The message in a .msg file. Bodies stored only as RTF (no HTML or text) aren't read: those show as empty. */
+export function readMsg(data: Buffer): MsgInput {
+  if (!isMsgFile(data)) throw new Error("That isn't an Outlook message file.")
+  const cfb = CFB.read(data, { type: 'buffer' })
+  const streams = new Map<string, Buffer>()
+  cfb.FullPaths.forEach((path, i) => {
+    const e = cfb.FileIndex[i]
+    // Paths start with the root's own name ("Root Entry/"): keep them from the first slash
+    if (e.type === 2 && e.content) streams.set(path.slice(path.indexOf('/')), Buffer.from(e.content as Uint8Array))
+  })
+  return readStorage(new Storage(streams, '/'), true)
+}
+
+/** A plain MIME message from what a .msg held (attached messages inside are built the same way) */
+function msgMimeSync(m: MsgInput): Buffer {
+  const addr = (p: MsgPerson) => (p.name && p.name !== p.address ? `"${p.name.replace(/["\\]/g, '')}" <${p.address}>` : p.address)
+  const boundary = `lw-${Math.random().toString(36).slice(2)}`
+  const b64 = (b: Buffer) => b.toString('base64').replace(/.{76}/g, '$&\r\n')
+  const word = (s: string) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${Buffer.from(s).toString('base64')}?=`)
+  const head = [
+    m.from ? `From: ${word(addr(m.from))}` : '',
+    m.to.length ? `To: ${word(m.to.map(addr).join(', '))}` : '',
+    m.cc.length ? `Cc: ${word(m.cc.map(addr).join(', '))}` : '',
+    `Subject: ${word(m.subject)}`,
+    m.date ? `Date: ${m.date.toUTCString().replace('GMT', '+0000')}` : '',
+    m.messageId ? `Message-ID: ${m.messageId}` : '',
+    m.inReplyTo ? `In-Reply-To: ${m.inReplyTo}` : '',
+    m.references ? `References: ${m.references}` : '',
+    m.importance === 'high' ? 'Importance: high' : m.importance === 'low' ? 'Importance: low' : '',
+    'MIME-Version: 1.0',
+    `Content-Type: multipart/mixed; boundary="${boundary}"`
+  ].filter(Boolean)
+  const parts: string[] = []
+  const alt = `${boundary}-alt`
+  parts.push(
+    `Content-Type: multipart/alternative; boundary="${alt}"\r\n\r\n` +
+      `--${alt}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64(Buffer.from(m.text, 'utf8'))}\r\n` +
+      (m.html ? `--${alt}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64(Buffer.from(m.html, 'utf8'))}\r\n` : '') +
+      `--${alt}--`
+  )
+  for (const a of m.attachments) {
+    const name = a.filename.replace(/["\\\r\n]/g, '_')
+    const type = /^[\w.+-]+\/[\w.+-]+$/.test(a.contentType) ? a.contentType : 'application/octet-stream'
+    parts.push(
+      `Content-Type: ${type}; name="${word(name)}"\r\n` +
+        `Content-Disposition: ${a.inline ? 'inline' : 'attachment'}; filename="${word(name)}"\r\n` +
+        (a.contentId ? `Content-ID: <${a.contentId.replace(/[<>\r\n]/g, '')}>\r\n` : '') +
+        `Content-Transfer-Encoding: base64\r\n\r\n${b64(a.content)}`
+    )
+  }
+  return Buffer.from(`${head.join('\r\n')}\r\n\r\n${parts.map((p) => `--${boundary}\r\n${p}\r\n`).join('')}--${boundary}--\r\n`, 'utf8')
+}
+
+export const msgToMime = (m: MsgInput): Buffer => msgMimeSync(m)

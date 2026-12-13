@@ -23,6 +23,8 @@
   </categories>
   <provides>
     <mediatype>x-scheme-handler/mailto</mediatype>
+    <mediatype>message/rfc822</mediatype>
+    <mediatype>application/vnd.ms-outlook</mediatype>
   </provides>
   <content_rating type="oars-1.1"/>
 </component>

@@ -1,6 +1,7 @@
 import { app, BrowserWindow, clipboard, dialog, Menu, nativeTheme, shell, type MenuItemConstructorOptions } from 'electron'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import type { MenuItem } from '@shared/api'
 import * as db from './db'
 import * as store from './store'
@@ -12,10 +13,15 @@ import { keepWindowState, loadWindowState } from './windowState'
 import { openLink } from './links'
 import { captureMode, devServerUrl, runCapture, captureMenuPick } from './devcapture'
 import { log } from './log'
+import { startedHidden } from './autostart'
+import { fileMessage, isFileKey } from './mailFiles'
+import { ZOOM_STEPS } from '@shared/zoom'
 
 /** The main window, message windows, native menus, mail links and closing */
 
 let win: BrowserWindow | null = null
+/** The main window has been on screen (a later window, after closing it, always shows) */
+let shownOnce = false
 /** The main window, when it's open */
 export const mainWindow = (): BrowserWindow | null => win
 /** True once the user really quits (tray menu, Cmd+Q), so closing the window can hide it instead */
@@ -52,14 +58,25 @@ export function createWindow(): void {
   if (captureMode) win.webContents.once('did-finish-load', () => void runCapture(win!))
   else
     win.once('ready-to-show', () => {
+      // Started with the computer "in the tray": stay hidden until opened from there (no tray: start minimised)
+      if (startedHidden() && !shownOnce) {
+        if (!hasTray()) {
+          win?.showInactive()
+          win?.minimize()
+        }
+        return
+      }
       if (last?.maximized) win?.maximize()
       win?.show()
     })
+  win.once('show', () => (shownOnce = true))
+  keepZoom(win)
   if (!captureMode) keepWindowState(win)
   guardWindow(win)
   win.webContents.on('before-input-event', (_e, input) => {
     if (input.type !== 'keyDown') return
     if (input.key === 'F12' && !app.isPackaged) win?.webContents.toggleDevTools()
+    else if (zoomKey(input)) _e.preventDefault()
     // Keys typed while focus is inside the sandboxed mail frame never reach the app's own document.
     // Forward them; the renderer only acts on these when the mail frame actually has focus.
     else send('key:forward', { key: input.key, code: input.code, ctrlKey: input.control, altKey: input.alt, shiftKey: input.shift, metaKey: input.meta })
@@ -88,6 +105,34 @@ export function createWindow(): void {
   })
   if (devServerUrl) win.loadURL(devServerUrl)
   else win.loadFile(join(__dirname, '../renderer/index.html'))
+}
+
+/**
+ * Zoom (Settings → Appearance, or Ctrl + / Ctrl − / Ctrl 0 in any Letterwing window): the same for every window,
+ * kept between runs.
+ */
+function keepZoom(w: BrowserWindow): void {
+  w.webContents.on('did-finish-load', () => w.webContents.setZoomFactor(store.getSettings().zoom / 100))
+}
+export function applyZoom(): void {
+  const factor = store.getSettings().zoom / 100
+  for (const w of [win, ...popouts.values()]) if (w && !w.isDestroyed()) w.webContents.setZoomFactor(factor)
+}
+/** Ctrl and plus, minus or 0: changes the zoom and says so; true when it was one of those */
+function zoomKey(input: Electron.Input): boolean {
+  if (!(input.control || input.meta) || input.alt) return false
+  const now = store.getSettings().zoom
+  let next: number
+  if (input.key === '=' || input.key === '+') next = ZOOM_STEPS.find((z) => z > now) ?? now
+  else if (input.key === '-' || input.key === '_') next = [...ZOOM_STEPS].reverse().find((z) => z < now) ?? now
+  else if (input.key === '0' && !input.shift) next = 100
+  else return false
+  if (next !== now) {
+    store.saveSettings({ zoom: next })
+    applyZoom()
+  }
+  for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('zoom:changed', { zoom: next })
+  return true
 }
 
 /** Every window: links open in the browser, never inside the app; right-click menus for text, links and spelling */
@@ -152,7 +197,7 @@ export const popouts = new Map<string, BrowserWindow>()
 export function openMessageWindow(key: string): void {
   const open = popouts.get(key)
   if (open && !open.isDestroyed()) return open.focus()
-  const m = db.getMessage(key)
+  const m = isFileKey(key) ? fileMessage(key)?.summary : db.getMessage(key)
   const w = new BrowserWindow({
     width: 980,
     height: 860,
@@ -169,12 +214,59 @@ export function openMessageWindow(key: string): void {
   if (!captureMode) w.once('ready-to-show', () => w.show())
   w.on('closed', () => popouts.delete(key))
   guardWindow(w)
-  w.webContents.on('before-input-event', (_e, input) => {
-    if (input.type === 'keyDown' && input.key === 'F12' && !app.isPackaged) w.webContents.toggleDevTools()
+  keepZoom(w)
+  w.webContents.on('before-input-event', (e, input) => {
+    if (input.type !== 'keyDown') return
+    if (input.key === 'F12' && !app.isPackaged) w.webContents.toggleDevTools()
+    else if (zoomKey(input)) e.preventDefault()
   })
   if (devServerUrl) void w.loadURL(`${devServerUrl}?popout=${encodeURIComponent(key)}`)
   else void w.loadFile(join(__dirname, '../renderer/index.html'), { query: { popout: key } })
 }
+
+/**
+ * A PDF attachment in a window of its own, in Chromium's PDF viewer. It has its own in-memory session and no
+ * access to Letterwing: links in the PDF open in the browser, as links in mail do.
+ */
+export function openPdfWindow(path: string, filename: string): void {
+  const w = new BrowserWindow({
+    width: 900,
+    height: 1000,
+    minWidth: 360,
+    minHeight: 300,
+    show: false,
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0b0d12' : '#ffffff',
+    title: `${filename} · Letterwing`,
+    autoHideMenuBar: true,
+    ...(process.platform === 'linux' && iconPath(256) ? { icon: iconPath(256) } : {}),
+    webPreferences: { plugins: true, sandbox: true, contextIsolation: true, nodeIntegration: false, partition: 'letterwing-preview', spellcheck: false, offscreen: captureMode, devTools: !app.isPackaged }
+  })
+  const url = pathToFileURL(path).href
+  w.webContents.setWindowOpenHandler(({ url }) => {
+    void openLink(url)
+    return { action: 'deny' }
+  })
+  w.webContents.on('will-navigate', (e, to) => {
+    if (to.split('#')[0] === url) return
+    e.preventDefault()
+    void openLink(to)
+  })
+  // The viewer keeps its title as the file's name
+  w.on('page-title-updated', (e) => e.preventDefault())
+  w.webContents.on('before-input-event', (e, input) => {
+    if (input.type !== 'keyDown') return
+    if (input.key === 'Escape' || ((input.control || input.meta) && input.key.toLowerCase() === 'w')) {
+      e.preventDefault()
+      w.close()
+    }
+  })
+  if (!captureMode) w.once('ready-to-show', () => w.show())
+  previews.add(w)
+  w.on('closed', () => previews.delete(w))
+  void w.loadURL(url)
+}
+/** Open PDF windows (the screen tests look at them) */
+export const previews = new Set<BrowserWindow>()
 
 /** The window that made the current API call, so menus and dialogs open over it (a message window or the main one) */
 export const caller = new AsyncLocalStorage<BrowserWindow>()

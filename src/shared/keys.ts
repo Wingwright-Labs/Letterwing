@@ -34,6 +34,7 @@ export type ActionId =
   | 'clearSearch'
   | 'goInbox'
   | 'syncAll'
+  | 'openFile'
   | 'openSettings'
   | 'addAccount'
   | 'loadImages'
@@ -104,6 +105,7 @@ export const ACTIONS: ActionInfo[] = [
   { id: 'goToMail', label: 'Switch to Mail', group: 'App', whileTyping: true },
   { id: 'goToCalendar', label: 'Switch to Calendar', group: 'App', whileTyping: true },
   { id: 'syncAll', label: 'Send / receive all', group: 'App', whileTyping: true },
+  { id: 'openFile', label: 'Open a saved message (.eml, .msg)', group: 'App' },
   { id: 'openSettings', label: 'Settings', group: 'App' },
   { id: 'addAccount', label: 'Add account', group: 'App' }
 ]
@@ -143,6 +145,7 @@ export const PRESETS: Record<'classic' | 'singlekey', { name: string; keys: Keym
       search: ['Ctrl+E', 'F3'],
       clearSearch: ['Escape'],
       syncAll: ['F9'],
+      openFile: ['Ctrl+Shift+O'],
       openSettings: [],
       addAccount: [],
       goToMail: ['Ctrl+1'],
@@ -189,6 +192,7 @@ export const PRESETS: Record<'classic' | 'singlekey', { name: string; keys: Keym
       search: ['/'],
       clearSearch: ['Escape'],
       syncAll: [],
+      openFile: ['Ctrl+Shift+O'],
       openSettings: ['G S'],
       addAccount: [],
       goToMail: ['G M'],

@@ -9,6 +9,7 @@ import { attachablePath } from './attachments'
 import { compile } from './compose'
 import type { AttachmentData } from './connectors/types'
 import * as db from './db'
+import { fileAttachment, isFileKey } from './mailFiles'
 import { isConnectionError } from './outbox'
 import * as pending from './pending'
 import * as store from './store'
@@ -150,6 +151,7 @@ export async function tempFile(filename: string, content: Buffer): Promise<strin
 export const safeName = (name: string): string => basename(name).replace(/[/\\:*?"<>|\u0000-\u001f]/g, '_').slice(0, 200) || 'attachment'
 
 export async function fetchAttachment(key: string, attachmentId: string): Promise<AttachmentData> {
+  if (isFileKey(key)) return fileAttachment(key, attachmentId)
   const m = db.getMessage(key)
   if (!m) throw new Error('That message is no longer here')
   return sync.connector(account(m.accountId)).fetchAttachment(m.folderId, m.remoteId, attachmentId)

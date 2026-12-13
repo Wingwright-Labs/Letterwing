@@ -143,6 +143,8 @@ export interface MessageBody {
   unsubscribe?: Unsubscribe
   /** Signed and/or encrypted with S/MIME */
   smime?: SmimeInfo
+  /** Opened from a saved .eml or .msg file (this is its name), not from a mailbox */
+  fromFile?: string
 }
 
 /** An S/MIME certificate, as Settings shows it */
@@ -374,7 +376,7 @@ export interface Settings {
   senderSounds: { match: string; sound: string }[]
   /** 0 to 100, for Letterwing's own sounds (the system sound follows the desktop's volume) */
   soundVolume: number
-  /** No sounds between these hours (0 to 24); notifications still show */
+  /** No sounds and no new-mail alerts between these hours (0 to 24); reminders still show, silently */
   quietHours: { on: boolean; start: number; end: number }
   /** Play sounds while Letterwing is the window in front */
   soundWhenFocused: boolean
@@ -408,6 +410,12 @@ export interface Settings {
   unreadBadge: boolean
   /** What the window's close button does. 'tray' needs a tray; without one it quits. (closeToTray: false from older versions means 'quit') */
   closeAction: 'tray' | 'minimize' | 'quit' | 'ask'
+  /** Start Letterwing when you log in: not at all, with its window open, or quietly in the tray */
+  startAtLogin: 'off' | 'open' | 'tray'
+  /** The whole window's zoom, in percent (Ctrl + / Ctrl − / Ctrl 0) */
+  zoom: number
+  /** The text of messages being read, in percent of the sender's size */
+  readingTextSize: number
   /** Minutes before an event to show a reminder; 0 turns reminders off */
   reminderMinutes: number
   /** Minutes between background syncs */

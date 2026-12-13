@@ -142,7 +142,7 @@ export function flushOutbox(force = false, only?: string): Promise<void> {
       send('outbox:changed', {})
     }
     if (sentCount && Notification.isSupported())
-      showNotification({ title: 'Letterwing', body: sentCount === 1 ? 'A message from your Outbox was sent.' : `${sentCount} messages from your Outbox were sent.` })
+      showNotification({ title: 'Letterwing', body: sentCount === 1 ? 'A message from your Outbox was sent.' : `${sentCount} messages from your Outbox were sent.` }, undefined, 'mail')
   })().finally(() => (flushing = null))
   return flushing
 }
@@ -173,7 +173,8 @@ export function notifyNewMail(acc: Account, messages: MessageSummary[]): void {
     () => {
       showWindow()
       send('open:message', { key: newest.key })
-    }
+    },
+    'mail'
   )
 }
 
@@ -202,7 +203,8 @@ export function notifyRuleMail(acc: Account, folderId: string, messages: Message
     () => {
       showWindow()
       send('open:message', { key: newest.key })
-    }
+    },
+    'mail'
   )
 }
 

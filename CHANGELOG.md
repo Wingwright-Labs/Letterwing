@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.45
+
+**New**
+- **Preview attachments without another app**: click a picture and it opens over the window, fitted to it. Click it for full size, use ← and → for the message's other pictures, and *Esc* to close. A PDF opens in its own Letterwing window with a page list, zoom, rotate and print. Other files open in their app as before, and right-click → *Open with another app* still does that for pictures and PDFs too. Programs and scripts still never open with one click.
+- **Open saved emails (.eml) and Outlook messages (.msg)**: double-click one in your file manager (choose Letterwing in *Open with*), run `letterwing message.eml`, drop it on the window, or press *Ctrl+Shift+O*. Each opens in its own window, marked as opened from a file, where you can read it, see its attachments, print it, reply and forward. Mail attached to mail (an .eml or .msg attachment) opens the same way. A file isn't in any mailbox, so there's no Delete, Move or Flag, and Letterwing says it can't check who really sent it.
+- **Zoom**: *Ctrl +* and *Ctrl −* make everything bigger or smaller in every Letterwing window, and *Ctrl 0* goes back to 100%. It's kept between runs, and Settings → Appearance → *Zoom* sets it too.
+- **Text size when reading**: Settings → Reading makes the emails you read bigger or smaller (80% to 200%), pictures included, without changing the rest of the window.
+- **Start with the computer**: Settings → Notifications → *Start with the computer*: not at all, with the window open, or quietly in the tray. On Linux it uses ~/.config/autostart, which KDE, GNOME, Xfce and most desktops follow. Under Hyprland or Sway, add `letterwing --hidden` to your own startup instead.
+- **Quiet hours silence new-mail alerts too**: during quiet hours (Settings → Sounds) there are no new-mail pop-ups as well as no sounds. Reminders, follow-ups and snoozed mail still show, silently.
+
+**Fixes**
+- A message saved as an Outlook file (.msg) keeps its high or low importance. Before, it was always saved as normal.
+
 ## 0.1.44
 
 **New**

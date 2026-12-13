@@ -5,7 +5,7 @@ import { basename, join } from 'node:path'
 import { detectMimeType } from 'nodemailer/lib/mime-funcs'
 import type { Api } from '@shared/api'
 import { type Account, type MessageBody } from '@shared/types'
-import { isRunnable, markFromInternet } from './attachments'
+import { attachablePath, isRunnable, markFromInternet } from './attachments'
 import { connectorFor } from './connectors'
 import type { RemoteSummary } from './connectors/types'
 import * as db from './db'
@@ -28,7 +28,10 @@ import * as sounds from './sounds'
 import { openLink, teamsApps } from './links'
 import { checkForUpdates, getUpdateStatus, installUpdate, openReleasePage, showUpdateFile } from './updater'
 import { captureConfirm, captureMode } from './devcapture'
-import { applyTheme, here, mainWindow, openMessageWindow, send, showMenu, showWindow, takePendingMailto } from './windows'
+import { applyTheme, applyZoom, here, mainWindow, openMessageWindow, openPdfWindow, send, showMenu, showWindow, takePendingMailto } from './windows'
+import { applyAutostart } from './autostart'
+import { fileMessage, isFileKey, isMailFileName, openMailData, openMailFilePath } from './mailFiles'
+import { imageType, previewKind } from '@shared/preview'
 import { account, compiled, deliver, editableFolder, fetchAttachment, fromPath, groupByFolder, materialise, movePrefs, refreshFolders, relocate, reportOrMove, reportPlan, safeName, searchWhere, tempFile, withFlags, withSecurity } from './mail'
 import { saveMessages } from './saveMail'
 import { checkReminders, dropServerDraft, flushOutbox, flushing, playSound, prefetchBodies, snoozedFolder, wakeForScheduled } from './background'
@@ -51,6 +54,16 @@ function followFolder(accountId: string, folderId: string, parentId: string | nu
   const child = db.listFolders(accountId).find((f) => f.parentId === after.id)
   const sep = child ? child.id.charAt(after.id.length) : null
   movePrefs(accountId, (id) => (id === folderId ? after.id : sep && id.startsWith(folderId + sep) ? after.id + id.slice(folderId.length) : id))
+}
+
+const OPEN_MAIL: Electron.OpenDialogOptions = {
+  title: 'Open a saved message',
+  defaultPath: app.getPath('documents'),
+  properties: ['openFile', 'multiSelections'],
+  filters: [
+    { name: 'Email messages', extensions: ['eml', 'msg'] },
+    { name: 'All files', extensions: ['*'] }
+  ]
 }
 
 export const api: Api = {
@@ -80,6 +93,8 @@ export const api: Api = {
     const s = store.saveSettings(patch)
     if (patch.encryptMail !== undefined) applyMailEncryption()
     if (patch.theme) applyTheme()
+    if (patch.zoom) applyZoom()
+    if (patch.startAtLogin) await applyAutostart(s.startAtLogin)
     if (patch.syncInterval) sync.schedule(s.syncInterval)
     if (patch.keepMail) sync.keepMailChanged()
     if (patch.offlineDays) void prefetchBodies()
@@ -295,9 +310,11 @@ export const api: Api = {
     return sync.loadOlder(account(accountId), folderId)
   },
   async getThread(key) {
+    if (isFileKey(key)) return [fileMessage(key)?.summary].filter((m) => !!m)
     return db.thread(key)
   },
   async getMessage(key) {
+    if (isFileKey(key)) return fileMessage(key)?.summary ?? null
     return db.getMessage(key)
   },
   async popOut(key) {
@@ -337,6 +354,11 @@ export const api: Api = {
     return { messages: db.search(where.q, limit, where), failed }
   },
   async getBody(key) {
+    if (isFileKey(key)) {
+      const f = fileMessage(key)
+      if (!f) throw new Error('That file is no longer open.')
+      return f.body
+    }
     const m = db.getMessage(key)
     const cached = db.getCachedBody(key)
     if (cached) return withSecurity(cached, m)
@@ -489,6 +511,42 @@ export const api: Api = {
     await markFromInternet(path)
     const err = await shell.openPath(path)
     if (err) throw new Error(err)
+  },
+  async previewAttachment(key, attachmentId) {
+    const a = await fetchAttachment(key, attachmentId)
+    const kind = previewKind(a.filename, a.contentType)
+    if (kind === 'image') {
+      if (a.content.length > 50 * 1024 * 1024) return null
+      return { kind, dataUrl: `data:${imageType(a.filename, a.contentType)};base64,${a.content.toString('base64')}` }
+    }
+    if (kind === 'pdf') {
+      // Only a real PDF goes to the PDF viewer: anything else opens (with the usual care) in another app
+      if (!a.content.subarray(0, 1024).includes('%PDF-')) return null
+      openPdfWindow(await tempFile(a.filename, a.content), a.filename)
+      return { kind: 'window' }
+    }
+    if (kind === 'message') {
+      openMessageWindow(await openMailData(a.content, a.filename))
+      return { kind: 'window' }
+    }
+    return null
+  },
+  async openMailFiles(paths) {
+    let list = paths ?? []
+    if (!paths) {
+      const over = here()
+      const r = await (over ? dialog.showOpenDialog(over, OPEN_MAIL) : dialog.showOpenDialog(OPEN_MAIL))
+      if (r.canceled) return 0
+      list = r.filePaths
+    }
+    let n = 0
+    for (const p of list) {
+      // Paths from the window: only mail files, and never Letterwing's own data
+      if (!isMailFileName(p)) throw new Error(`"${p.split(/[\\/]/).pop()}" isn't a saved email (.eml or .msg).`)
+      openMessageWindow(await openMailFilePath(await attachablePath(p, app.getPath('userData'))))
+      n++
+    }
+    return n
   },
   saveMessages: (keys, format) => saveMessages(keys, format),
   async saveAttachment(key, attachmentId) {

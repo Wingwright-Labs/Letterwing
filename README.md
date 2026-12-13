@@ -90,13 +90,13 @@ Shipped so far (see [CHANGELOG.md](CHANGELOG.md) for the details of each release
       out-of-office replies
 - [x] **Calendar:** Microsoft 365, CalDAV and ICS subscriptions; day, work week, week and month views; create, edit,
       drag to move and resize, invitations with Accept / Tentative / Decline, Teams meetings, reminders
+- [x] **Comfort:** attachment preview (pictures and PDFs), opening saved .eml and .msg files, zoom and a reading
+      text size, start with the computer, quiet hours for sounds and new-mail alerts
 - [x] **Diagnostics:** a log file and *Save diagnostics…* for bug reports
 
 Next:
 
-- [ ] **Daily comfort:** attachment preview, zoom and reading text size, start with the computer, quiet hours for
-      pop-up alerts too, opening .eml files, writing in a separate window, several signatures per account, saved
-      searches, pin and mute
+- [ ] **Daily comfort:** writing in a separate window, several signatures per account, saved searches, pin and mute
 - [ ] **Easier updates:** an apt repository for Debian and Ubuntu
 - [ ] **Richer rules:** categorise, flag, forward, importance, size and "except when"
 - [ ] **Directory and contacts:** colleague lookup while addressing mail, an address book and contact groups
