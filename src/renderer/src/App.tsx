@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ACTIONS, effectiveKeymap, type ActionId } from '@shared/keys'
 import type { MenuItem } from '@shared/api'
-import type { Category, MailtoRequest, OutboxItem } from '@shared/types'
+import type { Category, MailtoRequest, OutboxItem, SavedSearch } from '@shared/types'
 import {
   type Account,
   type Folder,
@@ -107,7 +107,7 @@ export function App() {
   const [lookPreview, setLookPreview] = useState<Partial<Settings> | null>(null)
   const [ruleDraft, setRuleDraft] = useState<RuleDraft | undefined>(undefined)
   const [colorPick, setColorPick] = useState<{ title: string; initial?: string; onPick(color: string): void } | null>(null)
-  const [prompt, setPrompt] = useState<{ title: string; label: string; initial?: string; ok: string; onSubmit(v: string): Promise<void> } | null>(null)
+  const [prompt, setPrompt] = useState<{ title: string; label: string; initial?: string; ok: string; suggested?: boolean; onSubmit(v: string): Promise<void> } | null>(null)
   // `parked`: set (to the subject) while the draft steps aside so you can read other mail
   const [compose, setCompose] = useState<{ initial: Outgoing; id: number; parked?: string } | null>(null)
   const writing = !!compose && compose.parked === undefined
@@ -120,6 +120,8 @@ export function App() {
   const calRef = useRef<CalendarHandle>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   const composeRef = useRef<ComposeHandle>(null)
+  /** Mail sent from a writing window of its own: shown here as if sent from this window */
+  const afterSentRef = useRef<((r: { result: 'sent' | 'queued' | 'scheduled'; id?: string; sendAt?: number }, later: boolean) => void) | null>(null)
   const anchor = useRef<string | null>(null)
   const shown = useRef(0)
   shown.current = messages.length
@@ -227,8 +229,9 @@ export function App() {
     if (loadingMore || !hasMore || query.trim() || !messages.length) return
     setLoadingMore(true)
     try {
-      const last = messages[messages.length - 1]
-      const cursor = { date: last.date, key: last.key }
+      // Pinned mail sits on top out of date order: carry on from the last one that isn't
+      const last = [...messages].reverse().find((m) => !m.pinned)
+      const cursor = last ? { date: last.date, key: last.key } : undefined
       let more = await api.listMessages(view.accountId, view.folderId, PAGE, cursor)
       if (more.length < PAGE) {
         // The cache has run out: fetch older mail from the server(s), then read again
@@ -281,6 +284,10 @@ export function App() {
       setMode('calendar')
       setTimeout(() => calRef.current?.open((p as { key: string }).key), 0)
     })
+    const offSent = on('compose:sent', (p) => {
+      const { result, later } = p as { result: { result: 'sent' | 'queued' | 'scheduled'; id?: string; sendAt?: number }; later: boolean }
+      afterSentRef.current?.(result, later)
+    })
     const offFrom = on('compose:from', (p) => {
       const { kind, key } = p as { kind: ReplyKind; key: string }
       setMode('mail')
@@ -305,6 +312,7 @@ export function App() {
       offError()
       offZoom()
       offFrom()
+      offSent()
       offSound()
       offOpen()
       offEvent()
@@ -492,9 +500,76 @@ export function App() {
   }
 
   const startCompose = async (out: Outgoing) => {
+    if (settings?.composeInWindow) return void api.openComposeWindow(out).catch(fail)
     // Opening another message: save the one being written first
     await composeRef.current?.flush()
     setCompose({ initial: out, id: Date.now() })
+  }
+  /** ☆ Save by the search box: keep the search in the folder list (searching all mail) */
+  const saveSearch = () => {
+    const q = query.trim()
+    setPrompt({
+      title: 'Save this search',
+      label: 'Name in the folder list',
+      initial: q.length > 40 ? `${q.slice(0, 40)}…` : q,
+      suggested: true,
+      ok: 'Save',
+      onSubmit: async (name) => {
+        const list = [...(settings?.savedSearches ?? []), { id: crypto.randomUUID(), name: name.trim() || q, query: q }]
+        setSettings(await api.saveSettings({ savedSearches: list }))
+        setSearchScope('all')
+        setPrompt(null)
+        say(`Saved "${name.trim() || q}": it's in the folder list.`)
+      }
+    })
+  }
+  /** Right-click on a saved search */
+  const savedSearchMenu = async (e: React.MouseEvent, s: SavedSearch) => {
+    e.preventDefault()
+    const list = settings?.savedSearches ?? []
+    const i = list.findIndex((x) => x.id === s.id)
+    const pick = await api.showMenu([
+      { id: 'run', label: 'Search' },
+      { id: 'rename', label: 'Rename…' },
+      { id: 'update', label: 'Use the search in the box now', enabled: !!query.trim() && query.trim() !== s.query },
+      { type: 'separator' },
+      { id: 'up', label: 'Move up', enabled: i > 0 },
+      { id: 'down', label: 'Move down', enabled: i < list.length - 1 },
+      { type: 'separator' },
+      { id: 'delete', label: 'Delete' }
+    ])
+    const save = async (next: SavedSearch[]) => setSettings(await api.saveSettings({ savedSearches: next }))
+    if (pick === 'run') {
+      setSearchScope('all')
+      setQuery(s.query)
+    } else if (pick === 'rename')
+      setPrompt({
+        title: 'Rename saved search',
+        label: 'Name',
+        initial: s.name,
+        ok: 'Rename',
+        onSubmit: async (name) => {
+          await save(list.map((x) => (x.id === s.id ? { ...x, name: name.trim() || x.name } : x)))
+          setPrompt(null)
+        }
+      })
+    else if (pick === 'update') await save(list.map((x) => (x.id === s.id ? { ...x, query: query.trim() } : x)))
+    else if (pick === 'up' || pick === 'down') {
+      const next = [...list]
+      const j = pick === 'up' ? i - 1 : i + 1
+      ;[next[i], next[j]] = [next[j], next[i]]
+      await save(next)
+    } else if (pick === 'delete') await save(list.filter((x) => x.id !== s.id))
+  }
+
+  /** ⧉ in the editor: the mail (saved first) moves to a window of its own */
+  const popOutCompose = async () => {
+    const c = composeRef.current
+    if (!c) return
+    await c.flush()
+    const out = c.snapshot()
+    setCompose(null)
+    await api.openComposeWindow(out).catch(fail)
   }
 
   /** Clicking another message while writing: save the draft and step it aside, so the message shows */
@@ -737,27 +812,34 @@ export function App() {
       initial={compose.initial}
       accounts={accounts}
       onClose={() => setCompose(null)}
-      onSent={({ result, id, sendAt }, later) => {
+      onSent={(r, later) => {
         setCompose(null)
-        if (result === 'queued') return say("No connection right now: it's in the Outbox and will send itself when you're back online.")
-        if (result === 'sent' || !id || !sendAt) return say('Sent.')
-        const when = new Date(sendAt).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-        // Undo takes it back out of the Outbox and opens it again to change
-        const undo = {
-          label: 'Undo',
-          run: () =>
-            void api.unsendMessage(id).then((m) => {
-              if (m) startCompose(m)
-              else say('Too late: it was already sent.', true)
-            }, fail)
-        }
-        if (later) setNotice({ text: `Scheduled for ${when}. It waits in the Outbox until then.`, error: false, action: undo })
-        else setNotice({ text: 'Sending…', error: false, action: undo, ms: Math.max(1500, sendAt - Date.now()) })
+        afterSent(r, later)
       }}
+      onPopOut={() => void popOutCompose()}
       onStatus={say}
       hidden={!writing}
     />
   )
+
+  afterSentRef.current = afterSent
+  /** "Sent", or Undo while it waits in the Outbox: for mail written here or in a window of its own */
+  function afterSent({ result, id, sendAt }: { result: 'sent' | 'queued' | 'scheduled'; id?: string; sendAt?: number }, later: boolean) {
+    if (result === 'queued') return say("No connection right now: it's in the Outbox and will send itself when you're back online.")
+    if (result === 'sent' || !id || !sendAt) return say('Sent.')
+    const when = new Date(sendAt).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+    // Undo takes it back out of the Outbox and opens it again to change
+    const undo = {
+      label: 'Undo',
+      run: () =>
+        void api.unsendMessage(id).then((m) => {
+          if (m) startCompose(m)
+          else say('Too late: it was already sent.', true)
+        }, fail)
+    }
+    if (later) setNotice({ text: `Scheduled for ${when}. It waits in the Outbox until then.`, error: false, action: undo })
+    else setNotice({ text: 'Sending…', error: false, action: undo, ms: Math.max(1500, sendAt - Date.now()) })
+  }
 
   /** Saved .eml / .msg files: picked (Ctrl+Shift+O) or dropped on the window; each opens in its own window */
   const openSavedMessages = async (paths?: string[]) => {
@@ -820,6 +902,7 @@ export function App() {
               onScope={setSearchScope}
               folderName={view.accountId && !view.folderId.startsWith('*') ? (folders[view.accountId]?.find((f) => f.id === view.folderId)?.name ?? null) : null}
               accounts={accounts}
+              onSave={settings.savedSearches.some((s) => s.query.trim() === query.trim()) ? undefined : saveSearch}
             />
           </>
         )}
@@ -948,6 +1031,14 @@ export function App() {
           onUnifiedMenu={(e) => void unifiedMenu(e)}
           onReorder={(where, moved, target) => void reorderFolder(where, moved, target).catch(fail)}
           onMoveInto={(a, f, parent) => void moveFolderInto(a, f, parent).catch(fail)}
+          savedSearches={settings.savedSearches}
+          activeQuery={searchScope === 'all' ? query : ''}
+          onSavedSearch={(s) => {
+            setDrawer(false)
+            setSearchScope('all')
+            setQuery(s.query)
+          }}
+          onSavedSearchMenu={(e, s) => void savedSearchMenu(e, s)}
           onFavourite={(a, f, on) => {
             const last = Math.max(0, ...Object.values(settings.folderPrefs).map((p) => p.favourite ?? 0))
             void setFolderPref(a, f, { favourite: on ? last + 1 : undefined })

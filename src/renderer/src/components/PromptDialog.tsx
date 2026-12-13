@@ -5,13 +5,15 @@ interface Props {
   label: string
   initial?: string
   ok: string
+  /** The starting text is a suggestion that can be kept as it is (otherwise it must be changed, as in Rename) */
+  suggested?: boolean
   /** Throwing keeps the dialog open and shows the error, so a refused name can be fixed */
   onSubmit(value: string): Promise<void>
   onClose(): void
 }
 
 /** Asks for one line of text, such as a folder name */
-export function PromptDialog({ title, label, initial = '', ok, onSubmit, onClose }: Props) {
+export function PromptDialog({ title, label, initial = '', ok, suggested, onSubmit, onClose }: Props) {
   const [value, setValue] = useState(initial)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -53,7 +55,7 @@ export function PromptDialog({ title, label, initial = '', ok, onSubmit, onClose
           <button className="ghost" onClick={onClose} disabled={busy}>
             Cancel
           </button>
-          <button className="primary" onClick={() => void submit()} disabled={busy || !value.trim() || value.trim() === initial}>
+          <button className="primary" onClick={() => void submit()} disabled={busy || !value.trim() || (!suggested && value.trim() === initial)}>
             {busy ? 'Working…' : ok}
           </button>
         </div>

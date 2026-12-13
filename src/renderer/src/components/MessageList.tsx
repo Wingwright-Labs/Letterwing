@@ -328,6 +328,16 @@ const Row = memo(function Row({ m, acct, active, primary, colors, live }: RowPro
             </span>
           )}
           {m.hasAttachments && <span title="Has attachments">📎</span>}
+          {m.muted && (
+            <span className="mark-muted" title="Muted: new mail in this conversation arrives read, with no notification">
+              🔕
+            </span>
+          )}
+          {m.pinned && (
+            <span className="mark-pinned" title="Pinned to the top">
+              📌
+            </span>
+          )}
           <span className="date">{shortDate(m.date)}</span>
         </div>
         <div className="subject">
@@ -376,7 +386,8 @@ function groupByDay(messages: MessageSummary[]): [string, MessageSummary[]][] {
   }
   const out: [string, MessageSummary[]][] = []
   for (const m of messages) {
-    const l = label(m.date)
+    // Pinned mail comes first in a folder, so it forms one group at the top (search results stay in date order)
+    const l = m.pinned && (!out.length || out[out.length - 1][0] === 'Pinned') ? 'Pinned' : label(m.date)
     if (out.length && out[out.length - 1][0] === l) out[out.length - 1][1].push(m)
     else out.push([l, [m]])
   }

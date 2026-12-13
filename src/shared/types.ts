@@ -14,6 +14,20 @@ export interface ServerSettings {
   security: 'tls' | 'starttls' | 'none'
 }
 
+/** A search kept in the folder list: its search words (from:, has:attachment...), run over all mail */
+export interface SavedSearch {
+  id: string
+  name: string
+  query: string
+}
+
+/** A named signature (Settings → Accounts), picked in the editor with Signature ▾ */
+export interface Signature {
+  id: string
+  name: string
+  html: string
+}
+
 export interface Account {
   id: string
   kind: AccountKind
@@ -40,6 +54,15 @@ export interface Account {
   signatureOnReplies?: boolean
   /** A different signature for replies and forwards; absent uses `signature` */
   replySignature?: string
+  /**
+   * Named signatures (0.1.46 on). Once set, these and the two choices below replace signature, signatureOnReplies
+   * and replySignature, which older versions still read (see shared/signatures.ts).
+   */
+  signatures?: Signature[]
+  /** The signature new mail starts with, by id; '' for none */
+  signatureForNew?: string
+  /** The signature replies and forwards start with, by id; '' for none */
+  signatureForReplies?: string
   /** CalDAV server for IMAP accounts (Fastmail, iCloud, Nextcloud...). Microsoft and Google accounts don't need it. */
   caldavUrl?: string
   /** S/MIME: sign new mail by default (needs the account's certificate) */
@@ -111,6 +134,10 @@ export interface MessageSummary {
   /** Set in conversation view: messages in this conversation across the account, and how many are unread */
   threadCount?: number
   threadUnread?: number
+  /** Pinned to the top of its folder (Letterwing's own; in conversation view, the conversation) */
+  pinned?: boolean
+  /** Its conversation is muted: new mail in it arrives read, with no notification or sound */
+  muted?: boolean
 }
 
 export interface Attachment {
@@ -351,8 +378,12 @@ export interface Settings {
   seenVersion?: string
   /** Saved texts to start a mail or reply with (Templates ▾ in compose, Quick reply in the reader) */
   templates: MailTemplate[]
+  /** Searches kept in the folder list, run again with one click */
+  savedSearches: SavedSearch[]
   /** Seconds to change your mind after Send (the message waits in the Outbox); 0 sends at once */
   undoSendSeconds: number
+  /** Write new mail, replies and forwards in a window of their own instead of in the main window */
+  composeInWindow: boolean
   /** For markRead 'delay': how many seconds a message stays open before it counts as read */
   markReadAfter: number
   /** Group messages into conversations */
@@ -561,6 +592,8 @@ export interface OutboxItem {
  * list any entry matching is enough. For Microsoft 365 it's a server rule (it runs on new Inbox mail even
  * when Letterwing is closed).
  */
+export type Importance = 'low' | 'normal' | 'high'
+
 export interface MailRule {
   /** The server's id; '' for a new rule */
   id: string
@@ -574,8 +607,25 @@ export interface MailRule {
   /** Words in the subject or the body */
   bodyOrSubjectContains: string[]
   hasAttachments: boolean
+  /** Only mail of this importance (absent or null: any) */
+  importance?: Importance | null
+  /** Only mail at least / at most this big, in KB (absent or null: any size) */
+  sizeMin?: number | null
+  sizeMax?: number | null
+  /** Except when: any one of these keeps the rule off a message ("except if" in Outlook) */
+  exceptFrom?: string[]
+  exceptSubject?: string[]
+  exceptBodyOrSubject?: string[]
   /** Folder id to move matching mail to */
   moveTo: string | null
+  /** Also: a copy to this folder */
+  copyTo?: string | null
+  /** Also: add these Outlook categories */
+  categories?: string[]
+  /** Also: set the importance */
+  setImportance?: Importance | null
+  /** Also: forward to these addresses */
+  forwardTo?: string[]
   markRead: boolean
   /** To Deleted Items */
   delete: boolean

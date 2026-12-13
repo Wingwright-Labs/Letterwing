@@ -1,3 +1,4 @@
+import { signatureFor } from '@shared/signatures'
 import { inertHtml } from './inert'
 import type { Account, Address, MailtoRequest, MessageBody, MessageSummary, Outgoing } from '@shared/types'
 import { whoFull } from './format'
@@ -15,7 +16,7 @@ export function newMessage(account: Account, to: Address[] = []): Outgoing {
     cc: [],
     bcc: [],
     subject: '',
-    html: `<div><br></div>${account.signature ? SIGNATURE(account.signature) : ''}`,
+    html: `<div><br></div>${signatureFor(account, 'new') ? SIGNATURE(signatureFor(account, 'new')!) : ''}`,
     attachments: []
   }
 }
@@ -29,7 +30,7 @@ export function messageFromLink(account: Account, link: MailtoRequest): Outgoing
         .map((line) => `<div>${line ? esc(line) : '<br>'}</div>`)
         .join('')
     : '<div><br></div>'
-  return { ...newMessage(account, link.to), cc: link.cc, bcc: link.bcc, subject: link.subject, html: text + (account.signature ? SIGNATURE(account.signature) : '') }
+  return { ...newMessage(account, link.to), cc: link.cc, bcc: link.bcc, subject: link.subject, html: text + (signatureFor(account, 'new') ? SIGNATURE(signatureFor(account, 'new')!) : '') }
 }
 
 /**
@@ -134,6 +135,5 @@ export function swapSignature(html: string, signature: string | undefined): stri
 
 /** The signature for replies and forwards: none, the new-mail one, or its own */
 export function replySignature(account: Account): string | undefined {
-  if (!account.signatureOnReplies) return undefined
-  return (account.replySignature ?? account.signature) || undefined
+  return signatureFor(account, 'reply')
 }

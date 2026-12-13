@@ -12,6 +12,8 @@ interface Props {
   /** The folder being shown, for "This folder"; null in All inboxes */
   folderName: string | null
   accounts: Account[]
+  /** Keep what's typed as a saved search in the folder list; absent when it already is one */
+  onSave?(): void
 }
 
 const day = (ms?: number) => {
@@ -21,7 +23,7 @@ const day = (ms?: number) => {
 }
 
 /** The search box, with where to look and a panel that writes the search words (from:, has:attachment...) */
-export const SearchBox = forwardRef<HTMLInputElement, Props>(function SearchBox({ query, onQuery, scope, onScope, folderName, accounts }, ref) {
+export const SearchBox = forwardRef<HTMLInputElement, Props>(function SearchBox({ query, onQuery, scope, onScope, folderName, accounts, onSave }, ref) {
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState<SearchQuery>(emptyQuery())
   const panel = useRef<HTMLDivElement>(null)
@@ -69,6 +71,11 @@ export const SearchBox = forwardRef<HTMLInputElement, Props>(function SearchBox(
           <option value="all">All mail</option>
           <option value="folder">This folder</option>
         </select>
+      )}
+      {query.trim() && onSave && (
+        <button type="button" className="ghost search-save" title="Keep this search in the folder list" onClick={onSave}>
+          ☆ Save
+        </button>
       )}
       <button type="button" className={`ghost search-filters-btn ${open ? 'on' : ''}`} title="Search by sender, attachment, date…" onClick={() => setOpen(!open)}>
         Filters ▾

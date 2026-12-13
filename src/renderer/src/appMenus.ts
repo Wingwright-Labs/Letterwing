@@ -44,7 +44,7 @@ export type MenuContext = {
   setColorPick: React.Dispatch<React.SetStateAction<{ title: string; initial?: string; onPick(color: string): void; } | null>>
   setDialog: React.Dispatch<React.SetStateAction<"account" | "move" | "settings" | null>>
   setPrimary: React.Dispatch<React.SetStateAction<string | null>>
-  setPrompt: React.Dispatch<React.SetStateAction<{ title: string; label: string; initial?: string; ok: string; onSubmit(v: string): Promise<void>; } | null>>
+  setPrompt: React.Dispatch<React.SetStateAction<{ title: string; label: string; initial?: string; ok: string; suggested?: boolean; onSubmit(v: string): Promise<void>; } | null>>
   setSelected: React.Dispatch<React.SetStateAction<Set<string>>>
   setSettings: React.Dispatch<React.SetStateAction<Settings | null>>
   setSettingsTab: React.Dispatch<React.SetStateAction<SettingsTab | undefined>>
@@ -139,6 +139,8 @@ export function appMenus(ctx: MenuContext) {
       { id: 'read', label: 'Mark as read', enabled: rows.some(isUnread), shortcut: sc('markRead') },
       { id: 'unread', label: 'Mark as unread', enabled: rows.some((r) => !isUnread(r)), shortcut: sc('markUnread') },
       { id: allFlagged ? 'unflag' : 'flag', label: allFlagged ? 'Clear flag' : 'Flag', shortcut: sc('toggleFlag') },
+      rows.every((r) => r.pinned) ? { id: 'unpin', label: 'Unpin' } : { id: 'pin', label: 'Pin to the top' },
+      rows.every((r) => r.muted) ? { id: 'unmute', label: 'Unmute conversation' } : { id: 'mute', label: 'Mute conversation' },
       // The same quick times as Send later
       { label: 'Follow up', submenu: [...remindChoices.map((c) => ({ id: `follow:${c.at}`, label: `Remind me ${c.label.charAt(0).toLowerCase()}${c.label.slice(1)}` })), SEP, { id: 'follow:clear', label: 'Clear follow-up (and flag)' }] },
       ...(!rows.some((r) => roleOf(r) === 'drafts' || roleOf(r) === 'sent')
@@ -208,6 +210,16 @@ export function appMenus(ctx: MenuContext) {
     const pick = await api.showMenu(items, at)
     if (!pick) return
     const all = () => expand(keys)
+    if (pick === 'pin' || pick === 'unpin')
+      return void api
+        .setPinned(keys, pick === 'pin')
+        .then(() => say(pick === 'pin' ? 'Pinned to the top of the folder.' : 'Unpinned.'))
+        .catch(fail)
+    if (pick === 'mute' || pick === 'unmute')
+      return void api
+        .setMuted(keys, pick === 'mute')
+        .then(() => say(pick === 'mute' ? 'Muted: new mail in this conversation arrives read, with no notification.' : 'Unmuted.'))
+        .catch(fail)
     if (pick.startsWith('move:')) return void removeAndAdvance((k) => api.moveMessages(k, pick.slice(5)), 'move', keys)
     if (pick.startsWith('snooze:')) {
       const until = Number(pick.slice(7))

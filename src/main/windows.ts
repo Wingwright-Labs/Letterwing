@@ -1,8 +1,10 @@
 import { app, BrowserWindow, clipboard, dialog, Menu, nativeTheme, shell, type MenuItemConstructorOptions } from 'electron'
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { MenuItem } from '@shared/api'
+import type { Outgoing } from '@shared/types'
 import * as db from './db'
 import * as store from './store'
 import * as pace from './pace'
@@ -116,7 +118,7 @@ function keepZoom(w: BrowserWindow): void {
 }
 export function applyZoom(): void {
   const factor = store.getSettings().zoom / 100
-  for (const w of [win, ...popouts.values()]) if (w && !w.isDestroyed()) w.webContents.setZoomFactor(factor)
+  for (const w of [win, ...popouts.values(), ...composeWindows]) if (w && !w.isDestroyed()) w.webContents.setZoomFactor(factor)
 }
 /** Ctrl and plus, minus or 0: changes the zoom and says so; true when it was one of those */
 function zoomKey(input: Electron.Input): boolean {
@@ -222,6 +224,57 @@ export function openMessageWindow(key: string): void {
   })
   if (devServerUrl) void w.loadURL(`${devServerUrl}?popout=${encodeURIComponent(key)}`)
   else void w.loadFile(join(__dirname, '../renderer/index.html'), { query: { popout: key } })
+}
+
+/** Mail being written in windows of their own, by the id in the window's address */
+const composeSeeds = new Map<string, Outgoing>()
+const composeWindows = new Set<BrowserWindow>()
+/** A writing window held up quitting to save its draft: quit again once it has closed */
+let quitHeld = false
+
+export function composeSeed(id: string): Outgoing | null {
+  return composeSeeds.get(id) ?? null
+}
+
+/** Write a mail in a window of its own (Settings → Writing, or Pop out in the editor) */
+export function openComposeWindow(out: Outgoing): void {
+  const id = randomUUID()
+  composeSeeds.set(id, out)
+  const w = new BrowserWindow({
+    width: 900,
+    height: 820,
+    minWidth: 420,
+    minHeight: 360,
+    show: false,
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0b0d12' : '#ffffff',
+    title: out.subject || 'New message',
+    autoHideMenuBar: true,
+    ...(process.platform === 'linux' && iconPath(256) ? { icon: iconPath(256) } : {}),
+    webPreferences: { preload: join(__dirname, '../preload/index.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, offscreen: captureMode, devTools: !app.isPackaged }
+  })
+  composeWindows.add(w)
+  if (!captureMode) w.once('ready-to-show', () => w.show())
+  // Closing with unsaved changes: the page saves the draft first and closes itself after
+  w.webContents.on('will-prevent-unload', () => {
+    if (quitting) quitHeld = true
+  })
+  w.on('closed', () => {
+    composeSeeds.delete(id)
+    composeWindows.delete(w)
+    if (quitHeld && ![...composeWindows].length) {
+      quitHeld = false
+      app.quit()
+    }
+  })
+  guardWindow(w)
+  keepZoom(w)
+  w.webContents.on('before-input-event', (e, input) => {
+    if (input.type !== 'keyDown') return
+    if (input.key === 'F12' && !app.isPackaged) w.webContents.toggleDevTools()
+    else if (zoomKey(input)) e.preventDefault()
+  })
+  if (devServerUrl) void w.loadURL(`${devServerUrl}?compose=${id}`)
+  else void w.loadFile(join(__dirname, '../renderer/index.html'), { query: { compose: id } })
 }
 
 /**

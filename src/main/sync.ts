@@ -8,6 +8,23 @@ import { getAccounts, getSettings } from './store'
 import { alertFolders } from './rules'
 import { log } from './log'
 
+/** New mail in a muted conversation: read here and on the server (if the server says no, it stays unread there) */
+async function markMutedRead(c: MailConnector, folderId: string, messages: MessageSummary[]): Promise<void> {
+  db.setLocalFlags(
+    messages.map((m) => m.key),
+    { read: true }
+  )
+  try {
+    await c.setFlags(
+      folderId,
+      messages.map((m) => m.remoteId),
+      { read: true }
+    )
+  } catch (e) {
+    log.warn(`Couldn't mark muted mail as read: ${(e as Error).message}`)
+  }
+}
+
 /** Messages pulled per folder on a first sync, and per "load older" step */
 export const BATCH = 200
 /** Folders synced on every pass; the rest sync when opened */
@@ -134,7 +151,7 @@ export function syncAccount(account: Account, onlyFolder?: string, quiet = false
         const arrived = alerting ? result.upserts.filter((u) => !db.getMessage(db.messageKey(account.id, f.id, u.remoteId)) && u.date > Date.now() - RULE_ALERT_AGE) : []
         db.applySync(account.id, f.id, result)
         if (arrived.length) {
-          const fresh = arrived.map((u) => db.getMessage(db.messageKey(account.id, f.id, u.remoteId))).filter((m) => m !== null)
+          const fresh = arrived.map((u) => db.getMessage(db.messageKey(account.id, f.id, u.remoteId))).filter((m): m is MessageSummary => m !== null && !m.muted)
           if (fresh.length) onRuleMail(account, f.id, fresh)
         }
         // Blocked senders: straight to Junk, before anyone is told about it
@@ -142,7 +159,11 @@ export function syncAccount(account: Account, onlyFolder?: string, quiet = false
         if (f.role === 'inbox') blocked = await moveBlocked(account, c, f.id, result.upserts)
         if (f.role === 'inbox' && before !== null && !result.reset) {
           const fresh = result.upserts.filter((u) => u.unread && !blocked.has(u.remoteId)).map((u) => db.getMessage(db.messageKey(account.id, f.id, u.remoteId))).filter((m) => m !== null)
-          if (fresh.length) onNewMail(account, fresh)
+          // Muted conversations: their new mail arrives read, and nobody is told
+          const muted = fresh.filter((m): m is MessageSummary => !!m && !!m.muted && m.unread)
+          if (muted.length) await markMutedRead(c, f.id, muted)
+          const loud = fresh.filter((m): m is MessageSummary => !!m && !m.muted)
+          if (loud.length) onNewMail(account, loud)
         }
         if (result.upserts.length || result.deletes.length || result.flagUpdates.length || result.existing) notify('mail:changed', { accountId: account.id, folderId: f.id })
       }

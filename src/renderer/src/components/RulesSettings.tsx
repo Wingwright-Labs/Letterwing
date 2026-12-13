@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { Account, Folder, MailRule, RulesResult } from '@shared/types'
+import type { Account, Category, Folder, Importance, MailRule, RulesResult } from '@shared/types'
 import { cantRun } from '@shared/ruleMatch'
 import { api } from '../api'
 import { AtOnce, Card, Switch } from './settingsUi'
@@ -375,10 +375,24 @@ function summary(r: MailRule, folderName: (id: string | null) => string): string
     r.sentTo.length && `sent to ${r.sentTo.join(' or ')}`,
     r.subjectContains.length && `subject has ${quoted(r.subjectContains)}`,
     r.bodyOrSubjectContains.length && `subject or body has ${quoted(r.bodyOrSubjectContains)}`,
-    r.hasAttachments && 'has attachments'
+    r.hasAttachments && 'has attachments',
+    r.importance && `${r.importance} importance`,
+    r.sizeMin && r.sizeMax ? `between ${r.sizeMin} and ${r.sizeMax} KB` : r.sizeMin ? `at least ${r.sizeMin} KB` : r.sizeMax ? `at most ${r.sizeMax} KB` : null,
+    r.exceptFrom?.length && `except from ${r.exceptFrom.join(' or ')}`,
+    r.exceptSubject?.length && `except subject has ${quoted(r.exceptSubject)}`,
+    r.exceptBodyOrSubject?.length && `except subject or body has ${quoted(r.exceptBodyOrSubject)}`
   ].filter(Boolean)
   const alert = r.notify === 'alert' ? ' with a desktop alert' : r.notify === 'sound' ? ' with a sound' : ''
-  const then = [r.moveTo && `move to ${folderName(r.moveTo)}${alert}`, r.markRead && 'mark as read', r.delete && 'delete', r.stop && 'stop here'].filter(Boolean)
+  const then = [
+    r.copyTo && `copy to ${folderName(r.copyTo)}`,
+    r.categories?.length && `categorise ${quoted(r.categories)}`,
+    r.setImportance && `mark ${r.setImportance} importance`,
+    r.forwardTo?.length && `forward to ${r.forwardTo.join(', ')}`,
+    r.moveTo && `move to ${folderName(r.moveTo)}${alert}`,
+    r.markRead && 'mark as read',
+    r.delete && 'delete',
+    r.stop && 'stop here'
+  ].filter(Boolean)
   // With conditions only in `other`, it isn't "all new mail"
   const main = `${when.length ? `When ${when.join(', ')}` : r.other.length ? 'When (see below)' : 'All new mail'} → ${then.join(', ') || '(see below)'}`
   return r.other.length ? `${main}. Also: ${r.other.join('; ')}` : main
@@ -405,10 +419,49 @@ function RuleEditor({ rule, accountId, folders, busy, onSave, onCancel }: { rule
   const [markRead, setMarkRead] = useState(rule.markRead)
   const [del, setDel] = useState(rule.delete)
   const [stop, setStop] = useState(rule.stop)
+  const [importance, setImportance] = useState<Importance | ''>(rule.importance ?? '')
+  const [sizeMin, setSizeMin] = useState(rule.sizeMin ? String(rule.sizeMin) : '')
+  const [sizeMax, setSizeMax] = useState(rule.sizeMax ? String(rule.sizeMax) : '')
+  const [exceptFrom, setExceptFrom] = useState((rule.exceptFrom ?? []).join(', '))
+  const [exceptSubject, setExceptSubject] = useState((rule.exceptSubject ?? []).join(', '))
+  const [exceptAny, setExceptAny] = useState((rule.exceptBodyOrSubject ?? []).join(', '))
+  const [copy, setCopy] = useState(!!rule.copyTo)
+  const [copyTo, setCopyTo] = useState(rule.copyTo ?? '')
+  const [cats, setCats] = useState<string[]>(rule.categories ?? [])
+  const [markAs, setMarkAs] = useState<Importance | ''>(rule.setImportance ?? '')
+  const [forward, setForward] = useState((rule.forwardTo ?? []).join(', '))
+  /** The mailbox's Outlook categories, to pick from */
+  const [known, setKnown] = useState<Category[] | null>(null)
+  useEffect(() => {
+    let live = true
+    api.listCategories(accountId).then(
+      (c) => live && setKnown(c),
+      () => live && setKnown([])
+    )
+    return () => {
+      live = false
+    }
+  }, [accountId])
 
-  const noAction = !(move && moveTo) && !markRead && !del
-  const noCondition = !split(from).length && !split(sentTo).length && !split(subject).length && !split(any).length && !hasAttachments
-  const problem = move && !moveTo ? 'Choose the folder to move to.' : noAction ? 'Choose at least one thing to do.' : null
+  const kb = (v: string) => (/^\d+$/.test(v.trim()) && Number(v) > 0 ? Number(v) : null)
+  const badForward = split(forward).filter((a) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a))
+  const noAction = !(move && moveTo) && !markRead && !del && !(copy && copyTo) && !cats.length && !markAs && !split(forward).length
+  const noCondition =
+    !split(from).length && !split(sentTo).length && !split(subject).length && !split(any).length && !hasAttachments && !importance && !kb(sizeMin) && !kb(sizeMax)
+  const problem =
+    move && !moveTo
+      ? 'Choose the folder to move to.'
+      : copy && !copyTo
+        ? 'Choose the folder to copy to.'
+        : (sizeMin.trim() && !kb(sizeMin)) || (sizeMax.trim() && !kb(sizeMax))
+          ? 'Sizes are whole numbers of KB.'
+          : kb(sizeMin) && kb(sizeMax) && kb(sizeMin)! > kb(sizeMax)!
+            ? 'The smallest size is bigger than the biggest.'
+            : badForward.length
+              ? `Forward to needs whole email addresses: ${badForward.join(', ')}`
+              : noAction
+                ? 'Choose at least one thing to do.'
+                : null
   /** The rule as the boxes have it now */
   const built = (): MailRule => ({
     ...rule,
@@ -418,6 +471,16 @@ function RuleEditor({ rule, accountId, folders, busy, onSave, onCancel }: { rule
     subjectContains: split(subject),
     bodyOrSubjectContains: split(any),
     hasAttachments,
+    importance: importance || null,
+    sizeMin: kb(sizeMin),
+    sizeMax: kb(sizeMax),
+    exceptFrom: split(exceptFrom),
+    exceptSubject: split(exceptSubject),
+    exceptBodyOrSubject: split(exceptAny),
+    copyTo: copy ? copyTo : null,
+    categories: cats,
+    setImportance: markAs || null,
+    forwardTo: split(forward),
     moveTo: move ? moveTo : null,
     notify: move && notify ? notify : undefined,
     markRead,
@@ -453,7 +516,39 @@ function RuleEditor({ rule, accountId, folders, busy, onSave, onCancel }: { rule
         <input type="checkbox" checked={hasAttachments} onChange={(e) => setHasAttachments(e.target.checked)} />
         Has attachments
       </label>
+      <div className="row rule-pair">
+        <label>
+          Importance
+          <select value={importance} onChange={(e) => setImportance(e.target.value as Importance | '')}>
+            <option value="">Any</option>
+            <option value="high">High</option>
+            <option value="normal">Normal</option>
+            <option value="low">Low</option>
+          </select>
+        </label>
+        <label>
+          At least (KB)
+          <input inputMode="numeric" value={sizeMin} placeholder="any size" onChange={(e) => setSizeMin(e.target.value)} />
+        </label>
+        <label>
+          At most (KB)
+          <input inputMode="numeric" value={sizeMax} placeholder="any size" onChange={(e) => setSizeMax(e.target.value)} />
+        </label>
+      </div>
       {noCondition && <p className="hint">With nothing filled in, the rule acts on all new mail.</p>}
+      <h3>Except when any of these match</h3>
+      <label>
+        From
+        <input value={exceptFrom} placeholder="e.g. boss@example.com" onChange={(e) => setExceptFrom(e.target.value)} />
+      </label>
+      <label>
+        Subject contains
+        <input value={exceptSubject} onChange={(e) => setExceptSubject(e.target.value)} />
+      </label>
+      <label>
+        Subject or body contains
+        <input value={exceptAny} onChange={(e) => setExceptAny(e.target.value)} />
+      </label>
       <h3>Do this</h3>
       <div className="row rule-move">
         <label className="check">
@@ -481,6 +576,61 @@ function RuleEditor({ rule, accountId, folders, busy, onSave, onCancel }: { rule
           {notify && <small className="hint">Letterwing does this while it's running: the alert or sound comes from this computer, not from Microsoft 365.</small>}
         </label>
       )}
+      <div className="row rule-move">
+        <label className="check">
+          <input type="checkbox" checked={copy} onChange={(e) => setCopy(e.target.checked)} />
+          Copy to
+        </label>
+        <select aria-label="Copy to folder" value={copyTo} disabled={!copy} onChange={(e) => setCopyTo(e.target.value)}>
+          <option value="">Choose a folder…</option>
+          {folderOptions(folders).map(({ folder, depth }) => (
+            <option key={folder.id} value={folder.id}>
+              {'  '.repeat(depth)}
+              {folder.name}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="rule-cats" role="group" aria-label="Add categories">
+        <span>Add categories</span>
+        {known === null ? (
+          <small className="hint">Loading…</small>
+        ) : known.length === 0 && !cats.length ? (
+          <small className="hint">This mailbox has no categories yet (make them in Outlook).</small>
+        ) : (
+          [...known.map((c) => c.name), ...cats.filter((c) => !known.some((k) => k.name === c))].map((name) => {
+            const on = cats.includes(name)
+            const colour = known.find((k) => k.name === name)?.color
+            return (
+              <button
+                key={name}
+                type="button"
+                className={`chip rule-cat ${on ? 'on' : ''}`}
+                aria-pressed={on}
+                style={colour ? { ['--cat' as string]: colour } : undefined}
+                onClick={() => setCats((c) => (on ? c.filter((x) => x !== name) : [...c, name]))}
+              >
+                {on ? '✓ ' : ''}
+                {name}
+              </button>
+            )
+          })
+        )}
+      </div>
+      <label className="rule-inline">
+        Set importance
+        <select value={markAs} onChange={(e) => setMarkAs(e.target.value as Importance | '')}>
+          <option value="">Leave it as it is</option>
+          <option value="high">High</option>
+          <option value="normal">Normal</option>
+          <option value="low">Low</option>
+        </select>
+      </label>
+      <label>
+        Forward to
+        <input value={forward} placeholder="whole addresses, e.g. assistant@example.com" onChange={(e) => setForward(e.target.value)} />
+      </label>
+      {split(forward).length > 0 && <p className="hint">Your organisation may block forwarding mail outside it; Microsoft 365 then doesn't send these.</p>}
       <label className="check">
         <input type="checkbox" checked={markRead} onChange={(e) => setMarkRead(e.target.checked)} />
         Mark as read

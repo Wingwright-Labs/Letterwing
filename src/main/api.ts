@@ -28,7 +28,7 @@ import * as sounds from './sounds'
 import { openLink, teamsApps } from './links'
 import { checkForUpdates, getUpdateStatus, installUpdate, openReleasePage, showUpdateFile } from './updater'
 import { captureConfirm, captureMode } from './devcapture'
-import { applyTheme, applyZoom, here, mainWindow, openMessageWindow, openPdfWindow, send, showMenu, showWindow, takePendingMailto } from './windows'
+import { applyTheme, applyZoom, here, mainWindow, openComposeWindow, composeSeed, openMessageWindow, openPdfWindow, send, showMenu, showWindow, takePendingMailto } from './windows'
 import { applyAutostart } from './autostart'
 import { fileMessage, isFileKey, isMailFileName, openMailData, openMailFilePath } from './mailFiles'
 import { imageType, previewKind } from '@shared/preview'
@@ -320,8 +320,18 @@ export const api: Api = {
   async popOut(key) {
     openMessageWindow(key)
   },
+  async openComposeWindow(out) {
+    openComposeWindow(out)
+  },
+  async composeSeed(id) {
+    return composeSeed(id)
+  },
+  async composeSent(result, later) {
+    send('compose:sent', { result, later })
+  },
   async composeFrom(kind, key) {
-    showWindow()
+    // The reply is made by the main window; it only comes forward when that's where it will be written
+    if (!store.getSettings().composeInWindow) showWindow()
     send('compose:from', { kind, key })
   },
   async search(query, limit, scope) {
@@ -369,6 +379,14 @@ export const api: Api = {
   },
   setRead: (keys, read) => withFlags(keys, { read }),
   setFlagged: (keys, flagged) => withFlags(keys, { flagged }),
+  async setPinned(keys, on) {
+    db.setPinned(keys.filter((k) => !isFileKey(k)), on)
+    send('mail:changed', {})
+  },
+  async setMuted(keys, on) {
+    db.setMuted(keys.filter((k) => !isFileKey(k)), on)
+    send('mail:changed', {})
+  },
   // Moves, deletes and reports reach the server after a few seconds, so they can be undone (src/main/pending.ts)
   moveMessages: async (keys, toFolderId) => pending.defer(keys, () => ({ dest: toFolderId })),
   async deleteMessages(keys) {

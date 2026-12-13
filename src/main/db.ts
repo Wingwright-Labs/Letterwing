@@ -17,7 +17,7 @@ let dbPath = ''
 /** The database file, for its size in Settings */
 export const dbFile = (): string => dbPath
 
-const SCHEMA_VERSION = 6
+const SCHEMA_VERSION = 7
 
 export function openDb(path = join(dataDir(), 'mail.db')): void {
   db = new DatabaseSync(path)
@@ -94,6 +94,14 @@ function migrate(): void {
     const cols = (db.prepare('PRAGMA table_info(messages)').all() as Row[]).map((c) => c.name)
     if (!cols.includes('categories')) db.exec('ALTER TABLE messages ADD COLUMN categories TEXT')
   }
+  if (version < 7) {
+    // v7: pinned messages and muted conversations, Letterwing's own (the servers don't have them). A pin is kept by
+    // the message's Message-ID (its key when it has none), so it stays with the message when it's moved.
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS pins (account_id TEXT NOT NULL, ref TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (account_id, ref));
+      CREATE TABLE IF NOT EXISTS mutes (account_id TEXT NOT NULL, thread_id TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (account_id, thread_id));
+    `)
+  }
   db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`)
 }
 
@@ -119,8 +127,57 @@ function toSummary(r: Row): MessageSummary {
     ...(r.categories && r.categories !== '[]' ? { categories: JSON.parse(r.categories as string) as string[] } : {}),
     messageId: r.message_id as string,
     threadId: (r.thread_id as string) || (r.key as string),
-    ...(r.thread_count !== undefined ? { threadCount: r.thread_count as number, threadUnread: (r.thread_unread as number) ?? 0 } : {})
+    ...(r.thread_count !== undefined ? { threadCount: r.thread_count as number, threadUnread: (r.thread_unread as number) ?? 0 } : {}),
+    ...(r.pinned ? { pinned: true } : {}),
+    ...(r.muted ? { muted: true } : {})
   }
+}
+
+/** How a message row finds its pin */
+const PIN_REF = (m: string) => `COALESCE(NULLIF(${m}.message_id, ''), ${m}.key)`
+/** Pinned: the message; in conversation view, any message of the conversation in the same folder */
+const pinnedSql = (conversations: boolean) =>
+  conversations
+    ? `EXISTS (SELECT 1 FROM messages t JOIN pins p ON p.account_id = t.account_id AND p.ref = ${PIN_REF('t')}
+         WHERE t.account_id = m.account_id AND t.folder_id = m.folder_id AND t.thread_id = m.thread_id)`
+    : `EXISTS (SELECT 1 FROM pins p WHERE p.account_id = m.account_id AND p.ref = ${PIN_REF('m')})`
+const MUTED_SQL = `EXISTS (SELECT 1 FROM mutes x WHERE x.account_id = m.account_id AND x.thread_id = COALESCE(NULLIF(m.thread_id, ''), m.key))`
+const MARKS = (conversations = false) => `, ${pinnedSql(conversations)} AS pinned, ${MUTED_SQL} AS muted`
+
+/** Pin messages to the top of their folder, or unpin them */
+export function setPinned(keys: string[], on: boolean): void {
+  tx(() => {
+    for (const key of keys) {
+      const r = db.prepare(`SELECT account_id, ${PIN_REF('m')} AS ref, thread_id FROM messages m WHERE key = ?`).get(key) as Row | undefined
+      if (!r) continue
+      if (on) db.prepare('INSERT OR REPLACE INTO pins (account_id, ref, at) VALUES (?, ?, ?)').run(r.account_id as string, r.ref as string, Date.now())
+      // Unpinning a conversation unpins every message of it
+      else
+        db.prepare(`DELETE FROM pins WHERE account_id = ? AND ref IN (SELECT ${PIN_REF('t')} FROM messages t WHERE t.account_id = ? AND (t.key = ? OR (t.thread_id != '' AND t.thread_id = ?)))`).run(
+          r.account_id as string,
+          r.account_id as string,
+          key,
+          r.thread_id as string
+        )
+    }
+  })
+}
+
+/** Mute the conversations of these messages, or unmute them: new mail in them arrives read and silent */
+export function setMuted(keys: string[], on: boolean): void {
+  tx(() => {
+    for (const key of keys) {
+      const r = db.prepare(`SELECT account_id, COALESCE(NULLIF(thread_id, ''), key) AS thread FROM messages WHERE key = ?`).get(key) as Row | undefined
+      if (!r) continue
+      if (on) db.prepare('INSERT OR REPLACE INTO mutes (account_id, thread_id, at) VALUES (?, ?, ?)').run(r.account_id as string, r.thread as string, Date.now())
+      else db.prepare('DELETE FROM mutes WHERE account_id = ? AND thread_id = ?').run(r.account_id as string, r.thread as string)
+    }
+  })
+}
+
+/** Whether a conversation is muted */
+export function isMuted(accountId: string, threadId: string): boolean {
+  return !!db.prepare('SELECT 1 FROM mutes WHERE account_id = ? AND thread_id = ?').get(accountId, threadId)
 }
 
 /** One transaction; inside another one it simply joins it */
@@ -373,17 +430,23 @@ export function listMessages(accountId: string | null, folderId: string, limit: 
   const page = `(m.date < :date OR (m.date = :date AND m.key < :key))`
   // node:sqlite rejects named parameters a query doesn't use, so only pass the folder ones when needed
   const params = { ...(unified ? {} : { account: accountId ?? '', folder: folderId }), date: c.date, key: c.key, limit }
+  const pinned = pinnedSql(conversations)
   const sql = conversations
-    ? `SELECT m.*,
+    ? `SELECT m.*${MARKS(true)},
          (SELECT COUNT(DISTINCT t.message_id) FROM messages t WHERE t.account_id = m.account_id AND t.thread_id = m.thread_id) AS thread_count,
          (SELECT COUNT(DISTINCT t.message_id) FROM messages t WHERE t.account_id = m.account_id AND t.thread_id = m.thread_id AND t.unread = 1) AS thread_unread
        FROM messages m
-       WHERE ${scope} AND ${page} AND NOT EXISTS (
+       WHERE ${scope} AND {page} AND NOT EXISTS (
          SELECT 1 FROM messages n WHERE n.account_id = m.account_id AND n.folder_id = m.folder_id AND n.thread_id = m.thread_id
            AND (n.date > m.date OR (n.date = m.date AND n.key > m.key)))
        ORDER BY m.date DESC, m.key DESC LIMIT :limit`
-    : `SELECT m.* FROM messages m WHERE ${scope} AND ${page} ORDER BY m.date DESC, m.key DESC LIMIT :limit`
-  return (db.prepare(sql).all(params) as Row[]).map(toSummary)
+    : `SELECT m.*${MARKS()} FROM messages m WHERE ${scope} AND {page} ORDER BY m.date DESC, m.key DESC LIMIT :limit`
+  // Pinned mail first (on the first page only), then the rest by date
+  const rest = (db.prepare(sql.replace('{page}', `${page} AND NOT ${pinned}`)).all(params) as Row[]).map(toSummary)
+  if (before) return rest
+  const { date: _d, key: _k, limit: _l, ...top } = params
+  const pins = (db.prepare(sql.replace('{page}', pinned).replace('LIMIT :limit', 'LIMIT 50')).all(top) as Row[]).map(toSummary)
+  return [...pins, ...rest]
 }
 
 /**
@@ -455,7 +518,7 @@ export function search(q: SearchQuery, limit: number, where: { accountIds: strin
     args.push(...where.folders)
   }
   if (!conds.length) return []
-  const rows = db.prepare(`SELECT m.* FROM messages m WHERE ${conds.join(' AND ')} ORDER BY m.date DESC LIMIT ?`).all(...args, limit) as Row[]
+  const rows = db.prepare(`SELECT m.*${MARKS()} FROM messages m WHERE ${conds.join(' AND ')} ORDER BY m.date DESC LIMIT ?`).all(...args, limit) as Row[]
   return rows.map(toSummary)
 }
 
@@ -466,7 +529,7 @@ export function saveFound(accountId: string, folderId: string, found: RemoteSumm
 }
 
 export function getMessage(key: string): MessageSummary | null {
-  const r = db.prepare('SELECT * FROM messages WHERE key = ?').get(key) as Row | undefined
+  const r = db.prepare(`SELECT m.*${MARKS()} FROM messages m WHERE key = ?`).get(key) as Row | undefined
   return r ? toSummary(r) : null
 }
 
@@ -697,6 +760,8 @@ export function removeAccountData(accountId: string): void {
     db.prepare('DELETE FROM events WHERE account_id = ?').run(accountId)
     db.prepare('DELETE FROM calendars WHERE account_id = ?').run(accountId)
     db.prepare('DELETE FROM reminders WHERE account_id = ?').run(accountId)
+    db.prepare('DELETE FROM pins WHERE account_id = ?').run(accountId)
+    db.prepare('DELETE FROM mutes WHERE account_id = ?').run(accountId)
   })
 }
 

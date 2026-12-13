@@ -1,4 +1,4 @@
-import type { Account, MailRule, RuleRunResult, RulesResult } from '@shared/types'
+import type { Account, Importance, MailRule, RuleRunResult, RulesResult } from '@shared/types'
 import { GraphConnector } from './connectors/graph'
 import { cantRun, matchesForRun } from '@shared/ruleMatch'
 import * as db from './db'
@@ -71,7 +71,15 @@ export async function allowRules(account: Account): Promise<void> {
 export async function saveRule(account: Account, rule: MailRule): Promise<void> {
   const g = graph(account)
   let id = rule.id
-  if (id) await g.call(`${RULES}/${id}`, { method: 'PATCH', body: JSON.stringify(toGraph(rule)) })
+  if (id) {
+    const body = toGraph(rule)
+    // Exceptions left out are kept by the server: when the rule had some and has none now, clear them
+    if (!body.exceptions) {
+      const was = await g.call<GRule>(`${RULES}/${id}`).catch(() => null)
+      if (Object.values(was?.exceptions ?? {}).some(isSet)) body.exceptions = {}
+    }
+    await g.call(`${RULES}/${id}`, { method: 'PATCH', body: JSON.stringify(body) })
+  }
   else {
     const existing = await fetchRules(account)
     const sequence = Math.max(0, ...existing.map((r) => r.sequence)) + 1
@@ -139,9 +147,15 @@ export function isDenied(e: unknown): boolean {
 
 // ---- Graph <-> Letterwing ----
 
+const IMPORTANCE: Importance[] = ['low', 'normal', 'high']
+/** "At least N KB" is a size range up to this (Exchange's sizes are 32-bit KB) */
+const MAX_KB = 2_147_483_647
+
 const isSet = (v: unknown): boolean => v !== null && v !== undefined && v !== false && !(Array.isArray(v) && v.length === 0) && !(typeof v === 'object' && !Array.isArray(v) && Object.keys(v as object).length === 0)
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
 const addrs = (v: unknown): string[] => (Array.isArray(v) ? (v as Addr[]).map((a) => a?.emailAddress?.address).filter((x): x is string => !!x) : [])
+/** People in an action: their address, or the name when Outlook kept only that */
+const who = (v: unknown): string => (Array.isArray(v) ? (v as Addr[]).map((a) => a?.emailAddress?.address || a?.emailAddress?.name || 'a contact').join(', ') : '')
 const list = (v: string[]): string => v.map((x) => `"${x}"`).join(' or ')
 const isAddress = (s: string): boolean => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s)
 
@@ -181,10 +195,10 @@ function toRule(account: Account, r: GRule): MailRule {
   const other: string[] = []
   const folderName = (id: unknown) => (typeof id === 'string' ? (db.getFolder(account.id, id)?.name ?? 'a folder') : 'a folder')
 
-  const pick = (addrKey: string, containsKey: string, words: string): string[] => {
-    const entries = Array.isArray(c[addrKey]) ? (c[addrKey] as Addr[]) : []
+  const pick = (addrKey: string, containsKey: string, words: string, from: Record<string, unknown> = c): string[] => {
+    const entries = Array.isArray(from[addrKey]) ? (from[addrKey] as Addr[]) : []
     const exact = addrs(entries)
-    const parts = strings(c[containsKey])
+    const parts = strings(from[containsKey])
     // A contact picked by name with no address (Graph gives only the name): describe it, never drop it
     if (entries.some((e) => !e?.emailAddress?.address)) {
       other.push(`${words} ${entries.map((e) => e?.emailAddress?.address || e?.emailAddress?.name || 'a contact').join(' or ')}`)
@@ -201,17 +215,34 @@ function toRule(account: Account, r: GRule): MailRule {
   const from = pick('fromAddresses', 'senderContains', 'From')
   const sentTo = pick('sentToAddresses', 'recipientContains', 'Sent to')
 
-  const handled = new Set(['fromAddresses', 'senderContains', 'sentToAddresses', 'recipientContains', 'subjectContains', 'bodyOrSubjectContains', 'hasAttachments'])
+  const importance = IMPORTANCE.includes(c.importance as Importance) ? (c.importance as Importance) : null
+  const size = (c.withinSizeRange ?? null) as { minimumSize?: number; maximumSize?: number } | null
+  const sizeMin = size && size.minimumSize ? size.minimumSize : null
+  const sizeMax = size && size.maximumSize && size.maximumSize < MAX_KB ? size.maximumSize : null
+
+  const handled = new Set(['fromAddresses', 'senderContains', 'sentToAddresses', 'recipientContains', 'subjectContains', 'bodyOrSubjectContains', 'hasAttachments', 'importance', 'withinSizeRange'])
   for (const [k, v] of Object.entries(c)) {
     if (handled.has(k) || !isSet(v)) continue
     other.push(CONDITION_WORDS[k]?.(v) ?? `Condition: ${k}`)
   }
-  if (Object.values(r.exceptions ?? {}).some(isSet)) other.push('Has exceptions ("except if…")')
 
-  const handledActions = new Set(['moveToFolder', 'markAsRead', 'delete', 'stopProcessingRules'])
+  // Except if: sender, subject, subject or body here; anything else Outlook allows is described
+  const x = r.exceptions ?? {}
+  const exceptFrom = pick('fromAddresses', 'senderContains', 'Except if from', x)
+  const handledExceptions = new Set(['fromAddresses', 'senderContains', 'subjectContains', 'bodyOrSubjectContains'])
+  for (const [k, v] of Object.entries(x)) {
+    if (handledExceptions.has(k) || !isSet(v)) continue
+    const said = CONDITION_WORDS[k]?.(v) ?? k
+    other.push(`Except if ${said.charAt(0).toLowerCase()}${said.slice(1)}`)
+  }
+
+  const handledActions = new Set(['moveToFolder', 'markAsRead', 'delete', 'stopProcessingRules', 'copyToFolder', 'assignCategories', 'markImportance'])
+  // Forwarding to contacts picked by name only (no address) can't be shown as a list of addresses
+  const forwardTo = addrs(a.forwardTo)
+  if (Array.isArray(a.forwardTo) && forwardTo.length === (a.forwardTo as unknown[]).length) handledActions.add('forwardTo')
   const actionWords: Record<string, (v: unknown) => string> = {
     copyToFolder: (v) => `Copy to ${folderName(v)}`,
-    forwardTo: (v) => `Forward to ${addrs(v).join(', ')}`,
+    forwardTo: (v) => `Forward to ${who(v)}`,
     forwardAsAttachmentTo: (v) => `Forward as an attachment to ${addrs(v).join(', ')}`,
     redirectTo: (v) => `Redirect to ${addrs(v).join(', ')}`,
     assignCategories: (v) => `Add category ${list(strings(v))}`,
@@ -232,7 +263,17 @@ function toRule(account: Account, r: GRule): MailRule {
     subjectContains: strings(c.subjectContains),
     bodyOrSubjectContains: strings(c.bodyOrSubjectContains),
     hasAttachments: c.hasAttachments === true,
+    importance,
+    sizeMin,
+    sizeMax,
+    exceptFrom,
+    exceptSubject: strings(x.subjectContains),
+    exceptBodyOrSubject: strings(x.bodyOrSubjectContains),
     moveTo: typeof a.moveToFolder === 'string' ? a.moveToFolder : null,
+    copyTo: typeof a.copyToFolder === 'string' ? a.copyToFolder : null,
+    categories: strings(a.assignCategories),
+    setImportance: IMPORTANCE.includes(a.markImportance as Importance) ? (a.markImportance as Importance) : null,
+    forwardTo: handledActions.has('forwardTo') ? forwardTo : [],
     markRead: a.markAsRead === true,
     delete: a.delete === true,
     stop: a.stopProcessingRules === true,
@@ -264,22 +305,37 @@ function toGraph(rule: MailRule): Record<string, unknown> {
   if (subject.length) conditions.subjectContains = subject
   if (any.length) conditions.bodyOrSubjectContains = any
   if (rule.hasAttachments) conditions.hasAttachments = true
+  if (rule.importance) conditions.importance = rule.importance
+  if (rule.sizeMin || rule.sizeMax) conditions.withinSizeRange = { minimumSize: rule.sizeMin ?? 0, maximumSize: rule.sizeMax ?? MAX_KB }
+
+  const exceptions: Record<string, unknown> = { ...people(rule.exceptFrom ?? [], 'fromAddresses', 'senderContains') }
+  const exceptSubject = words(rule.exceptSubject ?? [])
+  const exceptAny = words(rule.exceptBodyOrSubject ?? [])
+  if (exceptSubject.length) exceptions.subjectContains = exceptSubject
+  if (exceptAny.length) exceptions.bodyOrSubjectContains = exceptAny
 
   const actions: Record<string, unknown> = { stopProcessingRules: rule.stop }
   if (rule.moveTo) actions.moveToFolder = rule.moveTo
+  if (rule.copyTo) actions.copyToFolder = rule.copyTo
   if (rule.markRead) actions.markAsRead = true
   if (rule.delete) actions.delete = true
+  const categories = words(rule.categories ?? [])
+  if (categories.length) actions.assignCategories = categories
+  if (rule.setImportance) actions.markImportance = rule.setImportance
+  const forward = words(rule.forwardTo ?? []).filter(isAddress)
+  if (forward.length) actions.forwardTo = forward.map((address) => ({ emailAddress: { address } }))
 
-  return { displayName: rule.name.trim() || 'Rule', isEnabled: rule.enabled, conditions, actions }
+  // Exceptions go only when there are some: an empty set would be refused like empty lists
+  return { displayName: rule.name.trim() || 'Rule', isEnabled: rule.enabled, conditions, ...(Object.keys(exceptions).length ? { exceptions } : {}), actions }
 }
 
 // ---- Run a rule now, on mail already in folders ----
 
-/** Folders "All folders" runs on: not Drafts, Deleted Items or Junk, and not where the rule moves mail to */
+/** Folders "All folders" runs on: not Drafts, Deleted Items or Junk, and not where the rule moves or copies mail to */
 export function allRunFolders(accountId: string, rule: MailRule): string[] {
   return db
     .listFolders(accountId)
-    .filter((f) => !['drafts', 'trash', 'junk'].includes(f.role) && !/^outbox$/i.test(f.name) && f.id !== rule.moveTo)
+    .filter((f) => !['drafts', 'trash', 'junk'].includes(f.role) && !/^outbox$/i.test(f.name) && f.id !== rule.moveTo && f.id !== rule.copyTo)
     .map((f) => f.id)
 }
 
@@ -290,15 +346,28 @@ export async function runRule(account: Account, rule: MailRule, folderIds: strin
   if (why) throw new Error(`This rule can't be run now. ${why}`)
   const trash = db.listFolders(account.id).find((f) => f.role === 'trash')?.id ?? 'deleteditems'
   const to = rule.delete ? trash : rule.moveTo
-  const folders = (folderIds ?? allRunFolders(account.id, rule)).filter((id) => id !== to)
-  const withBody = rule.bodyOrSubjectContains.some((x) => x.trim())
+  const folders = (folderIds ?? allRunFolders(account.id, rule)).filter((id) => id !== to && id !== rule.copyTo)
+  const withBody = [...rule.bodyOrSubjectContains, ...(rule.exceptBodyOrSubject ?? [])].some((x) => x.trim())
+  const withSize = !!(rule.sizeMin || rule.sizeMax)
+  const categories = (rule.categories ?? []).map((x) => x.trim()).filter(Boolean)
   let checked = 0
   let matched = 0
   for (const folderId of folders) {
-    const found = (await c.ruleCandidates(folderId, withBody)).filter((m) => (checked++, matchesForRun(rule, m)))
+    const found = (await c.ruleCandidates(folderId, withBody, withSize)).filter((m) => (checked++, matchesForRun(rule, m)))
     matched += found.length
     if (!found.length) continue
-    await c.applyRule({ read: rule.markRead ? found.filter((m) => !m.isRead).map((m) => m.id) : [], move: found.map((m) => m.id) }, to)
+    // Only what would change: categories it hasn't got yet, a different importance
+    const patch = found.flatMap((m) => {
+      const body: Record<string, unknown> = {}
+      const missing = categories.filter((x) => !m.categories.some((have) => have.toLowerCase() === x.toLowerCase()))
+      if (missing.length) body.categories = [...m.categories, ...missing]
+      if (rule.setImportance && m.importance !== rule.setImportance) body.importance = rule.setImportance
+      return Object.keys(body).length ? [{ id: m.id, body }] : []
+    })
+    await c.applyRule({ read: rule.markRead ? found.filter((m) => !m.isRead).map((m) => m.id) : [], move: to ? found.map((m) => m.id) : [] }, to, {
+      ...(rule.copyTo && rule.copyTo !== folderId ? { copy: { ids: found.map((m) => m.id), to: rule.copyTo } } : {}),
+      patch
+    })
   }
   return { folders: folders.length, checked, matched }
 }

@@ -5,6 +5,7 @@ import { api } from '../api'
 import { FormatBar } from './FormatBar'
 import { bytes, whoFull } from '../format'
 import { replySignature, swapSignature } from '../replies'
+import { signatureFor, signaturesOf } from '@shared/signatures'
 import { inertHtml, restoreRemote } from '../inert'
 import { mentionsAttachment } from '@shared/attachHint'
 
@@ -15,6 +16,10 @@ export interface ComposeHandle {
   saveDraft(): void
   /** What's in the subject line now */
   subject(): string
+  /** Changed since the last save */
+  dirty(): boolean
+  /** The mail as it is now, with what's in the editor */
+  snapshot(): Outgoing
 }
 
 interface Props {
@@ -26,12 +31,16 @@ interface Props {
   onStatus(message: string, error?: boolean): void
   /** Stepped aside so another message can be read: stays open (and keeps its undo history), just not shown */
   hidden?: boolean
+  /** In the main window: move this mail to a window of its own */
+  onPopOut?(): void
+  /** In a window of its own: the window's title follows the subject */
+  ownWindow?: boolean
 }
 
 /** Idle time after the last change before the draft is saved to the server */
 const AUTOSAVE_MS = 15_000
 
-export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initial, accounts, onClose, onSent, onStatus, hidden }, ref) {
+export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initial, accounts, onClose, onSent, onStatus, hidden, onPopOut, ownWindow }, ref) {
   const [out, setOut] = useState<Outgoing>(initial)
   const [showCc, setShowCc] = useState(initial.cc.length > 0)
   const [showBcc, setShowBcc] = useState(initial.bcc.length > 0)
@@ -217,8 +226,14 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
       dirty.current = true
       void save()
     },
-    subject: () => latest.current.subject
+    subject: () => latest.current.subject,
+    dirty: () => dirty.current && !sending.current,
+    snapshot: current
   }))
+
+  useEffect(() => {
+    if (ownWindow) document.title = out.subject.trim() || 'New message'
+  }, [ownWindow, out.subject])
 
   useEffect(() => () => window.clearTimeout(timer.current), [])
 
@@ -327,6 +342,30 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
         )}
         <button
           className="ghost"
+          title="Change the signature on this mail"
+          onClick={async () => {
+            const acc = accounts.find((a) => a.id === out.accountId)
+            if (!acc) return
+            const { list } = signaturesOf(acc)
+            const current = editor.current?.querySelector('.ink-signature')?.innerHTML ?? null
+            const pick = await api.showMenu([
+              ...(list.length
+                ? list.map((s) => ({ id: `sig:${s.id}`, label: s.name || '(no name)', checked: current !== null && sameHtml(current, s.html) }))
+                : [{ id: 'none-yet', label: 'No signatures yet (add them in Settings → Accounts)', enabled: false }]),
+              { type: 'separator' as const },
+              { id: 'off', label: 'No signature', checked: current === null }
+            ])
+            if (!pick || !editor.current) return
+            const sig = pick === 'off' ? undefined : list.find((s) => pick === `sig:${s.id}`)?.html
+            if (pick !== 'off' && sig === undefined) return
+            editor.current.innerHTML = inertHtml(swapSignature(editor.current.innerHTML, sig))
+            change()
+          }}
+        >
+          ✍ Signature ▾
+        </button>
+        <button
+          className="ghost"
           title="Insert a saved text, or save this mail as one"
           onClick={async () => {
             const { templates } = await api.getSettings()
@@ -379,6 +418,11 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
         <button className="ghost" onClick={() => void discard()}>
           Discard
         </button>
+        {onPopOut && (
+          <button className="ghost" onClick={onPopOut} title="Write this mail in a window of its own" aria-label="Pop out">
+            ⧉
+          </button>
+        )}
         <button className="ghost" onClick={() => void close()} title="Close and keep the draft">
           ✕
         </button>
@@ -441,7 +485,7 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
             value={out.accountId}
             onChange={(e) => {
               const next = accounts.find((a) => a.id === e.target.value)!
-              if (editor.current) editor.current.innerHTML = inertHtml(swapSignature(editor.current.innerHTML, out.inReplyTo ? replySignature(next) : next.signature))
+              if (editor.current) editor.current.innerHTML = inertHtml(swapSignature(editor.current.innerHTML, out.inReplyTo ? replySignature(next) : signatureFor(next, 'new')))
               // The draft lives in the old account's Drafts folder; drop it there and save fresh in the new one
               if (out.serverDraft) void api.discardDraft(out).catch(() => {})
               change({ accountId: next.id, serverDraft: null })
@@ -651,4 +695,14 @@ export function RecipientField({ label, value, onChange, extra }: { label: strin
       )}
     </div>
   )
+}
+
+/** Whether a signature in the editor is this saved one: same words and pictures (the editor rewrites some markup) */
+function sameHtml(a: string, b: string): boolean {
+  const key = (html: string) => {
+    // DOMParser documents are inert: no pictures load while comparing
+    const d = new DOMParser().parseFromString(html, 'text/html')
+    return `${(d.body.textContent ?? '').replace(/\s+/g, ' ').trim()}|${d.querySelectorAll('img').length}`
+  }
+  return key(a) === key(b)
 }

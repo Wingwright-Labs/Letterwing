@@ -86,6 +86,10 @@ export const steps = [
   ['js', `[...document.querySelectorAll('.settings-nav > button')].find((b) => /Accounts/.test(b.textContent)).click()`],
   ['wait', 300],
   ['js', `[...document.querySelectorAll('.account-card .account-row button')].find((b) => b.textContent === 'Edit').click()`],
+  ['wait', 300],
+  // No signature yet: add one (it becomes the one new mail and replies start with)
+  ['js', `[...document.querySelectorAll('button')].find((b) => /Add a signature/.test(b.textContent)).click()`],
+  ['check', ['a new signature is chosen for new mail and replies', until(`const n = document.querySelector('select[aria-label="Signature for new mail"]'); const r = document.querySelector('select[aria-label="Signature for replies and forwards"]'); return (!!n && n.selectedOptions[0]?.textContent === 'Signature' && r.selectedOptions[0]?.textContent === 'Signature') || (n ? n.value + '/' + r.value : 'no picker')`)]],
   ['check', ['the signature editor has fonts, sizes and bold', until(`const b = document.querySelector('.signature-format'); return (!!b && !!b.querySelector('[aria-label=Font]') && !!b.querySelector('[aria-label="Font size"]') && !!b.querySelector('[aria-label=Bold]')) || 'no format bar'`)]],
   ['js', `(() => { const e = document.querySelector('.signature-editor'); e.innerHTML = 'Kind regards'; e.focus(); const r = document.createRange(); r.selectNodeContents(e); const s = getSelection(); s.removeAllRanges(); s.addRange(r) })()`],
   ['wait', 150],
@@ -157,8 +161,34 @@ export const steps = [
   ['wait', 800],
   ['check', ['"attached" with nothing attached asks before sending', `return (!!${$('.compose .editor')} && /attached/.test(${$('.compose .editor')}.textContent)) || 'the message was sent without asking'`]],
   ['check', ['the mail editor uses normal line spacing, as Outlook does', `return getComputedStyle(document.querySelector('.compose .editor')).lineHeight === 'normal' || getComputedStyle(document.querySelector('.compose .editor')).lineHeight`]],
+  // Signature ▾ in the editor: "No signature" takes it off this mail
+  ['js', `[...document.querySelectorAll('.compose button')].find((b) => /Signature ▾/.test(b.textContent)).click()`],
+  ['check', ['Signature ▾ → No signature takes the signature off', until(`const e = ${$('.compose .editor')}; return (!!e && !e.querySelector('.ink-signature') && /attached/.test(e.textContent)) || (e ? e.innerHTML.slice(0, 200) : 'no editor')`)]],
+  // ⧉ moves the mail to a window of its own, with what was written
+  ['js', `${$('.compose button[aria-label="Pop out"]')}.click()`],
+  ['wait', 2500],
+  ['window', 'popout'],
+  ['check', ['⧉ moves the mail to a writing window of its own', until(`const s = ${$('.compose input[aria-label=Subject]')}; const e = ${$('.compose .editor')}; return (!!s && s.value === 'The quote' && /attached/.test(e.textContent) && document.title === 'The quote') || (s ? s.value + ' / ' + document.title : 'no editor')`)]],
+  ['check', ['every control in the writing window has a name', unnamed]],
+  ['check', ['the writing window has no ⧉ of its own', `return !${$('.compose button[aria-label="Pop out"]')} || 'still there'`]],
+  ['js', `${$('.compose button[title="Close and keep the draft"]')}.click()`],
+  ['wait', 1500],
+  ['window', 'main'],
+  ['check', ['the main window is back to the mail list', until(`return !${$('.compose')} || 'the editor is still here'`)]],
+  // Pin to the top: right-click → Pin (answered from the menu), first under "Pinned"
+  ['js', `window.__lwPin = ${$$('.msg')}[3].getAttribute('aria-label'); ${$$('.msg')}[3].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 400, clientY: 300 }))`],
+  ['check', ['right-click → Pin to the top puts it first, under Pinned', until(`const r = ${$('.msg')}; const d = ${$('.day')}; return (r.getAttribute('aria-label') === window.__lwPin && !!r.querySelector('.mark-pinned') && /Pinned/.test(d.textContent)) || (d ? d.textContent : 'no heading') + ' / ' + r.getAttribute('aria-label')`)]],
+  // Saved searches: ☆ Save by the search box, then it's in the folder list
+  ['js', `(() => { const i = ${$('input.search')}; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'from:retha'); i.dispatchEvent(new Event('input', { bubbles: true })) })()`],
+  ['check', ['typing a search offers ☆ Save', until(`return !!${$('.search-save')} || 'no Save'`)]],
+  ['js', `${$('.search-save')}.click()`],
+  ['check', ['☆ Save asks for a name, suggesting the search', until(`const i = ${$('.prompt-dialog input')}; return (!!i && i.value === 'from:retha' && !${$('.prompt-dialog .primary')}.disabled) || (i ? i.value : 'no dialog')`)]],
+  ['js', `${$('.prompt-dialog .primary')}.click()`],
+  ['check', ['the saved search is in the folder list, and is the one showing', until(`const s = ${$('.saved-search')}; return (!!s && /from:retha/.test(s.textContent) && s.classList.contains('active') && !${$('.search-save')}) || (s ? s.className : 'not in the list')`)]],
+  ['check', ['every control in the main window still has a name', unnamed]],
   ['shot', 'last']
 ]
 // Right-click menu answers, in order (capture runs only)
 // …and the answer to "Send without an attachment?" (Cancel)
-export const menuPicks = ['selectAll', 'hide', 'hide', '-']
+// …then Signature ▾ → No signature, and Pin to the top
+export const menuPicks = ['selectAll', 'hide', 'hide', '-', 'off', 'pin']

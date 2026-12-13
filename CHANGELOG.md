@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.46
+
+**New**
+- **Write in a window of its own**: ⧉ in the editor moves the mail you're writing to its own window, so you can read other mail beside it. Settings → Writing → *Write mail in its own window* does this for every new mail, reply and forward. Closing the window keeps the draft, and after *Send* the main window says so and offers *Undo* as usual.
+- **Several signatures per account**: Settings → Accounts → (edit an account) → *Signatures* holds as many named signatures as you like, for example a full one and a short one. Choose which one new mail starts with and which one replies and forwards start with. While writing, *✍ Signature ▾* switches to another one or takes it off. Your existing signatures carry over as they are.
+- **Saved searches**: type a search (with or without *Filters ▾*) and click *☆ Save*: it goes into the folder list under *Saved searches*, and one click runs it again over all your mail. Right-click one to rename it, change it to the search in the box, move it up or down, or delete it.
+- **Pin a message**: right-click → *Pin to the top* keeps a message at the top of its folder, under *Pinned*, with a 📌. In conversation view the whole conversation stays on top. A pin stays with the message when you move it. Pins are kept on this computer.
+- **Mute a conversation**: right-click → *Mute conversation* for a thread that won't stop. New replies in it arrive already read, with no pop-up and no sound, and show a 🔕. Unmute it the same way.
+- **Richer rules (Microsoft 365)**: rules can now also:
+  - match on importance (high, normal or low) and on size (at least and at most, in KB);
+  - leave mail alone *except when* it's from someone, or its subject, or its subject or body, has certain words;
+  - copy mail to a folder, add categories, set the importance and forward mail to whole addresses.
+
+  *Run now* does all of these to mail that's already there, except forwarding: it never forwards old mail. Rules made in Outlook with these parts can now be edited here instead of being read-only. Microsoft 365 rules can't flag mail, so there's no *Flag* in rules.
+
 ## 0.1.45
 
 **New**

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { searchSettings, SETTINGS_TABS, type SettingsTab } from '../settingsIndex'
-import { prefKey, type Account, type AutoReplies, type AutoRepliesResult, type CacheInfo, type CalendarInfo, type DiagnosticsInfo, type KeepMail, type Settings, type SmimeCert, type TeamsApp } from '@shared/types'
+import { prefKey, type Account, type Signature, type AutoReplies, type AutoRepliesResult, type CacheInfo, type CalendarInfo, type DiagnosticsInfo, type KeepMail, type Settings, type SmimeCert, type TeamsApp } from '@shared/types'
 import { KeybindingsEditor } from './KeybindingsEditor'
 import { UpdateNav, UpdateSettings } from './Updates'
 import { api } from '../api'
@@ -12,6 +12,7 @@ import { SoundSettings } from './SoundSettings'
 import { COLOURS } from './AccountDialog'
 import { AtOnce, Card, Row, Switch } from './settingsUi'
 import { READING_SIZES, ZOOM_STEPS } from '@shared/zoom'
+import { signaturePatch, signaturesOf } from '@shared/signatures'
 
 interface Props {
   settings: Settings
@@ -489,6 +490,9 @@ function WritingSection({ settings, onChange, onAccounts }: SectionProps & { onA
         </Row>
       </Card>
       <Card title="Sending">
+        <Row name="Write mail in its own window" help="New mail, replies and forwards open in a window of their own. ⧉ in the editor does it for one mail.">
+          <Switch label="Write mail in its own window" checked={settings.composeInWindow} onChange={(v) => void onChange({ composeInWindow: v })} />
+        </Row>
         <Row name="Undo send" help="Time to take a message back after Send.">
           <select value={settings.undoSendSeconds} onChange={(e) => void onChange({ undoSendSeconds: Number(e.target.value) })}>
             <option value={0}>Off: send at once</option>
@@ -793,30 +797,7 @@ function AccountSettings({ account: a, onChange, onRemove }: { account: Account;
           <Row name="Your name" help="What recipients see.">
             <input value={senderName} placeholder="e.g. Jo Bloggs" onChange={(e) => setSenderName(e.target.value)} onBlur={() => void onChange({ senderName: senderName.trim() })} />
           </Row>
-          <Row name="Signature for new mails" help="Paste your existing one to keep its formatting and logo." as="div" wide>
-            <SignatureEditor value={a.signature ?? ''} onSave={(html) => void onChange({ signature: html })} />
-          </Row>
-          <Row name="Signature for replies and forwards">
-            <select
-              value={!a.signatureOnReplies ? 'none' : a.replySignature === undefined ? 'same' : 'own'}
-              onChange={(e) => {
-                const v = e.target.value
-                if (v === 'none') void onChange({ signatureOnReplies: false })
-                else if (v === 'same') void onChange({ signatureOnReplies: true, replySignature: undefined })
-                // Start from the new-mail one: usually the reply one is a shorter version of it
-                else void onChange({ signatureOnReplies: true, replySignature: a.replySignature ?? a.signature ?? '' })
-              }}
-            >
-              <option value="none">No signature</option>
-              <option value="same">The same as new mails</option>
-              <option value="own">A different signature</option>
-            </select>
-          </Row>
-          {a.signatureOnReplies && a.replySignature !== undefined && (
-            <Row name="Reply signature" as="div" wide>
-              <SignatureEditor value={a.replySignature} onSave={(html) => void onChange({ replySignature: html })} />
-            </Row>
-          )}
+          <Signatures account={a} onChange={onChange} />
           {a.kind === 'imap' && (
             <Row name="Calendar (CalDAV) address" help="Optional; uses the same login.">
               <input
@@ -1239,6 +1220,83 @@ function toHex(v: string): string {
   const c = document.createElement('canvas').getContext('2d')!
   c.fillStyle = v || '#000'
   return /^#[0-9a-f]{6}$/i.test(c.fillStyle) ? c.fillStyle : '#000000'
+}
+
+/**
+ * An account's named signatures: add, rename, edit and delete them, and choose which one new mail and replies start
+ * with. Any of them can be put on a mail while writing it (Signature ▾).
+ */
+function Signatures({ account: a, onChange }: { account: Account; onChange(patch: Partial<Account>): Promise<void> }) {
+  const { list, forNew, forReplies } = signaturesOf(a)
+  const [open, setOpen] = useState<string | null>(list.length === 1 ? list[0].id : null)
+  const save = (l: Signature[], n = forNew, r = forReplies) => void onChange(signaturePatch(l, n, r))
+  const choose = (value: string, onPick: (id: string) => void, label: string) => (
+    <select aria-label={label} value={value} onChange={(e) => onPick(e.target.value)}>
+      <option value="">No signature</option>
+      {list.map((s) => (
+        <option key={s.id} value={s.id}>
+          {s.name || '(no name)'}
+        </option>
+      ))}
+    </select>
+  )
+  return (
+    <>
+      <Row name="Signatures" help="Paste an existing one to keep its formatting and logo. While writing, Signature ▾ switches between them." as="div" wide>
+        <div className="sig-list">
+          {list.map((s) => (
+            <div key={s.id} className="sig-item">
+              <div className="row">
+                <input
+                  aria-label="Signature name"
+                  defaultValue={s.name}
+                  onBlur={(e) => {
+                    const name = e.target.value.trim() || 'Signature'
+                    if (name !== s.name) save(list.map((x) => (x.id === s.id ? { ...x, name } : x)))
+                  }}
+                />
+                <span className="sig-uses">{[s.id === forNew && 'new mail', s.id === forReplies && 'replies'].filter(Boolean).join(' and ') || ''}</span>
+                <button type="button" className="ghost small" onClick={() => setOpen(open === s.id ? null : s.id)}>
+                  {open === s.id ? 'Done' : 'Edit'}
+                </button>
+                <button
+                  type="button"
+                  className="ghost small"
+                  onClick={async () => {
+                    if (!(await api.confirm({ message: `Delete the signature "${s.name}"?`, ok: 'Delete' }))) return
+                    save(
+                      list.filter((x) => x.id !== s.id),
+                      forNew === s.id ? '' : forNew,
+                      forReplies === s.id ? '' : forReplies
+                    )
+                  }}
+                >
+                  Delete
+                </button>
+              </div>
+              {open === s.id && <SignatureEditor value={s.html} onSave={(html) => html !== s.html && save(list.map((x) => (x.id === s.id ? { ...x, html } : x)))} />}
+            </div>
+          ))}
+          <div>
+            <button
+              type="button"
+              className="ghost small"
+              onClick={() => {
+                const id = crypto.randomUUID()
+                // The first one is used straight away; later ones wait to be chosen
+                save([...list, { id, name: list.length ? `Signature ${list.length + 1}` : 'Signature', html: '' }], list.length ? forNew : id, list.length ? forReplies : id)
+                setOpen(id)
+              }}
+            >
+              + Add a signature
+            </button>
+          </div>
+        </div>
+      </Row>
+      <Row name="New mail starts with">{choose(forNew, (id) => save(list, id, forReplies), 'Signature for new mail')}</Row>
+      <Row name="Replies and forwards start with">{choose(forReplies, (id) => save(list, forNew, id), 'Signature for replies and forwards')}</Row>
+    </>
+  )
 }
 
 /** An editable signature: paste one with its formatting, or add a picture (kept small: it goes out with every mail) */

@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { prefKey, type Account, type Folder, type FolderPref, type FolderRole, type SyncStatus } from '@shared/types'
+import { prefKey, type Account, type Folder, type FolderPref, type FolderRole, type SavedSearch, type SyncStatus } from '@shared/types'
 import type { View } from '../App'
 import { DRAG_TYPE } from './MessageList'
-import { accountKey, FAVOURITES, folderKey, parentsOf, setCollapsed, sortFolders, useCollapsed } from '../folderTree'
+import { accountKey, FAVOURITES, SAVED, folderKey, parentsOf, setCollapsed, sortFolders, useCollapsed } from '../folderTree'
 
 export { sortFolders }
 
@@ -34,9 +34,14 @@ interface Props {
   onReorder(where: 'fav' | 'tree', moved: { account: Account; folder: Folder }, target: { account: Account; folder: Folder }): void
   /** A folder dropped onto the middle of another folder (or the account heading: the top level) goes inside it */
   onMoveInto(account: Account, folder: Folder, parent: Folder | null): void
+  savedSearches: SavedSearch[]
+  /** The search running now, to show which saved one it is */
+  activeQuery: string
+  onSavedSearch(s: SavedSearch): void
+  onSavedSearchMenu(e: React.MouseEvent, s: SavedSearch): void
 }
 
-export function Sidebar({ accounts, folders, status, prefs, drawerOpen, outboxCount, view, onView, onAddAccount, onDropMessages, onFolderMenu, onAccountMenu, onUnifiedMenu, onFavourite, onReorder, onMoveInto }: Props) {
+export function Sidebar({ accounts, folders, status, prefs, drawerOpen, outboxCount, view, onView, onAddAccount, onDropMessages, onFolderMenu, onAccountMenu, onUnifiedMenu, onFavourite, onReorder, onMoveInto, savedSearches, activeQuery, onSavedSearch, onSavedSearchMenu }: Props) {
   const [dropTarget, setDropTarget] = useState<string | null>(null)
   /** Dropping on a folder's middle puts the dragged folder inside it; its top and bottom edges reorder */
   const [dropInto, setDropInto] = useState(false)
@@ -194,6 +199,28 @@ export function Sidebar({ accounts, folders, status, prefs, drawerOpen, outboxCo
             <span className="twisty">{collapsed.has(FAVOURITES) ? '▸' : '▾'}</span>★ Favourites
           </button>
           {!collapsed.has(FAVOURITES) && favourites.map(({ a, f }) => folderButton(a, f, 0, 'fav'))}
+        </section>
+      )}
+
+      {savedSearches.length > 0 && (
+        <section className="saved-searches">
+          <button className="section-head" aria-expanded={!collapsed.has(SAVED)} onClick={() => setCollapsed([SAVED], !collapsed.has(SAVED))}>
+            <span className="twisty">{collapsed.has(SAVED) ? '▸' : '▾'}</span>🔎 Saved searches
+          </button>
+          {!collapsed.has(SAVED) &&
+            savedSearches.map((s) => (
+              <button
+                key={s.id}
+                className={`folder saved-search ${activeQuery.trim() === s.query.trim() ? 'active' : ''}`}
+                style={{ paddingLeft: 14 }}
+                title={s.query}
+                onClick={() => onSavedSearch(s)}
+                onContextMenu={(e) => onSavedSearchMenu(e, s)}
+              >
+                <span className="ficon">🔎</span>
+                <span className="fname">{s.name}</span>
+              </button>
+            ))}
         </section>
       )}
 

@@ -11,6 +11,8 @@ const EVENT = 'letterwing:collapse'
 export const accountKey = (accountId: string) => `a:${accountId}`
 export const folderKey = (prefKey: string) => `f:${prefKey}`
 export const FAVOURITES = 'favourites'
+/** The Saved searches section, when collapsed */
+export const SAVED = 'saved-searches'
 
 function load(): Set<string> {
   try {

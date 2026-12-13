@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import type { Account, Folder, MessageSummary, Settings } from '@shared/types'
 import { api } from '../api'
-import { applyFonts } from '../fonts'
+import { useWindowLook } from '../windowLook'
 import { Reader } from './Reader'
 
 /**
  * A message in its own window (double-click in the list). Reading, printing, attachments and the toolbar work
- * here; replying, forwarding and resending open in the main window, where writing happens.
+ * here; replying, forwarding and resending are written in the main window, or in a window of their own (Settings → Writing).
  */
 export function Popout({ messageKey }: { messageKey: string }) {
   const [settings, setSettings] = useState<Settings | null>(null)
@@ -14,7 +14,6 @@ export function Popout({ messageKey }: { messageKey: string }) {
   const [message, setMessage] = useState<MessageSummary | null>(null)
   const [gone, setGone] = useState(false)
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null)
-  const [dark, setDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
 
   const reload = () =>
     api.getMessage(messageKey).then((m) => {
@@ -27,31 +26,14 @@ export function Popout({ messageKey }: { messageKey: string }) {
     void api.getSettings().then(setSettings)
     void api.listAccounts().then((list) => setAccounts(Object.fromEntries(list.map((a) => [a.id, a]))))
     void reload()
-    const mq = matchMedia('(prefers-color-scheme: dark)')
-    const update = () => setDark(mq.matches)
-    mq.addEventListener('change', update)
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && window.close()
     window.addEventListener('keydown', esc)
     return () => {
-      mq.removeEventListener('change', update)
       window.removeEventListener('keydown', esc)
     }
   }, [messageKey])
 
-  // The same look as the main window: density and the theme's colours
-  useEffect(() => {
-    if (!settings) return
-    const root = document.documentElement
-    root.dataset.density = settings.density
-    root.dataset.mailcolors = settings.mailColors
-    const applied = Object.entries(dark ? settings.themeVars : settings.themeVarsLight)
-    for (const [k, v] of applied) root.style.setProperty(k, v)
-    const unfont = applyFonts(settings)
-    return () => {
-      for (const [k] of applied) root.style.removeProperty(k)
-      unfont()
-    }
-  }, [settings, dark])
+  useWindowLook(settings)
 
   const fail = (e: Error) => setNotice({ text: e.message, error: true })
   /** Archive, delete and move take the message away: the window goes with it */

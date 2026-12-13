@@ -571,13 +571,27 @@ export class GraphConnector implements MailConnector {
    * Every message in a folder with what a mail rule looks at, for running a rule on mail already there.
    * The body (as plain text) only when the rule needs it, since it makes each page much bigger.
    */
-  async ruleCandidates(folderId: string, withBody: boolean): Promise<RuleCandidate[]> {
+  async ruleCandidates(folderId: string, withBody: boolean, withSize = false): Promise<RuleCandidate[]> {
     type GAddr = { emailAddress?: { address?: string; name?: string } }
-    type G = { id: string; subject?: string; from?: GAddr; toRecipients?: GAddr[]; ccRecipients?: GAddr[]; hasAttachments?: boolean; isRead?: boolean; body?: { content?: string } }
+    type G = {
+      id: string
+      subject?: string
+      from?: GAddr
+      toRecipients?: GAddr[]
+      ccRecipients?: GAddr[]
+      hasAttachments?: boolean
+      isRead?: boolean
+      body?: { content?: string }
+      importance?: string
+      categories?: string[]
+      singleValueExtendedProperties?: { id: string; value: string }[]
+    }
     const addr = (a?: GAddr) => ({ address: a?.emailAddress?.address ?? '', name: a?.emailAddress?.name ?? '' })
-    const select = `id,subject,from,toRecipients,ccRecipients,hasAttachments,isRead${withBody ? ',body' : ''}`
+    const select = `id,subject,from,toRecipients,ccRecipients,hasAttachments,isRead,importance,categories${withBody ? ',body' : ''}`
+    // Graph has no size field: the message's size is the MAPI property PR_MESSAGE_SIZE (0x0E08), asked for only when needed
+    const size = withSize ? `&$expand=singleValueExtendedProperties($filter=id eq 'Integer 0x0E08')` : ''
     const out: RuleCandidate[] = []
-    let url: string | undefined = `/me/mailFolders/${folderId}/messages?$select=${select}&$top=${withBody ? 50 : 200}`
+    let url: string | undefined = `/me/mailFolders/${folderId}/messages?$select=${select}&$top=${withBody ? 50 : 200}${size}`
     while (url) {
       const page: { value: G[]; '@odata.nextLink'?: string } = await this.call(url, withBody ? { headers: { Prefer: 'outlook.body-content-type="text"' } } : {})
       for (const m of page.value)
@@ -588,16 +602,31 @@ export class GraphConnector implements MailConnector {
           to: [...(m.toRecipients ?? []), ...(m.ccRecipients ?? [])].map(addr),
           hasAttachments: !!m.hasAttachments,
           isRead: !!m.isRead,
-          body: m.body?.content ?? ''
+          body: m.body?.content ?? '',
+          importance: m.importance === 'high' || m.importance === 'low' ? m.importance : 'normal',
+          size: Number(m.singleValueExtendedProperties?.[0]?.value ?? 0) || 0,
+          categories: m.categories ?? []
         })
       url = page['@odata.nextLink']
     }
     return out
   }
 
-  /** Mark read, then move: what a server rule does to new mail, done to these messages */
-  async applyRule(ids: { read: string[]; move: string[] }, toFolderId: string | null): Promise<void> {
-    if (ids.read.length) await this.batch(ids.read.map((id) => ({ method: 'PATCH', url: `/me/messages/${id}`, body: { isRead: true } })))
+  /**
+   * What a server rule does to new mail, done to these messages: copy, then change (read, categories, importance),
+   * then move
+   */
+  async applyRule(
+    ids: { read: string[]; move: string[] },
+    toFolderId: string | null,
+    extra: { copy?: { ids: string[]; to: string }; patch?: { id: string; body: Record<string, unknown> }[] } = {}
+  ): Promise<void> {
+    const copy = extra.copy
+    if (copy?.ids.length) await this.batch(copy.ids.map((id) => ({ method: 'POST', url: `/me/messages/${id}/copy`, body: { destinationId: copy.to } })))
+    const patches = new Map<string, Record<string, unknown>>()
+    for (const id of ids.read) patches.set(id, { isRead: true })
+    for (const p of extra.patch ?? []) patches.set(p.id, { ...patches.get(p.id), ...p.body })
+    if (patches.size) await this.batch([...patches].map(([id, body]) => ({ method: 'PATCH', url: `/me/messages/${id}`, body })))
     if (toFolderId && ids.move.length) await this.move('', ids.move, toFolderId)
   }
 

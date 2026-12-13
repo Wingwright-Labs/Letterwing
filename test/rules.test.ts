@@ -50,14 +50,45 @@ const fancy = toRule(acc, {
   actions: { copyToFolder: 'F2', forwardTo: [{ emailAddress: { address: 'phone@example.com' } }], markImportance: 'high' }
 })
 assert.deepEqual(fancy.from, ['boss'])
-assert.deepEqual(fancy.other, [
-  "I'm on the To line",
-  'Importance is high',
-  'Has exceptions ("except if…")',
-  'Copy to Archive copies',
-  'Forward to phone@example.com',
-  'Mark as high importance'
-])
+// Importance, exceptions on the subject, copy, forward and importance are editable here now; "sent to me" isn't
+assert.deepEqual(fancy.other, ["I'm on the To line"])
+assert.equal(fancy.importance, 'high')
+assert.deepEqual(fancy.exceptSubject, ['lunch'])
+assert.equal(fancy.copyTo, 'F2')
+assert.deepEqual(fancy.forwardTo, ['phone@example.com'])
+assert.equal(fancy.setImportance, 'high')
+
+// Richer rules: size, exceptions, categories, importance, copy and forward, both ways
+{
+  const rich = toRule(acc, {
+    id: 'r5',
+    displayName: 'Big mail from suppliers',
+    sequence: 5,
+    isEnabled: true,
+    conditions: { senderContains: ['@supplier.example'], withinSizeRange: { minimumSize: 5120, maximumSize: 2147483647 }, importance: 'normal' },
+    exceptions: { fromAddresses: [{ emailAddress: { address: 'ceo@supplier.example' } }], bodyOrSubjectContains: ['urgent'] },
+    actions: { assignCategories: ['Suppliers', 'Big'], markImportance: 'low', copyToFolder: 'F2', moveToFolder: 'F1' }
+  })
+  assert.deepEqual(rich.other, [])
+  assert.equal(rich.sizeMin, 5120)
+  assert.equal(rich.sizeMax, null, '"at least" comes back without the huge upper end')
+  assert.deepEqual(rich.exceptFrom, ['ceo@supplier.example'])
+  assert.deepEqual(rich.exceptBodyOrSubject, ['urgent'])
+  assert.deepEqual(rich.categories, ['Suppliers', 'Big'])
+  const g = toGraph(rich) as { conditions: Record<string, unknown>; exceptions?: Record<string, unknown>; actions: Record<string, unknown> }
+  assert.deepEqual(g.conditions, { senderContains: ['@supplier.example'], importance: 'normal', withinSizeRange: { minimumSize: 5120, maximumSize: 2147483647 } })
+  assert.deepEqual(g.exceptions, { fromAddresses: [{ emailAddress: { address: 'ceo@supplier.example' } }], bodyOrSubjectContains: ['urgent'] })
+  assert.deepEqual(g.actions, { stopProcessingRules: false, moveToFolder: 'F1', copyToFolder: 'F2', assignCategories: ['Suppliers', 'Big'], markImportance: 'low' })
+  const small = toGraph({ ...rich, sizeMin: null, sizeMax: 100, exceptFrom: [], exceptBodyOrSubject: [], forwardTo: ['pa@example.com', 'not an address'] }) as typeof g
+  assert.deepEqual(small.conditions.withinSizeRange, { minimumSize: 0, maximumSize: 100 })
+  assert.equal(small.exceptions, undefined, 'no exceptions: none sent')
+  assert.deepEqual(small.actions.forwardTo, [{ emailAddress: { address: 'pa@example.com' } }])
+  // Exceptions and actions Letterwing doesn't edit are still described
+  const odd = toRule(acc, { id: 'r6', displayName: 'x', sequence: 6, isEnabled: true, conditions: { subjectContains: ['a'] }, exceptions: { isAutomaticReply: true }, actions: { redirectTo: [{ emailAddress: { address: 'r@example.com' } }], forwardTo: [{ emailAddress: { name: 'Only a name' } }] } })
+  assert.deepEqual(odd.other, ['Except if is an automatic reply', 'Redirect to r@example.com', 'Forward to Only a name'])
+  assert.deepEqual(odd.forwardTo, [], 'forwarding to a name with no address stays described, not dropped')
+  console.log('richer rules: passed')
+}
 
 // Exact sender AND sender-contains together can't be shown as one either-or list
 const both = toRule(acc, {
@@ -123,6 +154,9 @@ assert.equal(ruleMatches({ ...simple, from: [], subjectContains: [], hasAttachme
     hasAttachments: false,
     isRead: false,
     body: 'Hello there',
+    importance: 'normal' as const,
+    size: 0,
+    categories: [] as string[],
     ...over
   })
   const rule = { ...simple, from: ['helpdesk@example.com'] }
@@ -135,6 +169,19 @@ assert.equal(ruleMatches({ ...simple, from: [], subjectContains: [], hasAttachme
   assert.equal(matchesForRun({ ...rule, bodyOrSubjectContains: ['there'] }, msg()), true, 'the body is checked')
   assert.equal(matchesForRun({ ...rule, bodyOrSubjectContains: ['invoice'] }, msg()), false)
   assert.equal(matchesForRun({ ...rule, hasAttachments: true }, msg()), false)
+  assert.equal(matchesForRun({ ...rule, importance: 'high' }, msg()), false, 'importance must match')
+  assert.equal(matchesForRun({ ...rule, importance: 'high' }, msg({ importance: 'high' })), true)
+  assert.equal(matchesForRun({ ...rule, sizeMin: 100 }, msg({ size: 50 * 1024 })), false, 'too small')
+  assert.equal(matchesForRun({ ...rule, sizeMin: 100, sizeMax: 200 }, msg({ size: 150 * 1024 })), true)
+  assert.equal(matchesForRun({ ...rule, sizeMax: 200 }, msg({ size: 300 * 1024 })), false, 'too big')
+  assert.equal(matchesForRun({ ...rule, exceptSubject: ['ticket'] }, msg()), false, 'an exception keeps the rule off')
+  assert.equal(matchesForRun({ ...rule, exceptSubject: ['invoice'] }, msg()), true)
+  assert.equal(matchesForRun({ ...rule, exceptFrom: ['helpdesk@example.com'] }, msg()), false)
+  assert.equal(matchesForRun({ ...rule, exceptBodyOrSubject: ['there'] }, msg()), false, 'exceptions check the body too')
+  assert.equal(matchesForRun({ ...rule, exceptFrom: [], exceptSubject: [''] }, msg()), true, 'empty exceptions never match')
+  assert.match(cantRun({ ...rule, forwardTo: ['x@example.com'] }) ?? '', /forwards/, 'no mass-forwarding of old mail')
+  assert.equal(cantRun({ ...rule, moveTo: null, categories: ['Helpdesk'] }), null, 'categorising alone can be run')
+  assert.equal(cantRun({ ...simple, from: [], subjectContains: [], sentTo: [], bodyOrSubjectContains: [], hasAttachments: false, importance: 'high' }), null, 'importance alone is a condition')
 
   const all = { ...simple, from: [], subjectContains: [], sentTo: [], bodyOrSubjectContains: [], hasAttachments: false }
   assert.match(cantRun(all) ?? '', /no conditions/, 'a rule for all mail would move every message: not run')
@@ -192,4 +239,37 @@ assert.equal(ruleMatches({ ...simple, from: [], subjectContains: [], hasAttachme
     'matches are moved to the rule\'s folder'
   )
   await assert.rejects(runRule(acc, all, ['INBOX'], c), /no conditions/)
+
+  // Copy, categorise and set importance: only what would change is sent; size is asked for only when needed
+  {
+    const sent: { method: string; url: string; body?: Record<string, unknown> }[] = []
+    const asked: string[] = []
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      const u = decodeURIComponent(String(url))
+      if (u.endsWith('/$batch')) {
+        const reqs = (JSON.parse(String(init?.body)) as { requests: ((typeof sent)[number] & { id: string })[] }).requests
+        sent.push(...reqs)
+        return new Response(JSON.stringify({ responses: reqs.map((r) => ({ id: r.id, status: 200 })) }))
+      }
+      asked.push(u)
+      if (u.includes('/mailFolders/INBOX/messages'))
+        return new Response(
+          JSON.stringify({
+            value: [
+              { id: 'a', subject: 'Ticket 1', from: { emailAddress: { address: 'helpdesk@example.com' } }, isRead: true, categories: ['helpdesk'], importance: 'normal', singleValueExtendedProperties: [{ id: 'Integer 0xe08', value: String(300 * 1024) }] },
+              { id: 'b', subject: 'Ticket 2', from: { emailAddress: { address: 'helpdesk@example.com' } }, isRead: true, categories: ['Red'], importance: 'high', singleValueExtendedProperties: [{ id: 'Integer 0xe08', value: String(10 * 1024) }] }
+            ]
+          })
+        )
+      return new Response(JSON.stringify({ value: [] }))
+    }) as typeof fetch
+    const r2 = await runRule(acc, { ...rule, moveTo: null, copyTo: 'F2', categories: ['Helpdesk'], setImportance: 'high', sizeMin: 100 }, ['INBOX'], c)
+    globalThis.fetch = realFetch
+    assert.deepEqual(r2, { folders: 1, checked: 2, matched: 1 }, 'b is too small')
+    assert.ok(asked.some((u) => u.includes("Integer 0x0E08")), 'size was asked for')
+    assert.deepEqual(sent.map((x) => [x.method, x.url]), [['POST', '/me/messages/a/copy'], ['PATCH', '/me/messages/a']])
+    assert.deepEqual(sent[1].body, { importance: 'high' }, 'it already had the category (any case): only importance changes')
+    assert.ok(!sent.some((x) => x.url.endsWith('/move')), 'nothing moved')
+    console.log('run now with copy, categories and importance: passed')
+  }
 }

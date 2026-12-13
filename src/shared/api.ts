@@ -74,6 +74,12 @@ export interface Api {
   getMessage(key: string): Promise<MessageSummary | null>
   /** Show a message in its own window */
   popOut(key: string): Promise<void>
+  /** Write this mail in a window of its own */
+  openComposeWindow(out: Outgoing): Promise<void>
+  /** A writing window's mail, by the id in its address */
+  composeSeed(id: string): Promise<Outgoing | null>
+  /** A writing window sent its mail: the main window shows "Sent" (and Undo) */
+  composeSent(result: { result: 'sent' | 'queued' | 'scheduled'; id?: string; sendAt?: number }, later: boolean): Promise<void>
   /** From a message window: reply, forward or resend in the main window, where writing happens */
   composeFrom(kind: 'reply' | 'replyAll' | 'forward' | 'resend', key: string): Promise<void>
   /** Search mail stored on this computer (fast). `scope`: one folder, or everywhere when null. */
@@ -91,6 +97,10 @@ export interface Api {
   getBody(key: string): Promise<MessageBody>
   setRead(keys: string[], read: boolean): Promise<void>
   setFlagged(keys: string[], flagged: boolean): Promise<void>
+  /** Pin messages to the top of their folder (Letterwing's own), or unpin them */
+  setPinned(keys: string[], on: boolean): Promise<void>
+  /** Mute the conversations of these messages: new mail in them arrives read, with no notification or sound */
+  setMuted(keys: string[], on: boolean): Promise<void>
   /** Move to another folder of the same account */
   moveMessages(keys: string[], toFolderId: string): Promise<string | null>
   /** Move to Trash; messages already in Trash are deleted for good */
@@ -220,5 +230,5 @@ export type ApiMethod = keyof Api
 export type IpcResult<T> = { ok: true; value: T } | { ok: false; error: string }
 
 /** Push events from main to renderer */
-export type EventChannel = 'outbox:changed' | 'compose:mailto' | 'sync:status' | 'mail:changed' | 'mail:error' | 'zoom:changed' | 'open:file' | 'key:forward' | 'open:message' | 'calendar:changed' | 'open:event' | 'update:status' | 'compose:new' | 'compose:from' | 'sound:play'
+export type EventChannel = 'outbox:changed' | 'compose:mailto' | 'sync:status' | 'mail:changed' | 'mail:error' | 'zoom:changed' | 'open:file' | 'key:forward' | 'open:message' | 'calendar:changed' | 'open:event' | 'update:status' | 'compose:new' | 'compose:from' | 'compose:sent' | 'sound:play'
 export type SyncEvent = SyncStatus

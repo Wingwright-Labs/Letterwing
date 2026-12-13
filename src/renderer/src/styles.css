@@ -611,6 +611,13 @@ body.dragging-resize, body.dragging-resize * { cursor: ns-resize !important; use
 .rule-run-done { color: var(--text); }
 .dialog .rule-move { align-items: center; }
 .dialog .rule-move select { flex: 1; }
+.rule-pair { gap: 10px; align-items: flex-end; }
+.rule-pair > label { flex: 1; min-width: 0; }
+.rule-cats { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.rule-cats > span { margin-right: 4px; }
+.rule-cat { cursor: pointer; border-left: 4px solid var(--cat, var(--border)); }
+.rule-cat.on { background: color-mix(in srgb, var(--cat, var(--accent)) 25%, var(--bg-2)); border-color: var(--cat, var(--accent)); }
+.rule-inline { flex-direction: row !important; align-items: center; gap: 8px; }
 .popout { height: 100%; display: flex; flex-direction: column; }
 
 /* Settings → Sounds */
@@ -680,6 +687,8 @@ body.resizing-x iframe, body.resizing-y iframe { pointer-events: none; }
 .answered.reply { color: #a78bfa; }
 .answered.forward { color: #60a5fa; }
 .answered.both { color: #a78bfa; letter-spacing: -1px; }
+.mark-pinned, .mark-muted { font-size: 12px; line-height: 1; }
+.mark-muted { opacity: 0.7; }
 .actions.left { justify-content: flex-start; }
 /* Favourites: which mailbox, in its colour */
 .fav-acct { color: color-mix(in srgb, var(--acct) 80%, var(--text)); font-weight: 600; }
@@ -843,3 +852,14 @@ input.switch:disabled { opacity: 0.5; cursor: default; }
 .set-value { font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; }
 .set-value.bad, .set-card-note.bad { color: var(--danger); }
 .set-buttons { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+
+/* Settings → Accounts: named signatures */
+.sig-list { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.sig-item { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius); }
+.sig-item .row { align-items: center; gap: 6px; }
+.sig-item .row input { flex: 1; min-width: 0; }
+.sig-uses { font-size: 12px; color: var(--text-dim); white-space: nowrap; }
+
+/* Saved searches: in the folder list, and ☆ Save by the search box */
+.search-save { white-space: nowrap; }
+.saved-search .fname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
