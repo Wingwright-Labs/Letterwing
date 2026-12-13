@@ -1,5 +1,7 @@
 /** Saved messages opened in Letterwing (.eml / .msg), attachment previews, and starting with the computer */
 import assert from 'node:assert/strict'
+import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { simpleParser } from 'mailparser'
 import { fileAttachment, fileMessage, isMailFileName, mailFilesFromArgs, openMailData } from '../src/main/mailFiles'
 import { buildMsg, msgInputFrom } from '../src/main/msgFile'
@@ -85,11 +87,13 @@ const eml = Buffer.from(
 
 // Files handed over on the command line or by a file manager
 {
-  assert.deepEqual(mailFilesFromArgs(['/opt/Letterwing/letterwing', '--hidden', '/home/jo/a.eml', 'file:///home/jo/My%20Mail/b.MSG', 'mailto:x@y.z', '/home/jo/c.pdf'], '/'), [
-    '/home/jo/a.eml',
-    '/home/jo/My Mail/b.MSG'
-  ])
-  assert.deepEqual(mailFilesFromArgs(['letterwing', 'saved/c.eml'], '/home/jo'), ['/home/jo/saved/c.eml'])
+  // Paths as this computer writes them (C:\\… on Windows, /home/… elsewhere)
+  const home = resolve('/home/jo')
+  const a = join(home, 'a.eml')
+  const b = join(home, 'My Mail', 'b.MSG')
+  assert.deepEqual(mailFilesFromArgs(['/opt/Letterwing/letterwing', '--hidden', a, pathToFileURL(b).href, 'mailto:x@y.z', join(home, 'c.pdf')], home), [a, b])
+  assert.match(pathToFileURL(b).href, /My%20Mail/)
+  assert.deepEqual(mailFilesFromArgs(['letterwing', 'saved/c.eml'], home), [join(home, 'saved', 'c.eml')])
   assert.ok(isMailFileName('x.EML') && !isMailFileName('x.eml.exe'))
   console.log('mail files from the command line: passed')
 }
