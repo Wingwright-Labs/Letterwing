@@ -9,16 +9,18 @@ import * as sync from './sync'
 import * as calendar from './calendar'
 import * as pace from './pace'
 import * as outbox from './outbox'
+import * as pending from './pending'
 import { mailtoFromArgs, parseMailto } from './mailto'
 import { createTray, hasTray, setTrayUnread } from './tray'
 import { setUnreadBadge } from './badge'
 import { initUpdater } from './updater'
 import { captureMode, devServerUrl, useProfileOverride } from './devcapture'
 import { applyTheme, caller, createWindow, openMailto, mainWindow, pendingMailto, send, setQuitting, showWindow } from './windows'
-import { removeTempFiles } from './mail'
+import { account, removeTempFiles } from './mail'
 import { checkReminders, flushOutbox, notifyNewMail, notifyRuleMail, prefetchBodies, wakeForScheduled } from './background'
 import { api } from './api'
 import { applyMailEncryption } from './mailCrypto'
+import { log } from './log'
 
 useProfileOverride()
 
@@ -70,6 +72,8 @@ app.on('open-url', (e, url) => {
   if (first) pendingMailto.push(first)
 }
 
+process.on('unhandledRejection', (e) => log.error('[main] unhandled:', e))
+
 app.whenReady().then(() => {
   applyTheme()
   // After sleep or a locked screen, look for mail straight away
@@ -79,13 +83,24 @@ app.whenReady().then(() => {
   // swallow mail shortcuts such as Ctrl+Q "mark as read". All shortcuts go through the user's keymap instead.
   // (macOS needs a menu for copy/paste, so it keeps one there.)
   if (process.platform !== 'darwin') Menu.setApplicationMenu(null)
+  log.info(`[start] Letterwing ${app.getVersion()} on ${process.platform} ${process.arch}, Electron ${process.versions.electron}`)
   db.openDb()
   // Before anything reads or stores message text
   applyMailEncryption()
   // An account removal that didn't finish: finish it
   const orphans = db.removeOrphans(store.getAccounts().map((a) => a.id))
-  if (orphans.length) console.log('[accounts] removed data of', orphans.length, 'removed account(s)')
+  if (orphans.length) log.info('[accounts] removed data of', orphans.length, 'removed account(s)')
   sync.init(send, notifyNewMail, notifyRuleMail)
+  // Moves, deletes and flag changes on their way to the server (undo window, or waiting for a connection)
+  pending.init({
+    connector: (accountId) => sync.connector(account(accountId)),
+    known: (accountId) => store.getAccounts().some((a) => a.id === accountId),
+    changed: (accountId) => send('mail:changed', { accountId }),
+    error: (text) => send('mail:error', { text }),
+    arrived: (accountId, folderId) => {
+      if (db.getFolderState(accountId, folderId) !== null) void sync.syncAccount(account(accountId), folderId, true)
+    }
+  })
   createWindow()
   calendar.init(send, showWindow)
   if (!captureMode)
@@ -124,7 +139,7 @@ app.whenReady().then(() => {
     for (const acc of store.getAccounts())
       void refreshCategorised(acc).then(
         (any) => any && send('mail:changed', { accountId: acc.id }),
-        (e: Error) => console.warn('[categories]', e.message)
+        (e: Error) => log.warn('[categories]', e.message)
       )
   })
   // The Outbox tries again whenever the connection may be back
@@ -137,10 +152,24 @@ app.whenReady().then(() => {
   setInterval(() => void checkReminders(), 30_000)
   void sync.syncAll().then(() => checkReminders())
   pace.onWake(() => void flushOutbox())
+  // Changes that waited for a connection: whenever it may be back
+  sync.onCycle(() => void pending.retry())
+  pace.onWake(() => void pending.retry())
+  setInterval(() => {
+    if (pending.count() && net.isOnline()) void pending.run()
+  }, 20_000)
   if (outbox.count()) setTimeout(() => void flushOutbox(), 5_000)
 })
 
-app.on('before-quit', () => setQuitting())
+// Moves and deletes still inside their undo window reach the server before Letterwing quits
+let flushedForQuit = false
+app.on('before-quit', (e) => {
+  setQuitting()
+  if (flushedForQuit || !pending.count()) return
+  e.preventDefault()
+  flushedForQuit = true
+  void pending.flushForQuit().finally(() => app.quit())
+})
 // macOS: clicking the Dock icon reopens the window
 app.on('activate', () => showWindow())
 // Without a tray there's no way back to a hidden app, so then closing the last window quits

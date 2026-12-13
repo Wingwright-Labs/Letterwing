@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.44
+
+**New**
+- **Undo for delete, move and archive**: after deleting, moving, archiving or reporting junk or phishing, the bar at the top says what happened and has *Undo* for a few seconds. *Ctrl+Z* (or *Z* with single-key shortcuts) does the same. The server is only told once that time is up, so Undo puts the messages back without the server ever seeing the change. Deleting from Deleted Items is still for good straight away, after asking.
+- **Changes made without a connection wait instead of bouncing back**: a delete, move, archive, mark as read or flag done while offline stays done here and reaches the server when the connection is back, even after a restart. Before, it was put back with an error. If the server refuses a change (not a connection problem), it's put back and the bar says why.
+- **"Send without an attachment?"**: when what you wrote says something is attached (attached, attachment, enclosed, aangeheg…) and nothing is, Letterwing asks before sending. The quoted mail and your signature aren't checked, so a disclaimer doesn't set it off.
+- **Diagnostics**: Settings → Storage and privacy → *Diagnostics* shows the version, how each account is syncing and its last error, and what's waiting to reach the server. *Save diagnostics…* saves that and Letterwing's log as one text file to send with a bug report. The log keeps no message text or subjects, no passwords or sign-in tokens, and addresses are shortened.
+
 ## 0.1.43
 
 **New**

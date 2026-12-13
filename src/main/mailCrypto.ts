@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import * as db from './db'
 import * as store from './store'
+import { log } from './log'
 
 /**
  * The key for "Encrypt mail on this computer": random, made the first time, and kept in the system keyring
@@ -32,7 +33,7 @@ export function applyMailEncryption(): void {
     key = mailKey(on)
   } catch (e) {
     // Keyring locked or missing: sealed text reads as not downloaded and comes from the server again
-    console.warn('[encrypted mail]', (e as Error).message)
+    log.warn('[encrypted mail]', (e as Error).message)
   }
   db.setBodyEncryption(on, key)
   void convertAll()

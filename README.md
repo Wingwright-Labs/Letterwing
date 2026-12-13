@@ -78,19 +78,31 @@ action is one entry in `ACTIONS` plus a handler in `App.tsx`. `F12` opens devtoo
 
 ## Roadmap
 
-- [x] **M1 - Read:** accounts (M365, Google, IMAP), folder tree, unified inbox, sync, offline cache, search, flags, themes
-- [x] **M2 - Write:** compose/reply/reply all/forward (business-style quoting), HTML signatures per account, drafts saved
-      to the server, send (SMTP / Graph, big attachments via upload sessions), move/delete/archive with drag-to-folder,
-      multi-select, open/save attachments, inline images, IMAP IDLE push (Graph: 1-minute poll), notifications,
-      conversations, address autocomplete, older mail loads as you scroll
-- [ ] **M2 follow-ups:** offline outbox, undo send, list virtualisation for very long folders, CONDSTORE for big IMAP folders
-- [x] **M3 - Calendar:** Microsoft 365 (Graph), CalDAV (Google, iCloud, Fastmail, Nextcloud) and ICS subscriptions;
-      day / work week / week / month views, mini month, per-calendar toggles; create, edit, delete, simple repeats,
-      invite people, Teams meetings; Accept / Tentative / Decline from the calendar or from the invitation in mail
-      (iMIP replies for non-Microsoft accounts), clash warnings, reminders
-- [ ] **M3 follow-ups:** drag to move/resize events, editing repeating CalDAV events, custom repeat rules, free/busy
-      lookup when inviting
-- [ ] **M4:** contacts and address autocomplete, rules, snooze, templates, keybinding editor, EWS (on-prem Exchange), JMAP
+Shipped so far (see [CHANGELOG.md](CHANGELOG.md) for the details of each release):
+
+- [x] **Read:** Microsoft 365, Gmail and IMAP accounts, folder tree, unified inbox, offline cache, local and server
+      search with operators, conversations, flags, categories (Microsoft 365), themes, list virtualisation
+- [x] **Write:** compose, reply, forward (business-style quoting), signatures with formatting, templates, send later,
+      undo send, offline Outbox, S/MIME, drafts saved to the server
+- [x] **Triage:** move, delete and archive with Undo, changes made offline sent when the connection is back, snooze,
+      follow-up, unsubscribe, block sender, junk and phishing reports, keyboard shortcuts with an editor
+- [x] **Rules (Microsoft 365):** server rules with alerts, drag to reorder, and *Run now* on mail already there;
+      out-of-office replies
+- [x] **Calendar:** Microsoft 365, CalDAV and ICS subscriptions; day, work week, week and month views; create, edit,
+      drag to move and resize, invitations with Accept / Tentative / Decline, Teams meetings, reminders
+- [x] **Diagnostics:** a log file and *Save diagnostics…* for bug reports
+
+Next:
+
+- [ ] **Daily comfort:** attachment preview, zoom and reading text size, start with the computer, quiet hours for
+      pop-up alerts too, opening .eml files, writing in a separate window, several signatures per account, saved
+      searches, pin and mute
+- [ ] **Easier updates:** an apt repository for Debian and Ubuntu
+- [ ] **Richer rules:** categorise, flag, forward, importance, size and "except when"
+- [ ] **Directory and contacts:** colleague lookup while addressing mail, an address book and contact groups
+- [ ] **Shared mailboxes and Send As**
+- [ ] **Meeting scheduling:** free/busy when inviting, each event's own reminder with snooze, custom repeats
+- [ ] Later: CONDSTORE for big IMAP folders, editing repeating CalDAV events, EWS (on-premises Exchange), JMAP
 
 ## Checking UI changes without clicking
 

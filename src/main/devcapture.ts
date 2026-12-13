@@ -27,6 +27,14 @@ export function captureMenuPick(items: MenuItem[]): string | null | undefined {
   return !pick || pick === '-' ? null : pick
 }
 
+/** Capture runs can't click native dialogs either: a question takes the next answer from the same list ("ok" or "-") */
+export function captureConfirm(message: string): boolean | undefined {
+  if (!captureMode || !process.env.LETTERWING_MENU_PICKS) return undefined
+  const pick = menuPicks.shift()
+  console.log(`[confirm] ${message} → ${pick === 'ok' ? 'ok' : 'cancel'}`)
+  return pick === 'ok'
+}
+
 export const devServerUrl = dev ? process.env.ELECTRON_RENDERER_URL : undefined
 
 export function useProfileOverride(): void {

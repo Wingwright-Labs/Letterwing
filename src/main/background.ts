@@ -10,6 +10,7 @@ import { alertsFor } from './rules'
 import { ruleMatches } from '@shared/ruleMatch'
 import { send, showWindow } from './windows'
 import { account, deliver, relocate, withFlags } from './mail'
+import { log } from './log'
 
 /** Work that runs by itself: offline downloads, snooze and follow-up, send later and the Outbox, new-mail notifications */
 
@@ -31,7 +32,7 @@ export async function prefetchBodies(): Promise<void> {
         db.cacheBody({ key: m.key, ...(await sync.connector(acc).fetchBody(m.folderId, m.remoteId)) })
       } catch (e) {
         if (outbox.isConnectionError(e)) break
-        console.warn('[offline]', (e as Error).message)
+        log.warn('[offline]', (e as Error).message)
       }
     }
   } finally {
@@ -98,7 +99,7 @@ export async function checkReminders(): Promise<void> {
         db.removeReminder(r.id)
       } catch (e) {
         // Offline or the server said no: tries again at the next check
-        console.warn('[snooze]', (e as Error).message)
+        log.warn('[snooze]', (e as Error).message)
       }
     }
   } finally {
@@ -135,6 +136,7 @@ export function flushOutbox(force = false, only?: string): Promise<void> {
         // Send later and undo-send messages went when planned: only mail that was stuck waiting is news
         if (!scheduled) sentCount++
       } catch (e) {
+        log.warn(`[outbox] not sent (${outbox.isConnectionError(e) ? 'no connection, will retry' : 'refused'}):`, e)
         outbox.failed(id, e)
       }
       send('outbox:changed', {})

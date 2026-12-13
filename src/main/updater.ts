@@ -8,6 +8,7 @@ import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { UpdateStatus } from '@shared/types'
 import { assetName, expectedSum, installCommand, type InstallKind } from './updateAsset'
+import { log } from './log'
 
 /**
  * Updates come from published GitHub Releases (drafts are ignored).
@@ -54,6 +55,7 @@ function detectMode(): UpdateStatus['mode'] {
 }
 
 function set(patch: Partial<UpdateStatus>): void {
+  if (patch.error && patch.error !== status.error) log.warn('[update]', patch.error)
   status = { ...status, ...patch }
   emit(status)
 }

@@ -99,6 +99,7 @@ export const steps = [
   ['js', `(() => { const s = [...document.querySelectorAll('.set-row')].find((r) => /Colour events by/.test(r.textContent)).querySelector('select'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'calendar'); s.dispatchEvent(new Event('change', { bubbles: true })) })()`],
   ['js', `[...document.querySelectorAll('.settings-nav > button')].find((b) => /Storage/.test(b.textContent)).click()`],
   ['wait', 300],
+  ['check', ['Storage and privacy has Diagnostics with Save diagnostics', until(`const c = [...document.querySelectorAll('.set-card')].find((c) => c.querySelector('h3')?.textContent === 'Diagnostics'); return (!!c && [...c.querySelectorAll('button')].some((b) => /Save diagnostics/.test(b.textContent)) && /IMAP|Microsoft|Gmail/.test(c.textContent)) || (c ? c.textContent.slice(0, 200) : 'no Diagnostics card')`)]],
   ['js', `document.querySelector('.overlay').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`],
   ['check', ['clicking outside Settings doesn\'t close it', `return !!document.querySelector('.dialog.settings') || 'closed'`]],
   ['js', `[...document.querySelectorAll('.set-row')].find((r) => /Encrypt mail/.test(r.textContent)).querySelector('input.switch').click()`],
@@ -118,6 +119,11 @@ export const steps = [
   ['wait', 300],
   ['js', `${$$('.msg')}[0].click()`],
   ['check', ['encrypted mail still opens', until(`const f = ${$('.mail-frame')}; return (!!f && f.srcdoc.includes('Sure Retha')) || 'body missing'`)]],
+  // Delete, then Undo: the banner offers it, and the message comes back
+  ['js', `window.__lwDeleted = ${$('.msg.primary')}.getAttribute('aria-label'); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }))`],
+  ['check', ['deleting offers Undo', until(`const b = ${$('.banner')}; const gone = ![...${$$('.msg')}].some((m) => m.getAttribute('aria-label') === window.__lwDeleted); return (!!b && /Message deleted/.test(b.textContent) && !!b.querySelector('.banner-action') && gone) || (b ? b.textContent : 'no banner') + (gone ? '' : ' (row still there)')`)]],
+  ['js', `${$('.banner .banner-action')}.click()`],
+  ['check', ['Undo brings the message back', until(`return ([...${$$('.msg')}].some((m) => m.getAttribute('aria-label') === window.__lwDeleted) && /Undone/.test(${$('.banner')}?.textContent ?? '')) || (${$('.banner')}?.textContent ?? 'no banner')`)]],
   ['js', `[...document.querySelectorAll('button')].find((b) => /new mail/i.test(b.textContent)).click()`],
   ['check', ['New mail opens the editor', until(`return !!${$('.editor[contenteditable="true"], .compose [contenteditable="true"]')} || 'no editor'`)]],
   ['check', ['every control in the editor has a name', unnamed]],
@@ -125,8 +131,15 @@ export const steps = [
   ['check', ['the editor has Templates', `return [...document.querySelectorAll('button')].some((b) => /templates/i.test(b.textContent)) || 'no Templates button'`]],
   ['js', `document.querySelector('.compose .format-bar [aria-label=Link]').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))`],
   ['check', ['Link asks for the address in the editor', until(`return !!document.querySelector('.link-row input[aria-label="Link address"]') || 'no link row'`)]],
+  // "attached" with nothing attached: asks first (answered Cancel), so the message stays open
+  ['js', `(() => { const set = (el, v) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })) }; set(${$('.compose input[aria-label=To]')}, 'jo@acme.test;'); set(${$('.compose input[aria-label=Subject]')}, 'The quote'); const e = ${$('.compose .editor')}; e.innerHTML = '<div>Hi Jo, the quote is attached.</div>' + (e.querySelector('.ink-signature')?.outerHTML ?? ''); e.dispatchEvent(new Event('input', { bubbles: true })) })()`],
+  ['wait', 300],
+  ['js', `${$('.compose button.primary[title^="Send"]')}.click()`],
+  ['wait', 800],
+  ['check', ['"attached" with nothing attached asks before sending', `return (!!${$('.compose .editor')} && /attached/.test(${$('.compose .editor')}.textContent)) || 'the message was sent without asking'`]],
   ['check', ['the mail editor uses normal line spacing, as Outlook does', `return getComputedStyle(document.querySelector('.compose .editor')).lineHeight === 'normal' || getComputedStyle(document.querySelector('.compose .editor')).lineHeight`]],
   ['shot', 'last']
 ]
 // Right-click menu answers, in order (capture runs only)
-export const menuPicks = ['selectAll', 'hide', 'hide']
+// …and the answer to "Send without an attachment?" (Cancel)
+export const menuPicks = ['selectAll', 'hide', 'hide', '-']

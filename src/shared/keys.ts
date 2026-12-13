@@ -25,6 +25,7 @@ export type ActionId =
   | 'forward'
   | 'delete'
   | 'archive'
+  | 'undo'
   | 'moveToFolder'
   | 'send'
   | 'saveDraft'
@@ -82,6 +83,7 @@ export const ACTIONS: ActionInfo[] = [
   { id: 'forward', label: 'Forward', group: 'Message', scope: 'mail' },
   { id: 'delete', label: 'Delete', group: 'Message', scope: 'mail' },
   { id: 'archive', label: 'Archive', group: 'Message', scope: 'mail' },
+  { id: 'undo', label: 'Undo delete / move / archive', group: 'Message', scope: 'mail' },
   { id: 'moveToFolder', label: 'Move to folder…', group: 'Message', scope: 'mail' },
   { id: 'loadImages', label: 'Load remote images', group: 'Message', scope: 'mail' },
   { id: 'print', label: 'Print message', group: 'Message', scope: 'mail' },
@@ -129,6 +131,7 @@ export const PRESETS: Record<'classic' | 'singlekey', { name: string; keys: Keym
       forward: ['Ctrl+F'],
       delete: ['Delete', 'Ctrl+D'],
       archive: ['Backspace'],
+      undo: ['Ctrl+Z'],
       moveToFolder: ['Ctrl+Shift+V'],
       loadImages: [],
       print: ['Ctrl+P'],
@@ -175,6 +178,7 @@ export const PRESETS: Record<'classic' | 'singlekey', { name: string; keys: Keym
       forward: ['F'],
       delete: ['#'],
       archive: ['E'],
+      undo: ['Z'],
       moveToFolder: ['V'],
       loadImages: [],
       print: ['Ctrl+P'],

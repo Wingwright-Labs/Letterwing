@@ -821,3 +821,8 @@ input.switch:disabled { opacity: 0.5; cursor: default; }
 .dialog input.sound-range { width: 220px; accent-color: var(--accent); margin: 0; padding: 0; }
 .dialog .set-row-line.sound-sender input.grow { width: auto; flex: 1; min-width: 160px; }
 .set-more-link { cursor: pointer; }
+
+/* Settings → Storage and privacy → Diagnostics */
+.set-value { font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; }
+.set-value.bad, .set-card-note.bad { color: var(--danger); }
+.set-buttons { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }

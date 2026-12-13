@@ -6,6 +6,7 @@ import { FormatBar } from './FormatBar'
 import { bytes, whoFull } from '../format'
 import { replySignature, swapSignature } from '../replies'
 import { inertHtml, restoreRemote } from '../inert'
+import { mentionsAttachment } from '@shared/attachHint'
 
 export interface ComposeHandle {
   /** Save as a draft if anything changed, then let the caller close the view */
@@ -156,6 +157,18 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
     onStatus(`Saved the template "${name}". Use it from Templates ▾, or Quick reply on a message.`)
   }
 
+  /**
+   * What the user wrote: the text without the signature and the quoted mail (and the subject, unless it's a
+   * reply or forward, whose subject is someone else's), to look for "attached" in
+   */
+  const ownWords = (): string => {
+    const copy = editor.current?.cloneNode(true) as HTMLElement | undefined
+    if (!copy) return ''
+    const quoting = !!copy.querySelector('.ink-quoted, .ink-reply-header')
+    copy.querySelectorAll('.ink-signature, .ink-reply-header, .ink-quoted').forEach((n) => n.remove())
+    return `${quoting ? '' : latest.current.subject} ${copy.textContent ?? ''}`
+  }
+
   /** Send later → Pick a date and time: the picker row under the toolbar */
   const [pickTime, setPickTime] = useState(false)
   const [pickedTime, setPickedTime] = useState('')
@@ -172,6 +185,12 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
       return
     }
     if (!msg.subject.trim() && !confirm('Send this message without a subject?')) return
+    if (
+      !msg.attachments.length &&
+      mentionsAttachment(ownWords()) &&
+      !(await api.confirm({ message: 'Send without an attachment?', detail: 'Your message mentions an attachment, but nothing is attached.', ok: 'Send anyway' }))
+    )
+      return
     sending.current = true
     window.clearTimeout(timer.current)
     await saving.current

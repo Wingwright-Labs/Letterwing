@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net'
 import type { Account } from '@shared/types'
 import { oauthClients } from './signin'
 import { getSecret, setSecret } from './store'
+import { log } from './log'
 
 /**
  * OAuth 2.0 for desktop apps: authorization code + PKCE, signing in through
@@ -200,7 +201,7 @@ async function exchange(p: Provider, body: Record<string, string>, previousRefre
     const detail = String(json.error_description ?? json.error ?? res.status)
     // A refresh the provider won't honour any more: only a fresh sign-in fixes it
     if (body.grant_type === 'refresh_token' && /^(invalid_grant|interaction_required|unauthorized_client)$/.test(String(json.error))) {
-      console.warn('[oauth] saved sign-in refused:', detail)
+      log.warn('[oauth] saved sign-in refused:', detail)
       throw new NeedsSignInError(detail)
     }
     throw new Error(`Token request failed: ${detail}`)
@@ -262,7 +263,7 @@ async function post(url: string, body: URLSearchParams): Promise<Response> {
     } catch (e) {
       const cause = (e as { cause?: { code?: string; message?: string } }).cause
       const why = cause?.code ?? cause?.message ?? (e as Error).message
-      console.error(`[oauth] POST ${host} failed (attempt ${attempt}):`, why, cause ?? e)
+      log.error(`[oauth] POST ${host} failed (attempt ${attempt}):`, why, cause ?? e)
       if (attempt >= 3) throw new Error(`Couldn't reach ${host} (${why}). Check your internet connection and try again.`)
       await new Promise((r) => setTimeout(r, 800 * attempt))
     }

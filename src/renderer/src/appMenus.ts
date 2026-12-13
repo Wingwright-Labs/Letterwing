@@ -35,7 +35,7 @@ export type MenuContext = {
   open: (m?: MessageSummary | null) => Promise<void>
   openMove: () => void
   remove: (keys?: string[]) => Promise<void>
-  removeAndAdvance: (run: (keys: string[]) => Promise<void>, verb: string, keys?: string[]) => Promise<boolean>
+  removeAndAdvance: (run: (keys: string[]) => Promise<unknown>, verb: string, keys?: string[]) => Promise<boolean>
   reply: (kind: ReplyKind, m?: MessageSummary | null) => Promise<void>
   report: (verb: string) => (e: Error) => void
   say: (text: string, error?: boolean) => void
@@ -310,7 +310,7 @@ export function appMenus(ctx: MenuContext) {
         if (senderBlocked) void api.unblockSender(senderBlocked).then(async () => setSettings(await api.getSettings()))
         return void removeAndAdvance((k) => api.notJunkMessages(k), 'move to Inbox', keys)
       case 'phish':
-        return void removeAndAdvance((k) => api.reportPhishing(k), 'report phishing', keys).then(() => say('Reported as phishing and moved to Junk.'))
+        return void removeAndAdvance((k) => api.reportPhishing(k), 'report phishing', keys)
       case 'block':
       case 'blockDomain': {
         const entry = pick === 'block' ? sender! : `@${senderDomain}`

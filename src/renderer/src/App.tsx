@@ -53,6 +53,18 @@ export interface View {
 /** Shared mail services: "block everyone at" these would block half the world */
 const PAGE = 100
 
+/** How long the Undo button shows after a delete, move or archive (the server is told a little later: pending.ts UNDO_MS) */
+const UNDO_SHOWN_MS = 7_000
+/** "3 messages deleted." for each verb removeAndAdvance is given */
+const DONE: Record<string, string> = {
+  delete: 'deleted',
+  archive: 'archived',
+  move: 'moved',
+  'move to Junk': 'moved to Junk',
+  'move to Inbox': 'moved to Inbox',
+  'report phishing': 'reported as phishing and moved to Junk'
+}
+
 /** A message in the banner; `action` adds a button (Undo), `ms` how long it shows */
 type Notice = { text: string; error: boolean; action?: { label: string; run(): void }; ms?: number } | null
 
@@ -247,6 +259,8 @@ export function App() {
         void loadAccounts()
       }, 250)
     })
+    // A move or delete the server refused after all (it's been put back)
+    const offError = on('mail:error', (p) => say((p as { text: string }).text, true))
     const offStatus = on('sync:status', (p) => {
       const s = p as SyncStatus
       setStatus((prev) => ({ ...prev, [s.accountId]: s }))
@@ -282,6 +296,7 @@ export function App() {
     return () => {
       offChanged()
       offStatus()
+      offError()
       offFrom()
       offSound()
       offOpen()
@@ -401,9 +416,28 @@ export function App() {
 
   const selection = (): string[] => (selected.size ? [...selected] : primary ? [primary] : [])
 
+  /** The last delete, move or archive, while it can still be undone */
+  const lastUndo = useRef<{ id: string; until: number } | null>(null)
+  const offerUndo = (id: string, count: number, verb: string) => {
+    lastUndo.current = { id, until: Date.now() + UNDO_SHOWN_MS }
+    setNotice({
+      text: `${count === 1 ? 'Message' : `${count} messages`} ${DONE[verb] ?? 'moved'}.`,
+      error: false,
+      ms: UNDO_SHOWN_MS,
+      action: { label: 'Undo', run: undoLast }
+    })
+  }
+  function undoLast(): void {
+    const u = lastUndo.current
+    lastUndo.current = null
+    if (!u || u.until < Date.now()) return
+    setNotice(null)
+    void api.undoAction(u.id).then((ok) => (ok ? say('Undone.') : say('Too late: it was already done.', true)), fail)
+  }
+
   /** After a delete/archive/move, select the next message */
   /** Returns whether it worked (a failure is shown already) */
-  const removeAndAdvance = async (run: (keys: string[]) => Promise<void>, verb: string, keys = selection()): Promise<boolean> => {
+  const removeAndAdvance = async (run: (keys: string[]) => Promise<unknown>, verb: string, keys = selection()): Promise<boolean> => {
     if (!keys.length) return false
     const idx = Math.max(...keys.map((k) => messages.findIndex((m) => m.key === k)))
     const next =
@@ -415,7 +449,9 @@ export function App() {
     setSelected(new Set(next ? [next.key] : []))
     setPrimary(next?.key ?? null)
     try {
-      await run(await expand(keys))
+      const all = await expand(keys)
+      const undo = await run(all)
+      if (typeof undo === 'string') offerUndo(undo, all.length, verb)
       return true
     } catch (e) {
       say(`Couldn't ${verb}: ${(e as Error).message}`, true)
@@ -638,6 +674,7 @@ export function App() {
     forward: () => void reply('forward'),
     delete: () => void remove(),
     archive,
+    undo: undoLast,
     moveToFolder: openMove,
     loadImages: () => setImagesRequest((n) => n + 1),
     print: () => {
@@ -894,7 +931,10 @@ export function App() {
             if (same.length < dropped.length) say('Messages can only be moved between folders of the same account.', true)
             if (same.length)
               void expand(same)
-                .then((k) => api.moveMessages(k, folderId))
+                .then(async (k) => {
+                  const undo = await api.moveMessages(k, folderId)
+                  if (undo) offerUndo(undo, k.length, 'move')
+                })
                 .catch(fail)
           }}
         />

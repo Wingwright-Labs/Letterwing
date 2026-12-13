@@ -220,6 +220,31 @@ export function getFolderState(accountId: string, folderId: string): string | nu
 
 // ---------------------------------------------------------------- sync
 
+/**
+ * Changes made here that the server hasn't been told about yet (src/main/pending.ts). A sync must not undo
+ * them: a message moved or deleted here stays out of its old folder, and changed flags keep their new value.
+ */
+const hidden = new Set<string>()
+const heldFlags = new Map<string, { read?: boolean; flagged?: boolean }>()
+export function hide(keys: string[]): void {
+  for (const k of keys) hidden.add(k)
+}
+export function unhide(keys: string[]): void {
+  for (const k of keys) hidden.delete(k)
+}
+export function holdFlags(keys: string[], flags: { read?: boolean; flagged?: boolean }): void {
+  for (const k of keys) heldFlags.set(k, { ...heldFlags.get(k), ...flags })
+}
+export function releaseFlags(keys: string[]): void {
+  for (const k of keys) heldFlags.delete(k)
+}
+/** Unread and flagged as the server says, unless a change made here is still on its way there */
+function withHeld(key: string, unread: boolean, flagged: boolean): [boolean, boolean] {
+  const h = heldFlags.get(key)
+  if (!h) return [unread, flagged]
+  return [h.read === undefined ? unread : !h.read, h.flagged === undefined ? flagged : h.flagged]
+}
+
 function writeSummaries(accountId: string, folderId: string, upserts: RemoteSummary[]): void {
   // A summary that doesn't say whether it was answered (null) keeps what's known
   // Categories: a summary without them (IMAP: null) keeps what's known; Microsoft's always says ([] for none)
@@ -234,8 +259,10 @@ function writeSummaries(accountId: string, folderId: string, upserts: RemoteSumm
   const sent = getFolder(accountId, folderId)?.role === 'sent'
   for (const m of upserts) {
     const key = messageKey(accountId, folderId, m.remoteId)
+    if (hidden.has(key)) continue
+    const [unread, flagged] = withHeld(key, m.unread, m.flagged)
     upsert.run(key, accountId, folderId, m.remoteId, m.subject, m.from ? JSON.stringify(m.from) : null, JSON.stringify(m.to), m.date,
-      m.preview, m.unread ? 1 : 0, m.flagged ? 1 : 0, m.hasAttachments ? 1 : 0, m.messageId, m.threadId, m.answered ?? null, m.categories ? JSON.stringify(m.categories) : null)
+      m.preview, unread ? 1 : 0, flagged ? 1 : 0, m.hasAttachments ? 1 : 0, m.messageId, m.threadId, m.answered ?? null, m.categories ? JSON.stringify(m.categories) : null)
     const people = [m.from, ...m.to].filter(Boolean).map((a) => `${a!.name} ${a!.address}`).join(' ')
     delSearch.run(key)
     addSearch.run(key, m.subject, people, m.preview)
@@ -257,7 +284,11 @@ export function applySync(accountId: string, folderId: string, sync: FolderSync)
     }
     writeSummaries(accountId, folderId, sync.upserts)
     const flags = db.prepare('UPDATE messages SET unread = ?, flagged = ?, answered = COALESCE(?, answered) WHERE key = ?')
-    for (const u of sync.flagUpdates) flags.run(u.unread ? 1 : 0, u.flagged ? 1 : 0, u.answered ?? null, messageKey(accountId, folderId, u.remoteId))
+    for (const u of sync.flagUpdates) {
+      const key = messageKey(accountId, folderId, u.remoteId)
+      const [unread, flagged] = withHeld(key, u.unread, u.flagged)
+      flags.run(unread ? 1 : 0, flagged ? 1 : 0, u.answered ?? null, key)
+    }
     db.prepare('UPDATE folders SET sync_state = ? WHERE account_id = ? AND id = ?').run(sync.state, accountId, folderId)
   })
 }

@@ -1,4 +1,4 @@
-import type { Account, MailRule, RuleRunResult, RulesResult, MailtoRequest, OutboxItem, AccountKind, ServerSettings, CalendarEvent, CalendarInfo, Contact, EventInput, Folder, MessageBody, MessageSummary, NewAccount, Outgoing, OutgoingAttachment, Settings, SyncStatus, UpdateStatus, CacheInfo, AutoReplies, AutoRepliesResult, Category, SmimeCert, TeamsApp } from './types'
+import type { Account, MailRule, RuleRunResult, RulesResult, MailtoRequest, OutboxItem, AccountKind, ServerSettings, CalendarEvent, CalendarInfo, Contact, EventInput, Folder, MessageBody, MessageSummary, NewAccount, Outgoing, OutgoingAttachment, Settings, SyncStatus, UpdateStatus, CacheInfo, DiagnosticsInfo, AutoReplies, AutoRepliesResult, Category, SmimeCert, TeamsApp } from './types'
 
 /** One entry of a right-click menu. The menu is drawn by the OS; the renderer gets back the id that was clicked. */
 export interface MenuItem {
@@ -27,6 +27,11 @@ export interface Api {
   getSettings(): Promise<Settings>
   /** How much mail is stored on this computer */
   cacheInfo(): Promise<CacheInfo>
+  /** Version, account and sync state for Settings → Diagnostics */
+  diagnostics(): Promise<DiagnosticsInfo>
+  /** Save that and the log files as one text file (asks where); the path, or null if cancelled */
+  saveDiagnostics(): Promise<string | null>
+  openLogFolder(): Promise<void>
   saveSettings(patch: Partial<Settings>): Promise<Settings>
   /** Open a link outside Letterwing. `accountId`: whose link it is, so Teams meetings open in that account's choice of app. */
   openExternal(url: string, accountId?: string): Promise<void>
@@ -87,16 +92,18 @@ export interface Api {
   setRead(keys: string[], read: boolean): Promise<void>
   setFlagged(keys: string[], flagged: boolean): Promise<void>
   /** Move to another folder of the same account */
-  moveMessages(keys: string[], toFolderId: string): Promise<void>
+  moveMessages(keys: string[], toFolderId: string): Promise<string | null>
   /** Move to Trash; messages already in Trash are deleted for good */
-  deleteMessages(keys: string[]): Promise<void>
-  archiveMessages(keys: string[]): Promise<void>
+  deleteMessages(keys: string[]): Promise<string | null>
+  archiveMessages(keys: string[]): Promise<string | null>
+  /** Undo a move, delete, archive or report (the id they returned) if the server hasn't been told yet; false when too late */
+  undoAction(id: string): Promise<boolean>
   /** To Junk; on Microsoft 365 reported to its spam filter too */
-  junkMessages(keys: string[]): Promise<void>
+  junkMessages(keys: string[]): Promise<string | null>
   /** Out of Junk back to the Inbox; reported as "not junk" where the provider takes that */
-  notJunkMessages(keys: string[]): Promise<void>
+  notJunkMessages(keys: string[]): Promise<string | null>
   /** Report as phishing (Microsoft 365) and move to Junk */
-  reportPhishing(keys: string[]): Promise<void>
+  reportPhishing(keys: string[]): Promise<string | null>
   /** Block an address, or "@domain" for everyone there: their mail goes to Junk. Returns how many cached messages moved. */
   blockSender(entry: string, fromMessageKey?: string): Promise<number>
   unblockSender(entry: string): Promise<void>
@@ -206,5 +213,5 @@ export type ApiMethod = keyof Api
 export type IpcResult<T> = { ok: true; value: T } | { ok: false; error: string }
 
 /** Push events from main to renderer */
-export type EventChannel = 'outbox:changed' | 'compose:mailto' | 'sync:status' | 'mail:changed' | 'key:forward' | 'open:message' | 'calendar:changed' | 'open:event' | 'update:status' | 'compose:new' | 'compose:from' | 'sound:play'
+export type EventChannel = 'outbox:changed' | 'compose:mailto' | 'sync:status' | 'mail:changed' | 'mail:error' | 'key:forward' | 'open:message' | 'calendar:changed' | 'open:event' | 'update:status' | 'compose:new' | 'compose:from' | 'sound:play'
 export type SyncEvent = SyncStatus

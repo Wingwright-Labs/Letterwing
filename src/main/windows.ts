@@ -11,6 +11,7 @@ import { resetBadge } from './badge'
 import { keepWindowState, loadWindowState } from './windowState'
 import { openLink } from './links'
 import { captureMode, devServerUrl, runCapture, captureMenuPick } from './devcapture'
+import { log } from './log'
 
 /** The main window, message windows, native menus, mail links and closing */
 
@@ -46,6 +47,8 @@ export function createWindow(): void {
     ...(process.platform === 'linux' && iconPath(256) ? { icon: iconPath(256) } : {}),
     webPreferences: { preload: join(__dirname, '../preload/index.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, offscreen: captureMode, devTools: !app.isPackaged }
   })
+  win.webContents.on('render-process-gone', (_e, d) => log.error('[window] the page stopped:', d.reason, `exit code ${d.exitCode}`))
+  win.webContents.on('unresponsive', () => log.warn('[window] the page stopped responding'))
   if (captureMode) win.webContents.once('did-finish-load', () => void runCapture(win!))
   else
     win.once('ready-to-show', () => {

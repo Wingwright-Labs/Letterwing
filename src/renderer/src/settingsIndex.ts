@@ -42,6 +42,7 @@ export const SETTINGS_INDEX: { tab: SettingsTab; name: string; find: string; wor
   { tab: 'notifications', name: 'When I close the window', find: 'When I close the window', words: 'close button tray minimise minimize quit exit' },
   { tab: 'storage', name: 'Blocked senders', find: 'Blocked senders', words: 'block spam unblock' },
   { tab: 'reading', name: 'Mail links (default mail app)', find: 'Default mail app', words: 'mailto default email program' },
+  { tab: 'storage', name: 'Diagnostics', find: 'Diagnostics', words: 'log logs bug report problem support troubleshoot version error' },
   { tab: 'storage', name: 'Updates', find: 'Check for updates automatically', words: 'update version automatic' },
   { tab: 'appearance', name: 'Theme presets', find: 'Preset', words: 'colours colors accent look' },
   { tab: 'appearance', name: 'Custom colours (CSS variables)', find: 'Advanced: raw CSS variables', words: 'colours colors css' },

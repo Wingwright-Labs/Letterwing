@@ -4,6 +4,7 @@ import { readdir, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { posix } from 'node:path'
 import type { TeamsApp } from '@shared/types'
+import { log } from './log'
 
 // Desktop entries are a Linux thing: their paths are always /-separated
 const { join } = posix
@@ -164,7 +165,7 @@ export async function openLink(url: string, teamsApp?: string): Promise<void> {
       if (await teamsAppCanOpen()) return await shell.openExternal(teams)
     } catch (e) {
       // The app is gone or wouldn't open: the browser still works
-      console.warn('[links] Teams app not opened:', (e as Error).message)
+      log.warn('[links] Teams app not opened:', (e as Error).message)
     }
   }
   await shell.openExternal(url)

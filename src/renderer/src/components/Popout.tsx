@@ -55,7 +55,7 @@ export function Popout({ messageKey }: { messageKey: string }) {
 
   const fail = (e: Error) => setNotice({ text: e.message, error: true })
   /** Archive, delete and move take the message away: the window goes with it */
-  const thenClose = (p: Promise<void>) => void p.then(() => window.close(), fail)
+  const thenClose = (p: Promise<unknown>) => void p.then(() => window.close(), fail)
 
   const move = async (m: MessageSummary) => {
     const folders = await api.listFolders(m.accountId)

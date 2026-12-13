@@ -20,7 +20,8 @@ db.openDb(join(dir, 'mail.db'))
 db.saveFolders(A, [
   { id: 'INBOX', name: 'Inbox', parentId: null, role: 'inbox', unread: 0, total: 0 },
   { id: 'Projects', name: 'Projects', parentId: null, role: 'other', unread: 0, total: 0 },
-  { id: 'Sent', name: 'Sent', parentId: null, role: 'sent', unread: 0, total: 0 }
+  { id: 'Sent', name: 'Sent', parentId: null, role: 'sent', unread: 0, total: 0 },
+  { id: 'Trash', name: 'Deleted Items', parentId: null, role: 'trash', unread: 0, total: 0 },
 ])
 const now = Date.now()
 const people = ['Retha Botha', 'Sipho Dlamini', 'Anna Smit', 'Johan Venter', 'Lerato Mokoena']

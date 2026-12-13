@@ -9,6 +9,8 @@ import { attachablePath } from './attachments'
 import { compile } from './compose'
 import type { AttachmentData } from './connectors/types'
 import * as db from './db'
+import { isConnectionError } from './outbox'
+import * as pending from './pending'
 import * as store from './store'
 import * as sync from './sync'
 import { assessMessage } from './security'
@@ -16,6 +18,7 @@ import { type SearchQuery } from '@shared/search'
 import { here, send } from './windows'
 import { dropServerDraft } from './background'
 import { protectOutgoing } from './smime'
+import { log } from './log'
 
 /** Doing things to mail: flags, moves, attachments, sending, folders and where a search looks */
 
@@ -31,6 +34,8 @@ export async function withFlags(keys: string[], flags: { read?: boolean; flagged
   // while the server kept counting it unread.)
   const before = new Map(keys.map((k) => [k, db.getMessage(k)] as const))
   db.setLocalFlags(keys, flags)
+  // A change still waiting for a connection mustn't arrive after this one and undo it
+  pending.supersedeFlags(keys, flags)
   send('mail:changed', {})
   const failed: unknown[] = []
   await Promise.all(
@@ -38,6 +43,8 @@ export async function withFlags(keys: string[], flags: { read?: boolean; flagged
       try {
         await sync.connector(account(g.accountId)).setFlags(g.folderId, g.remoteIds, flags)
       } catch (e) {
+        // No connection: it waits and is sent when the connection is back (src/main/pending.ts)
+        if (isConnectionError(e)) return pending.queueFlags(g, flags, before, e)
         failed.push(e)
         for (const k of g.keys) {
           const was = before.get(k)
@@ -88,6 +95,16 @@ export async function reportOrMove(keys: string[], action: 'junk' | 'notJunk' | 
       throw e
     }
     if (db.getFolderState(acc.id, dest.id) !== null) void sync.syncAccount(acc, dest.id)
+  }
+}
+
+/** Where junk, not junk and phishing reports send a folder's messages (for pending.defer; see reportOrMove) */
+export function reportPlan(action: 'junk' | 'notJunk' | 'phish') {
+  return (accountId: string, folderId: string): pending.Plan | 'skip' => {
+    const acc = account(accountId)
+    const dest = db.folderByRole(acc.id, action === 'notJunk' ? 'inbox' : 'junk')
+    if (!dest) throw new Error(`${acc.name} has no ${action === 'notJunk' ? 'Inbox' : 'Junk'} folder.`)
+    return dest.id === folderId ? 'skip' : { dest: dest.id, report: action }
   }
 }
 
@@ -205,7 +222,7 @@ export async function markAnswered(key: string, kind: 'reply' | 'forward'): Prom
   db.setAnswered(key, kind)
   send('mail:changed', { accountId: m.accountId, folderId: m.folderId })
   const acc = store.getAccounts().find((a) => a.id === m.accountId)
-  await (acc && sync.connector(acc).markAnswered?.(m.folderId, m.remoteId, kind))?.catch((e: Error) => console.warn('[answered]', e.message))
+  await (acc && sync.connector(acc).markAnswered?.(m.folderId, m.remoteId, kind))?.catch((e: Error) => log.warn('[answered]', e.message))
 }
 
 /** Re-read an account's folder list after creating, renaming or deleting a folder */

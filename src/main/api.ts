@@ -1,6 +1,6 @@
 import { app, BrowserWindow, clipboard, dialog, net, shell } from 'electron'
 import { randomUUID } from 'node:crypto'
-import { readFile, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { detectMimeType } from 'nodemailer/lib/mime-funcs'
 import type { Api } from '@shared/api'
@@ -18,15 +18,18 @@ import * as store from './store'
 import * as sync from './sync'
 import * as calendar from './calendar'
 import * as outbox from './outbox'
+import * as pending from './pending'
+import { diagnosticsInfo, diagnosticsText } from './diagnostics'
+import { log, logDir, stamp } from './log'
 import { detectProvider } from './signin'
 import { blockEntry, isBlocked } from '@shared/blocking'
 import { parseQuery } from '@shared/search'
 import * as sounds from './sounds'
 import { openLink, teamsApps } from './links'
 import { checkForUpdates, getUpdateStatus, installUpdate, openReleasePage, showUpdateFile } from './updater'
-import { captureMode } from './devcapture'
+import { captureConfirm, captureMode } from './devcapture'
 import { applyTheme, here, mainWindow, openMessageWindow, send, showMenu, showWindow, takePendingMailto } from './windows'
-import { account, compiled, deliver, editableFolder, fetchAttachment, fromPath, groupByFolder, materialise, movePrefs, refreshFolders, relocate, reportOrMove, safeName, searchWhere, tempFile, withFlags, withSecurity } from './mail'
+import { account, compiled, deliver, editableFolder, fetchAttachment, fromPath, groupByFolder, materialise, movePrefs, refreshFolders, relocate, reportOrMove, reportPlan, safeName, searchWhere, tempFile, withFlags, withSecurity } from './mail'
 import { saveMessages } from './saveMail'
 import { checkReminders, dropServerDraft, flushOutbox, flushing, playSound, prefetchBodies, snoozedFolder, wakeForScheduled } from './background'
 import { applyMailEncryption, ensureMailKey } from './mailCrypto'
@@ -59,6 +62,19 @@ export const api: Api = {
     const file = db.dbFile()
     return { ...db.cacheCounts(), bytes: (await size(file)) + (await size(`${file}-wal`)), filling: sync.isFilling() }
   },
+  diagnostics: async () => diagnosticsInfo(),
+  async saveDiagnostics() {
+    const day = stamp().slice(0, 10)
+    const r = await dialog.showSaveDialog(here()!, { defaultPath: join(app.getPath('documents'), `letterwing-diagnostics-${day}.txt`), filters: [{ name: 'Text file', extensions: ['txt'] }] })
+    if (r.canceled || !r.filePath) return null
+    await writeFile(r.filePath, diagnosticsText(), { mode: 0o600 })
+    return r.filePath
+  },
+  async openLogFolder() {
+    await mkdir(logDir(), { recursive: true })
+    const err = await shell.openPath(logDir())
+    if (err) throw new Error(err)
+  },
   async saveSettings(patch) {
     if (patch.encryptMail) ensureMailKey()
     const s = store.saveSettings(patch)
@@ -76,6 +92,8 @@ export const api: Api = {
   teamsApps: () => teamsApps(),
   showMenu: (items, at) => showMenu(items, at),
   async confirm({ message, detail, ok }) {
+    const answer = captureConfirm(message)
+    if (answer !== undefined) return answer
     const over = here()
     if (!over) return false
     const r = await dialog.showMessageBox(over, { type: 'warning', message, detail, buttons: [ok, 'Cancel'], defaultId: 1, cancelId: 1, noLink: true })
@@ -197,7 +215,7 @@ export const api: Api = {
       if (due) db.addReminder({ id: randomUUID(), kind: 'followup', accountId: m.accountId, folderId: m.folderId, messageId: m.messageId, subject: m.subject, due, backTo: null })
       // Outlook shows the due date too
       const c = sync.connector(account(m.accountId))
-      if (c instanceof GraphConnector) await c.setFollowUp(m.remoteId, due).catch((e: Error) => console.warn('[follow-up]', e.message))
+      if (c instanceof GraphConnector) await c.setFollowUp(m.remoteId, due).catch((e: Error) => log.warn('[follow-up]', e.message))
     }
     void checkReminders()
   },
@@ -311,7 +329,7 @@ export const api: Api = {
           for (const f of found) byFolder.set(f.folderId, [...(byFolder.get(f.folderId) ?? []), f.message])
           for (const [folderId, list] of byFolder) db.saveFound(acc.id, folderId, list)
         } catch (e) {
-          console.warn(`[search] ${acc.name}:`, (e as Error).message)
+          log.warn(`[search] ${acc.name}:`, (e as Error).message)
           failed.push(acc.name)
         }
       })
@@ -329,25 +347,34 @@ export const api: Api = {
   },
   setRead: (keys, read) => withFlags(keys, { read }),
   setFlagged: (keys, flagged) => withFlags(keys, { flagged }),
-  async moveMessages(keys, toFolderId) {
-    await relocate(keys, () => toFolderId)
-  },
+  // Moves, deletes and reports reach the server after a few seconds, so they can be undone (src/main/pending.ts)
+  moveMessages: async (keys, toFolderId) => pending.defer(keys, () => ({ dest: toFolderId })),
   async deleteMessages(keys) {
-    await relocate(keys, (accountId, from) => {
+    const target = (accountId: string, from: string) => {
       const trash = db.folderByRole(accountId, 'trash')
       return !trash || trash.id === from ? null : trash.id
+    }
+    // Deleting from Deleted Items is for good: done now, no undo (the user was asked first)
+    const forGood = keys.filter((k) => {
+      const m = db.getMessage(k)
+      return m && target(m.accountId, m.folderId) === null
     })
+    if (forGood.length) await relocate(forGood, target)
+    return pending.defer(
+      keys.filter((k) => !forGood.includes(k)),
+      (accountId, from) => ({ dest: target(accountId, from) })
+    )
   },
-  async archiveMessages(keys) {
-    await relocate(keys, (accountId) => {
+  archiveMessages: async (keys) =>
+    pending.defer(keys, (accountId) => {
       const archive = db.folderByRole(accountId, 'archive')
       if (!archive) throw new Error(`${account(accountId).name} has no Archive folder.`)
-      return archive.id
-    })
-  },
-  junkMessages: (keys) => reportOrMove(keys, 'junk'),
-  notJunkMessages: (keys) => reportOrMove(keys, 'notJunk'),
-  reportPhishing: (keys) => reportOrMove(keys, 'phish'),
+      return { dest: archive.id }
+    }),
+  junkMessages: async (keys) => pending.defer(keys, reportPlan('junk')),
+  notJunkMessages: async (keys) => pending.defer(keys, reportPlan('notJunk')),
+  reportPhishing: async (keys) => pending.defer(keys, reportPlan('phish')),
+  undoAction: async (id) => pending.undo(id),
   async blockSender(input, fromMessageKey) {
     const entry = blockEntry(input)
     if (!entry) throw new Error(`"${input}" isn't an email address or domain`)

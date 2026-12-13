@@ -6,6 +6,7 @@ import { NeedsSignInError } from './oauth'
 import { isBlocked } from '@shared/blocking'
 import { getAccounts, getSettings } from './store'
 import { alertFolders } from './rules'
+import { log } from './log'
 
 /** Messages pulled per folder on a first sync, and per "load older" step */
 export const BATCH = 200
@@ -55,6 +56,10 @@ function status(s: Omit<SyncStatus, 'at'>): void {
   lastStatus.set(s.accountId, full)
   notify('sync:status', full)
 }
+
+/** When each account last synced without an error (Diagnostics) */
+const lastGood = new Map<string, number>()
+export const lastGoodSync = (accountId: string): number | null => lastGood.get(accountId) ?? null
 
 export function statuses(): SyncStatus[] {
   return [...lastStatus.values()]
@@ -142,10 +147,12 @@ export function syncAccount(account: Account, onlyFolder?: string, quiet = false
         if (result.upserts.length || result.deletes.length || result.flagUpdates.length || result.existing) notify('mail:changed', { accountId: account.id, folderId: f.id })
       }
       ensureWatcher(account)
+      lastGood.set(account.id, Date.now())
       if (!quiet || lastStatus.get(account.id)?.state !== 'idle') status({ accountId: account.id, state: 'idle' })
     } catch (e) {
       // A broken connection gets rebuilt on the next attempt
       await dropConnector(account.id)
+      log.warn(`[sync] ${account.name} (${account.kind})${onlyFolder ? ' one folder' : ''}:`, e)
       status({ accountId: account.id, state: 'error', message: (e as Error).message, needsSignIn: e instanceof NeedsSignInError })
     } finally {
       running.delete(key)
@@ -248,7 +255,7 @@ export function fillCache(): Promise<void> {
             }
           } catch (e) {
             // One folder failing (offline, a folder the server won't open) doesn't stop the rest
-            console.warn('[keep mail]', f.name, (e as Error).message)
+            log.warn('[keep mail]', f.name, (e as Error).message)
           }
         }
       }

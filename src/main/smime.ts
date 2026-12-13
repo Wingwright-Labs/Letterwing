@@ -2,6 +2,7 @@ import type { Account, Outgoing, SmimeInfo } from '@shared/types'
 import * as db from './db'
 import * as store from './store'
 import { isSmime, openSmime, protect, readP12, summarise, type CertSummary, type SmimeIdentity } from './smimeCore'
+import { log } from './log'
 
 /**
  * S/MIME for accounts: each account's own certificate and private key, kept in the system keyring like its
@@ -51,7 +52,7 @@ export function openRaw(raw: Buffer, accountId: string): { mime: Buffer; info?: 
       for (const e of c.emails) db.saveCertificate(e, o.signerPem, c.notAfter)
     } catch (e) {
       // Not worth failing to show the message over
-      console.warn('[smime] certificate not kept:', (e as Error).message)
+      log.warn('[smime] certificate not kept:', (e as Error).message)
     }
   return { mime: o.mime, info: o.info }
 }

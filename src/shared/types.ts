@@ -472,6 +472,19 @@ export function keepSince(keep: KeepMail, now = Date.now()): number | null {
 }
 
 /** What's stored on this computer, for Settings */
+/** Settings → Storage and privacy → Diagnostics */
+export interface DiagnosticsInfo {
+  version: string
+  electron: string
+  os: string
+  accounts: { name: string; kind: AccountKind; state: 'idle' | 'syncing' | 'error'; error: string | null; lastGoodSync: number | null }[]
+  /** Messages waiting in the Outbox */
+  outbox: number
+  /** Moves, deletes and flag changes not on the server yet (undo window, or no connection) */
+  pending: { waiting: number; lastError: string | null }
+  logBytes: number
+}
+
 export interface CacheInfo {
   messages: number
   /** Of those, how many have their full text downloaded */
