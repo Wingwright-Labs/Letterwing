@@ -153,7 +153,8 @@ export const steps = [
   ['check', ['New mail opens the editor', until(`return !!${$('.editor[contenteditable="true"], .compose [contenteditable="true"]')} || 'no editor'`)]],
   ['check', ['every control in the editor has a name', unnamed]],
   ['check', ['no Sign or Encrypt without a certificate', `return ![...document.querySelectorAll('button')].some((b) => /🔏 Sign|🔒 Encrypt/.test(b.textContent)) || 'shown'`]],
-  ['check', ['the editor has Templates', `return [...document.querySelectorAll('button')].some((b) => /templates/i.test(b.textContent)) || 'no Templates button'`]],
+  // Signature ▾ and Templates ▾ only when there's a choice: one signature so far, no templates
+  ['check', ['no Signature ▾ with only one signature, no Templates ▾ with no templates', `const t = [...document.querySelectorAll('.compose button')].map((b) => b.textContent); return (!t.some((x) => /Signature ▾|Templates ▾/.test(x)) && t.some((x) => /Options ▾/.test(x))) || t.join(' | ')`]],
   ['js', `document.querySelector('.compose .format-bar [aria-label=Link]').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))`],
   ['check', ['Link asks for the address in the editor', until(`return !!document.querySelector('.link-row input[aria-label="Link address"]') || 'no link row'`)]],
   // "attached" with nothing attached: asks first (answered Cancel), so the message stays open
@@ -163,6 +164,19 @@ export const steps = [
   ['wait', 800],
   ['check', ['"attached" with nothing attached asks before sending', `return (!!${$('.compose .editor')} && /attached/.test(${$('.compose .editor')}.textContent)) || 'the message was sent without asking'`]],
   ['check', ['the mail editor uses normal line spacing, as Outlook does', `return getComputedStyle(document.querySelector('.compose .editor')).lineHeight === 'normal' || getComputedStyle(document.querySelector('.compose .editor')).lineHeight`]],
+  // A second signature (Settings → Accounts, while the mail stays open): now Signature ▾ shows
+  ['js', `${$('[title*="Settings"]')}.click()`],
+  ['wait', 400],
+  ['js', `[...document.querySelectorAll('.settings-nav > button')].find((b) => /Accounts/.test(b.textContent)).click()`],
+  ['wait', 300],
+  ['js', `[...document.querySelectorAll('.account-card .account-row button')].find((b) => b.textContent === 'Edit').click()`],
+  ['wait', 300],
+  ['js', `[...document.querySelectorAll('button')].find((b) => /Add a signature/.test(b.textContent)).click()`],
+  ['wait', 300],
+  ['js', `(() => { const e = [...document.querySelectorAll('.signature-editor')].pop(); e.innerHTML = 'Jo'; e.dispatchEvent(new FocusEvent('focusout', { bubbles: true })) })()`],
+  ['wait', 400],
+  ['js', `[...document.querySelectorAll('.settings-foot button')].find((b) => b.textContent.trim() === 'Save').click()`],
+  ['check', ['with two signatures, the editor has Signature ▾', until(`return [...document.querySelectorAll('.compose button')].some((b) => /Signature ▾/.test(b.textContent)) || 'no Signature ▾'`)]],
   // Signature ▾ in the editor: "No signature" takes it off this mail
   ['js', `[...document.querySelectorAll('.compose button')].find((b) => /Signature ▾/.test(b.textContent)).click()`],
   ['check', ['Signature ▾ → No signature takes the signature off', until(`const e = ${$('.compose .editor')}; return (!!e && !e.querySelector('.ink-signature') && /attached/.test(e.textContent)) || (e ? e.innerHTML.slice(0, 200) : 'no editor')`)]],

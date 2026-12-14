@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.50
+
+**Changed**
+- A tidier toolbar when writing: *✍ Signature ▾* only shows when the mailbox you're sending from has more than one signature, and *📋 Templates ▾* only once you've saved a template. *Reports ▾* is now *Options ▾*: the delivery and read reports, and *Save this mail as a template…* (so your first template can be saved from there).
+
 ## 0.1.49
 
 **New**

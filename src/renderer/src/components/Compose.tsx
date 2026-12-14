@@ -151,8 +151,13 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
     document.addEventListener('selectionchange', keep)
     return () => document.removeEventListener('selectionchange', keep)
   }, [])
-  /** Templates ▾ → Save this mail as a template: the name row under the toolbar */
+  /** Templates ▾ (or Options ▾) → Save this mail as a template: the name row under the toolbar */
   const [naming, setNaming] = useState<string | null>(null)
+  // Templates ▾ only shows when there are templates to use
+  const [templateCount, setTemplateCount] = useState(0)
+  useEffect(() => {
+    void api.getSettings().then((s) => setTemplateCount(s.templates.length))
+  }, [])
 
   const insertTemplate = (t: MailTemplate) => {
     const el = editor.current
@@ -174,7 +179,9 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
     copy.querySelectorAll('.ink-signature, .ink-reply-header, .ink-quoted').forEach((n) => n.remove())
     const s = await api.getSettings()
     const template: MailTemplate = { id: crypto.randomUUID(), name, html: restoreRemote(copy.innerHTML), ...(latest.current.subject.trim() ? { subject: latest.current.subject.trim() } : {}) }
-    await api.saveSettings({ templates: [...s.templates.filter((x) => x.name !== name), template] })
+    const templates = [...s.templates.filter((x) => x.name !== name), template]
+    await api.saveSettings({ templates })
+    setTemplateCount(templates.length)
     onStatus(`Saved the template "${name}". Use it from Templates ▾, or Quick reply on a message.`)
   }
 
@@ -352,6 +359,8 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
             </button>
           </>
         )}
+        {/* Only when this mailbox has signatures to choose between */}
+        {from && signaturesOf(from).list.length > 1 && (
         <button
           className="ghost"
           title="Change the signature on this mail"
@@ -376,6 +385,8 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
         >
           ✍ Signature ▾
         </button>
+        )}
+        {templateCount > 0 && (
         <button
           className="ghost"
           title="Insert a saved text, or save this mail as one"
@@ -391,24 +402,32 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
             const t = templates.find((x) => pick === `use:${x.id}`)
             if (t) return insertTemplate(t)
             const gone = templates.find((x) => pick === `del:${x.id}`)
-            if (gone && (await api.confirm({ message: `Delete the template "${gone.name}"?`, ok: 'Delete' }))) await api.saveSettings({ templates: templates.filter((x) => x.id !== gone.id) })
+            if (gone && (await api.confirm({ message: `Delete the template "${gone.name}"?`, ok: 'Delete' }))) {
+              const left = templates.filter((x) => x.id !== gone.id)
+              await api.saveSettings({ templates: left })
+              setTemplateCount(left.length)
+            }
           }}
         >
           📋 Templates ▾
         </button>
+        )}
         <button
           className="ghost"
-          title="Delivery and read reports"
+          title="Delivery and read reports, and saving this mail as a template"
           onClick={async () => {
             const pick = await api.showMenu([
               { id: 'delivery', label: 'Ask for a delivery report', checked: !!out.deliveryReceipt },
-              { id: 'read', label: 'Ask for a read report', checked: !!out.readReceipt }
+              { id: 'read', label: 'Ask for a read report', checked: !!out.readReceipt },
+              { type: 'separator' as const },
+              { id: 'template', label: 'Save this mail as a template…' }
             ])
             if (pick === 'delivery') change({ deliveryReceipt: !out.deliveryReceipt })
             if (pick === 'read') change({ readReceipt: !out.readReceipt })
+            if (pick === 'template') setNaming('')
           }}
         >
-          Reports ▾
+          Options ▾
         </button>
         <button
           className="ghost"
