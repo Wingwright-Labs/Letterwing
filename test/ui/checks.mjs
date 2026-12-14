@@ -36,6 +36,7 @@ export const steps = [
   ['check', ['a sync error shows a banner with ✕', until(`return !!document.querySelector('.banner .banner-close') || 'no banner'`, 15000)]],
   ['js', `document.querySelector('.banner .banner-close').click()`],
   ['check', ['✕ closes the banner', until(`return !document.querySelector('.banner') || document.querySelector('.banner').textContent`)]],
+  ['check', ['with nothing open, the reading pane shows the Letterwing logo gliding', `const f = document.querySelector('.reader.empty .empty-logo-fly'); return (!!f && !!f.querySelector('svg') && getComputedStyle(f).animationName === 'empty-glide') || (f ? getComputedStyle(f).animationName : 'no logo')`]],
   ['js', `${$('.msg')}.click()`],
   ['check', ['clicking a row opens it in the reader', until(`const h = ${$('.reader h1, .reader h2, .reader .subject-line')}; return (!!h && h.textContent.includes('Sure Retha')) || (h ? h.textContent : 'no heading')`)]],
   ['check', ['dark mode keeps emoji colours', until(`const f = ${$('.mail-frame')}; return (!!f && f.srcdoc.includes('lw-emoji')) || 'emoji not marked'`)]],

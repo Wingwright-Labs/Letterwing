@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.51
+
+**New**
+- With no message open, the reading pane shows the Letterwing logo gliding: the envelope floats, its wing flaps and a soft shadow follows. It's drawn in your theme's colours, and stays still if your system is set to reduce motion.
+
 ## 0.1.50
 
 **Changed**

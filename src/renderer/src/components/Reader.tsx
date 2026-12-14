@@ -6,6 +6,7 @@ import { previewKind } from '@shared/preview'
 import type { Account, Attachment, CalendarEvent, Invite, MessageBody, MessageSummary, Settings, SmimeInfo } from '@shared/types'
 import { whenLabel } from './calendar/dates'
 import { api } from '../api'
+import { EmptyLogo } from './EmptyLogo'
 import { bytes, fullDate, hue, initials, shortDate, who, whoFull } from '../format'
 import type { ReplyKind } from '../replies'
 
@@ -100,6 +101,7 @@ export function Reader({ message, selectedCount, accounts, settings, isDraft, im
             ← Back to the list
           </button>
         )}
+        {selectedCount <= 1 && <EmptyLogo />}
         {selectedCount > 1 ? `${selectedCount} messages selected` : 'Select a message to read it.'}
       </div>
     )
