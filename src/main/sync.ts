@@ -50,6 +50,14 @@ export function init(send: Notify, newMail: typeof onNewMail, ruleMail: typeof o
   onRuleMail = ruleMail
 }
 
+/**
+ * Inbox mail to announce: unread, and not here before this sync. The server also sends back mail that only
+ * changed (answered, flagged, categorised): replying to an unread message mustn't announce it again.
+ */
+export function toAnnounce<T extends { remoteId: string; unread: boolean }>(upserts: T[], knewBefore: Set<string>, blocked: Set<string>): T[] {
+  return upserts.filter((u) => u.unread && !knewBefore.has(u.remoteId) && !blocked.has(u.remoteId))
+}
+
 /** Mail this recent counts as just arrived, for rule alerts (older mail moved there by hand doesn't alert) */
 const RULE_ALERT_AGE = 2 * 3_600_000
 /** New mail this recent in a folder is recorded in Mail history (older mail turning up there was moved, not filed) */
@@ -157,6 +165,7 @@ export function syncAccount(account: Account, onlyFolder?: string, quiet = false
         // Mail history: new mail Letterwing didn't put here (a server rule filed it, or another app moved it)
         const watched = before !== null && !result.reset && f.role !== 'sent' && f.role !== 'drafts' && !/^outbox$/i.test(f.name)
         const newHere = watched ? result.upserts.filter((u) => u.date > Date.now() - HISTORY_AGE && !db.getMessage(db.messageKey(account.id, f.id, u.remoteId))).map((u) => u.remoteId) : []
+        const knewBefore = new Set(f.role === 'inbox' ? result.upserts.filter((u) => db.getMessage(db.messageKey(account.id, f.id, u.remoteId))).map((u) => u.remoteId) : [])
         db.applySync(account.id, f.id, result)
         if (arrived.length) {
           const fresh = arrived.map((u) => db.getMessage(db.messageKey(account.id, f.id, u.remoteId))).filter((m): m is MessageSummary => m !== null && !m.muted)
@@ -166,7 +175,7 @@ export function syncAccount(account: Account, onlyFolder?: string, quiet = false
         let blocked = new Set<string>()
         if (f.role === 'inbox') blocked = await moveBlocked(account, c, f.id, result.upserts)
         if (f.role === 'inbox' && before !== null && !result.reset) {
-          const fresh = result.upserts.filter((u) => u.unread && !blocked.has(u.remoteId)).map((u) => db.getMessage(db.messageKey(account.id, f.id, u.remoteId))).filter((m) => m !== null)
+          const fresh = toAnnounce(result.upserts, knewBefore, blocked).map((u) => db.getMessage(db.messageKey(account.id, f.id, u.remoteId))).filter((m) => m !== null)
           // Muted conversations: their new mail arrives read, and nobody is told
           const muted = fresh.filter((m): m is MessageSummary => !!m && !!m.muted && m.unread)
           if (muted.length) await markMutedRead(c, f.id, muted)

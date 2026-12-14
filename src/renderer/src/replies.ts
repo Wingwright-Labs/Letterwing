@@ -1,5 +1,6 @@
 import { signatureFor } from '@shared/signatures'
 import { inertHtml } from './inert'
+import { inlineStyleRules } from './mailHtml'
 import type { Account, Address, MailtoRequest, MessageBody, MessageSummary, Outgoing } from '@shared/types'
 import { whoFull } from './format'
 
@@ -107,7 +108,7 @@ export function buildResend(m: MessageSummary, body: MessageBody, account: Accou
  * the whole app), and nothing that loads from the network while you type (see inert.ts).
  */
 export function quoteHtml(body: MessageBody): string {
-  return inertHtml(body.html ?? `<p>${esc(body.text ?? '').replace(/\n/g, '<br>')}</p>`)
+  return inertHtml(body.html ? inlineStyleRules(body.html) : `<p>${esc(body.text ?? '').replace(/\n/g, '<br>')}</p>`)
 }
 
 export function esc(s: string): string {

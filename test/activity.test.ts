@@ -5,6 +5,7 @@ import * as activity from '../src/main/activity'
 import type { MailConnector } from '../src/main/connectors/types'
 import type { MailRule } from '../src/shared/types'
 import { DARK_INK, PRESETS, contrast, inkFor, presetColours } from '../src/shared/themes'
+import { toAnnounce } from '../src/main/sync'
 
 // ---- Mail history: what was done to each message, and by what
 
@@ -186,4 +187,16 @@ console.log('mail history: passed')
   assert.equal(inkFor('#1e9e57'), DARK_INK, 'no ink saved: the one that reads better')
   assert.equal(inkFor('rebeccapurple', '#ffffff'), '#ffffff', 'colours it cannot read are left alone')
   console.log('theme presets: passed')
+}
+
+// ---- New-mail alerts: only mail that wasn't here before the sync
+{
+  const u = (remoteId: string, unread: boolean) => ({ remoteId, unread })
+  const ups = [u('new', true), u('answered', true), u('read', false), u('blocked', true)]
+  assert.deepEqual(
+    toAnnounce(ups, new Set(['answered']), new Set(['blocked'])).map((x) => x.remoteId),
+    ['new'],
+    'an unread message that only changed on the server (you replied to it) is not announced again'
+  )
+  console.log('new-mail alerts: passed')
 }

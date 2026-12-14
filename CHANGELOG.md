@@ -5,6 +5,9 @@
 **Fixed**
 - Button text is readable in every theme: in the standard dark theme and in Verdigris, buttons such as *Reply* and *Save* had white text on a light accent. Letterwing now picks dark or white text, whichever reads better on the accent, also for themes and colours you saved earlier. Light Verdigris uses a slightly darker green.
 - The ▶ buttons next to sounds and the *Block* button next to the address box are as tall as the box beside them.
+- Replying to mail from Outlook: the quoted mail had a blank line under every line. It now keeps its own spacing, in the editor and in what you send.
+- In the dark editor, a signature (or quoted mail) with a white background showed as a black box. It now sits on the editor's own background. Recipients still get it as you made it.
+- A new-mail alert came up again for a message you had just replied to, when it was still unread: Microsoft 365 sends the answered message back changed, and Letterwing took it for new mail. Only mail that wasn't there before is announced now.
 
 ## 0.1.47
 

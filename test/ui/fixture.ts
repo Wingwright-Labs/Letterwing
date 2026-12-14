@@ -49,7 +49,13 @@ for (const i of [0, 1, 2]) {
   const body: MessageBody = {
     key: db.messageKey(A, 'INBOX', String(1000 - i)),
     // A designed email (its own colours), so dark mode flips it, with an emoji that must keep its colours
-    html: i === 0 ? '<div style="color:#000;background:#fff">Sure Retha 😊 👍🏽</div>' : `<p>Body of message ${i}</p>`,
+    html:
+      i === 0
+        ? '<div style="color:#000;background:#fff">Sure Retha 😊 👍🏽</div>'
+        : i === 2
+          ? // Outlook's way: paragraph spacing in a <style> block, which a quote can't keep as it is
+            '<html><head><style><!-- p.MsoNormal, li.MsoNormal, div.MsoNormal {margin:0cm; font-size:11.0pt;} @media (max-width: 600px) { p.MsoNormal {margin:2em} } --></style></head><body><p class="MsoNormal">Body of message 2</p><p class="MsoNormal">Second line</p><p class="MsoNormal" style="margin-top:9pt">Spaced on purpose</p></body></html>'
+          : `<p>Body of message ${i}</p>`,
     text: null, cc: [], attachments: [], hasRemoteContent: false, messageId: `<m${i}@example.test>`, references: [], replyTo: [],
     // Message 2 came signed (S/MIME), by a certificate this computer doesn't trust
     ...(i === 2 ? { smime: { signed: { status: 'warning' as const, by: 'Anna Smit', reason: "its certificate isn't from an authority this computer trusts" } } } : {})

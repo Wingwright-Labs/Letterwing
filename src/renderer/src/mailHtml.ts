@@ -14,6 +14,48 @@ export function uncommentStyles(html: string): string {
   return html.replace(/(<style\b[^>]*>)([\s\S]*?)(<\/style\s*>)/gi, (_m, open: string, css: string, close: string) => open + css.replace(/<!--|-->/g, '') + close)
 }
 
+/** What a quoted mail keeps from its own style sheet: spacing and type, so lines sit as they did */
+const KEPT = ['margin-top', 'margin-right', 'margin-bottom', 'margin-left', 'line-height', 'font-size', 'font-family']
+
+/**
+ * The spacing and type a mail's <style> blocks give, written onto the elements themselves. The editor (and the
+ * mail you send) can't keep <style> blocks, and without Outlook's p.MsoNormal {margin:0} every line of a
+ * quoted Outlook mail got a blank line under it. Style already on an element wins, as it would in the mail.
+ */
+export function inlineStyleRules(html: string): string {
+  if (!/<style\b/i.test(html)) return html
+  const doc = new DOMParser().parseFromString(uncommentStyles(html), 'text/html')
+  const own = new Map<HTMLElement, Set<string>>()
+  for (const block of doc.querySelectorAll('style')) {
+    const sheet = new CSSStyleSheet()
+    try {
+      sheet.replaceSync(block.textContent ?? '')
+    } catch {
+      continue
+    }
+    for (const rule of Array.from(sheet.cssRules)) {
+      // Plain rules only: not @media (phone layouts), @font-face or @page
+      if (!(rule instanceof CSSStyleRule)) continue
+      let found: NodeListOf<Element>
+      try {
+        found = doc.body.querySelectorAll(rule.selectorText)
+      } catch {
+        continue
+      }
+      for (const el of Array.from(found)) {
+        if (!(el instanceof HTMLElement)) continue
+        let mine = own.get(el)
+        if (!mine) own.set(el, (mine = new Set(Array.from(el.style))))
+        for (const prop of KEPT) {
+          const value = rule.style.getPropertyValue(prop)
+          if (value && !mine.has(prop)) el.style.setProperty(prop, value)
+        }
+      }
+    }
+  }
+  return doc.body.innerHTML
+}
+
 /** A message body made safe to show or print: no scripts or forms; <style> kept since newsletters need it */
 export function cleanBody(body: MessageBody): string {
   return body.html

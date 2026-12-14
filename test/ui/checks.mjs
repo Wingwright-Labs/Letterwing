@@ -226,6 +226,14 @@ export const steps = [
   ['shot', 'theme-midnight'],
   ['js', `[...document.querySelectorAll('.settings-foot button')].find((b) => b.textContent === 'Cancel').click()`],
   ['check', ['Cancel puts the colours back', until(`return (!${$('.dialog.settings')} && document.documentElement.style.getPropertyValue('--bg-0') !== '#0a1020') || 'still Midnight'`)]],
+  // Button text reads on the accent (the standard dark accent is light: dark text on it, not white)
+  ['check', ['button text on the accent is dark on the light accent', `const b = ${$('.primary')}; return (!!b && getComputedStyle(b).color === 'rgb(11, 13, 18)') || (b ? getComputedStyle(b).color : 'no button')`]],
+  // Replying to an Outlook mail: its lines keep Outlook's spacing; a white signature background isn't a black box
+  ['js', `[...document.querySelectorAll('.msg')].find((r) => /Test message 2/.test(r.textContent)).click()`],
+  ['js', `(async () => { for (let i = 0; i < 40; i++) { const b = [...document.querySelectorAll('.reader button')].find((x) => x.textContent.trim().endsWith('Reply')); if (b) return b.click(); await new Promise((r) => setTimeout(r, 100)) } })()`],
+  ['check', ['a quoted Outlook mail keeps its line spacing', until(`const ps = [...document.querySelectorAll('.compose .editor .ink-quoted p')].map((p) => getComputedStyle(p).marginTop + '/' + getComputedStyle(p).marginBottom); return ps.join(' ') === '0px/0px 0px/0px 12px/0px' || ps.join(' ') || 'no quote'`)]],
+  ['js', `${$('.compose .editor')}.insertAdjacentHTML('afterbegin', '<div class="ink-signature"><table style="background-color: rgb(255, 255, 255)"><tbody><tr><td>Regards, Jo</td></tr></tbody></table></div>')`],
+  ['check', ['a white signature background shows as the editor background in dark mode', `return getComputedStyle(${$('.compose .editor .ink-signature table')}).backgroundColor === 'rgba(0, 0, 0, 0)' || getComputedStyle(${$('.compose .editor .ink-signature table')}).backgroundColor`]],
   ['shot', 'last']
 ]
 // Right-click menu answers, in order (capture runs only)

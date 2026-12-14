@@ -562,7 +562,8 @@ body.dragging-resize, body.dragging-resize * { cursor: ns-resize !important; use
 /* ------------------------------------------------------------ editor in dark mode
    Display only: nothing here goes into the message, so recipients still get normal black on white.
    Your own text takes the theme's colours; the signature and the quoted original (which carry their own
-   colours and logos) are flipped dark with pictures kept as they are; pasted black text and white backgrounds are shown in theme colours. */
+   colours and logos) are flipped dark with pictures kept as they are; pasted black text is shown in the theme's colours, and white backgrounds (also in the signature and the quote,
+   where they'd flip to a black box) as the editor's own background. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-mailcolors='original']) .editor:not(.light-view) { background: var(--bg-0); color: var(--text); caret-color: var(--text); }
   :root:not([data-mailcolors='original']) .editor:not(.light-view) a { color: var(--accent); }
@@ -583,7 +584,7 @@ body.dragging-resize, body.dragging-resize * { cursor: ns-resize !important; use
   }
   :root:not([data-mailcolors='original'])
     .editor:not(.light-view)
-    :is([style*='background-color: rgb(255, 255, 255)'], [style*='background-color:rgb(255,255,255)'], [style*='background: white'], [style*='background-color: white'], [style*='background-color:#fff'], [style*='background-color: #fff'], [style*='background:#fff'], [style*='background: #fff']):not(.ink-signature *):not(.ink-quoted *):not(.ink-reply-header *) {
+    :is([style*='background-color: rgb(255, 255, 255)'], [style*='background-color:rgb(255,255,255)'], [style*='background: white'], [style*='background-color: white'], [style*='background-color:#fff'], [style*='background-color: #fff'], [style*='background:#fff'], [style*='background: #fff'], [style*='background-color: #ffffff' i], [style*='background:#ffffff' i], [style*='background: #ffffff' i], [bgcolor='#ffffff' i], [bgcolor='#fff' i], [bgcolor='white' i]) {
     background-color: transparent !important;
   }
 }
@@ -605,7 +606,7 @@ body.dragging-resize, body.dragging-resize * { cursor: ns-resize !important; use
     color: #dfe4ee !important;
   }
   .editor.dark-view
-    :is([style*='background-color: rgb(255, 255, 255)'], [style*='background-color:rgb(255,255,255)'], [style*='background: white'], [style*='background-color: white'], [style*='background-color:#fff'], [style*='background-color: #fff'], [style*='background:#fff'], [style*='background: #fff']):not(.ink-signature *):not(.ink-quoted *):not(.ink-reply-header *) {
+    :is([style*='background-color: rgb(255, 255, 255)'], [style*='background-color:rgb(255,255,255)'], [style*='background: white'], [style*='background-color: white'], [style*='background-color:#fff'], [style*='background-color: #fff'], [style*='background:#fff'], [style*='background: #fff'], [style*='background-color: #ffffff' i], [style*='background:#ffffff' i], [style*='background: #ffffff' i], [bgcolor='#ffffff' i], [bgcolor='#fff' i], [bgcolor='white' i]) {
     background-color: transparent !important;
   }
 .draft-pill { max-width: 280px; overflow: hidden; text-overflow: ellipsis; display: inline-block; line-height: 26px; }
