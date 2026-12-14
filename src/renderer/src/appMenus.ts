@@ -51,11 +51,15 @@ export type MenuContext = {
   setView: React.Dispatch<React.SetStateAction<View>>
   settings: Settings | null
   view: View
+  /** Every mail in this one's conversation, from all its folders, in the message list */
+  showConversation: (m: MessageSummary) => void
+  /** What was done to this mail and by what (Mail history) */
+  showHistory: (m: MessageSummary) => void
 }
 
 /** The right-click menus: messages, folders, accounts and the unified inbox */
 export function appMenus(ctx: MenuContext) {
-  const { SEP, accountById, anchor, categories, draftRule, expand, fail, folderOf, folders, handMarked, loadAccounts, loadMessages, messages, newRule, open, openMove, remove, removeAndAdvance, reply, report, say, sc, selected, setColorPick, setDialog, setPrimary, setPrompt, setSelected, setSettings, setSettingsTab, setView, settings, view } = ctx
+  const { SEP, accountById, anchor, categories, draftRule, expand, fail, folderOf, folders, handMarked, loadAccounts, loadMessages, messages, newRule, open, openMove, remove, removeAndAdvance, reply, report, say, sc, selected, setColorPick, setDialog, setPrimary, setPrompt, setSelected, setSettings, setSettingsTab, setView, settings, view, showConversation, showHistory } = ctx
   /** "RE: FW: Weekly report" → "Weekly report" */
   const plainSubject = (s: string) => s.replace(/^\s*((re|fw|fwd|aw|wg|antw|sv|vs)\s*(\[\d+\])?\s*:\s*)+/i, '').trim()
   const short = (s: string, n = 40) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
@@ -123,22 +127,8 @@ export function appMenus(ctx: MenuContext) {
     const sameFolder = rows.every((r) => r.folderId === rows[0].folderId) ? rows[0].folderId : null
 
     const remindChoices = [...sendLaterChoices(), { id: 'week', label: 'In a week', at: Date.now() + 7 * 86_400_000 }]
-    const items: MenuItem[] = [
-      ...(single && roleOf(single) === 'drafts'
-        ? [{ id: 'edit', label: 'Edit draft', shortcut: sc('openMessage') }]
-        : single
-          ? [
-              { id: 'reply', label: 'Reply', shortcut: sc('reply') },
-              { id: 'replyAll', label: 'Reply all', shortcut: sc('replyAll') },
-              { id: 'forward', label: 'Forward', shortcut: sc('forward') },
-              { id: 'resend', label: 'Resend…' },
-              { id: 'window', label: 'Open in new window' }
-            ]
-          : []),
-      SEP,
-      { id: 'read', label: 'Mark as read', enabled: rows.some(isUnread), shortcut: sc('markRead') },
-      { id: 'unread', label: 'Mark as unread', enabled: rows.some((r) => !isUnread(r)), shortcut: sc('markUnread') },
-      { id: allFlagged ? 'unflag' : 'flag', label: allFlagged ? 'Clear flag' : 'Flag', shortcut: sc('toggleFlag') },
+    // A short top level: the everyday actions, the rest grouped in submenus (the ids stay the same)
+    const organise: MenuItem[] = [
       rows.every((r) => r.pinned) ? { id: 'unpin', label: 'Unpin' } : { id: 'pin', label: 'Pin to the top' },
       rows.every((r) => r.muted) ? { id: 'unmute', label: 'Unmute conversation' } : { id: 'mute', label: 'Mute conversation' },
       // The same quick times as Send later
@@ -158,7 +148,63 @@ export function appMenus(ctx: MenuContext) {
               ]
             }
           ]
+        : [])
+    ]
+    const junkMenu: MenuItem[] = [
+      inJunk
+        ? { id: 'notJunk', label: 'Not junk (move to Inbox)', enabled: rows.every((r) => folders[r.accountId]?.some((f) => f.role === 'inbox')) }
+        : { id: 'junk', label: 'Move to Junk', enabled: everyAccountHas('junk') },
+      ...(!inJunk ? [{ id: 'phish', label: 'Report phishing', enabled: everyAccountHas('junk') }] : []),
+      ...(sender
+        ? senderBlocked
+          ? [SEP, { id: 'unblock', label: `Unblock ${senderBlocked}` }]
+          : [
+              SEP,
+              { id: 'block', label: `Block ${sender}` },
+              // Blocking all of gmail.com etc. would be a mistake waiting to happen
+              ...(senderDomain && !FREE_MAIL.has(senderDomain) ? [{ id: 'blockDomain', label: `Block everyone at @${senderDomain}` }] : [])
+            ]
+        : [])
+    ]
+    const more: MenuItem[] = [
+      ...(single && roleOf(single) !== 'drafts' ? [{ id: 'resend', label: 'Resend…' }, SEP] : []),
+      ...(single
+        ? [
+            { id: 'print', label: 'Print…', shortcut: sc('print') },
+            { id: 'printPdf', label: 'Save as PDF…' }
+          ]
         : []),
+      { id: 'saveEml', label: single ? 'Save as EML…' : `Save ${keys.length} as EML…` },
+      { id: 'saveMsg', label: single ? 'Save as MSG (Outlook)…' : `Save ${keys.length} as MSG (Outlook)…` },
+      ...(single
+        ? [
+            SEP,
+            { id: 'copyFrom', label: 'Copy sender address', enabled: !!single.from?.address },
+            { id: 'copySubject', label: 'Copy subject' },
+            SEP,
+            { id: 'history', label: 'History of this message…' }
+          ]
+        : []),
+      SEP,
+      { id: 'selectAll', label: 'Select all', shortcut: sc('selectAll') }
+    ]
+    const anyUnread = rows.some(isUnread)
+    const items: MenuItem[] = [
+      ...(single && roleOf(single) === 'drafts'
+        ? [{ id: 'edit', label: 'Edit draft', shortcut: sc('openMessage') }]
+        : single
+          ? [
+              { id: 'reply', label: 'Reply', shortcut: sc('reply') },
+              { id: 'replyAll', label: 'Reply all', shortcut: sc('replyAll') },
+              { id: 'forward', label: 'Forward', shortcut: sc('forward') }
+            ]
+          : []),
+      ...(single ? [{ id: 'conversation', label: 'Show conversation' }] : []),
+      ...(single && roleOf(single) !== 'drafts' ? [{ id: 'window', label: 'Open in new window' }] : []),
+      SEP,
+      // Whichever applies: read if anything is unread, otherwise unread
+      anyUnread ? { id: 'read', label: 'Mark as read', shortcut: sc('markRead') } : { id: 'unread', label: 'Mark as unread', shortcut: sc('markUnread') },
+      { id: allFlagged ? 'unflag' : 'flag', label: allFlagged ? 'Clear flag' : 'Flag', shortcut: sc('toggleFlag') },
       SEP,
       accountId
         ? {
@@ -173,43 +219,18 @@ export function appMenus(ctx: MenuContext) {
           }
         : { label: 'Move to (select messages from one account)', enabled: false },
       { id: 'archive', label: 'Archive', enabled: everyAccountHas('archive') && rows.every((r) => roleOf(r) !== 'archive'), shortcut: sc('archive') },
-      inJunk
-        ? { id: 'notJunk', label: 'Not junk (move to Inbox)', enabled: rows.every((r) => folders[r.accountId]?.some((f) => f.role === 'inbox')) }
-        : { id: 'junk', label: 'Move to Junk', enabled: everyAccountHas('junk') },
-      ...(!inJunk ? [{ id: 'phish', label: 'Report phishing', enabled: everyAccountHas('junk') }] : []),
-      ...(sender
-        ? senderBlocked
-          ? [{ id: 'unblock', label: `Unblock ${senderBlocked}` }]
-          : [
-              { id: 'block', label: `Block ${sender}` },
-              // Blocking all of gmail.com etc. would be a mistake waiting to happen
-              ...(senderDomain && !FREE_MAIL.has(senderDomain) ? [{ id: 'blockDomain', label: `Block everyone at @${senderDomain}` }] : [])
-            ]
-        : []),
       { id: 'delete', label: inTrash ? 'Delete permanently…' : 'Delete', shortcut: sc('delete') },
       SEP,
+      { label: 'Organise', submenu: organise },
+      { label: 'Junk and blocking', submenu: junkMenu },
       ruleMenu,
-      SEP,
-      ...(single
-        ? [
-            { id: 'print', label: 'Print…', shortcut: sc('print') },
-            { id: 'printPdf', label: 'Save as PDF…' }
-          ]
-        : []),
-      { id: 'saveEml', label: single ? 'Save as EML…' : `Save ${keys.length} as EML…` },
-      { id: 'saveMsg', label: single ? 'Save as MSG (Outlook)…' : `Save ${keys.length} as MSG (Outlook)…` },
-      ...(single
-        ? [
-            SEP,
-            { id: 'copyFrom', label: 'Copy sender address', enabled: !!single.from?.address },
-            { id: 'copySubject', label: 'Copy subject' }
-          ]
-        : []),
-      { id: 'selectAll', label: 'Select all', shortcut: sc('selectAll') }
+      { label: 'More', submenu: more }
     ]
     const pick = await api.showMenu(items, at)
     if (!pick) return
     const all = () => expand(keys)
+    if (pick === 'conversation') return showConversation(single!)
+    if (pick === 'history') return showHistory(single!)
     if (pick === 'pin' || pick === 'unpin')
       return void api
         .setPinned(keys, pick === 'pin')

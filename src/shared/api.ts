@@ -1,4 +1,4 @@
-import type { Account, MailRule, RuleRunResult, RulesResult, MailtoRequest, OutboxItem, AccountKind, ServerSettings, CalendarEvent, CalendarInfo, Contact, EventInput, Folder, MessageBody, MessageSummary, NewAccount, Outgoing, OutgoingAttachment, Settings, SyncStatus, UpdateStatus, CacheInfo, DiagnosticsInfo, AutoReplies, AutoRepliesResult, Category, SmimeCert, TeamsApp } from './types'
+import type { Account, ActivityEntry, ActivityFilter, MailRule, RuleRunResult, RulesResult, MailtoRequest, OutboxItem, AccountKind, ServerSettings, CalendarEvent, CalendarInfo, Contact, EventInput, Folder, MessageBody, MessageSummary, NewAccount, Outgoing, OutgoingAttachment, Settings, SyncStatus, UpdateStatus, CacheInfo, DiagnosticsInfo, AutoReplies, AutoRepliesResult, Category, SmimeCert, TeamsApp } from './types'
 
 /** One entry of a right-click menu. The menu is drawn by the OS; the renderer gets back the id that was clicked. */
 export interface MenuItem {
@@ -70,10 +70,21 @@ export interface Api {
   /** Fetch older mail from the server into the cache. False when there's nothing older. */
   loadOlder(accountId: string, folderId: string): Promise<boolean>
   getThread(key: string): Promise<MessageSummary[]>
+  /** Every mail in this one's conversation, from every folder of its account (Trash and Junk too), oldest first */
+  listConversation(key: string): Promise<MessageSummary[]>
   /** One message's summary (for a message shown in its own window); null if it's gone */
   getMessage(key: string): Promise<MessageSummary | null>
   /** Show a message in its own window */
   popOut(key: string): Promise<void>
+  /** Mail history (Settings): newest first */
+  listActivity(filter: ActivityFilter): Promise<ActivityEntry[]>
+  /** How many things each cause did in the last `days` days, most first */
+  activityStats(days: number, accountId: string | null): Promise<{ cause: string; count: number }[]>
+  /** What was done to this message, oldest first */
+  messageHistory(key: string): Promise<ActivityEntry[]>
+  clearActivity(): Promise<void>
+  /** Open the message a history line is about, in its own window. False when it's no longer on this computer. */
+  openActivity(accountId: string, messageId: string): Promise<boolean>
   /** Write this mail in a window of its own */
   openComposeWindow(out: Outgoing): Promise<void>
   /** A writing window's mail, by the id in its address */
@@ -129,6 +140,8 @@ export interface Api {
   deleteFolder(accountId: string, folderId: string): Promise<void>
   openAttachment(key: string, attachmentId: string): Promise<void>
   saveAttachment(key: string, attachmentId: string): Promise<boolean>
+  /** Save every attachment of a message into a folder the user picks; how many were saved (0: cancelled) */
+  saveAllAttachments(key: string): Promise<number>
   /**
    * Shows an attachment without another app: a picture comes back to show in the window; a PDF or an attached
    * message opens in a window of its own ('window'). Null when it isn't something Letterwing can show.

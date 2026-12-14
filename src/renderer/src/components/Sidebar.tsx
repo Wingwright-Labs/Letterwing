@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { prefKey, type Account, type Folder, type FolderPref, type FolderRole, type SavedSearch, type SyncStatus } from '@shared/types'
+import { prefKey, type Account, type Folder, type FolderPref, type SavedSearch, type SyncStatus } from '@shared/types'
+import { FolderIcon } from './FolderIcon'
 import type { View } from '../App'
 import { DRAG_TYPE } from './MessageList'
 import { accountKey, FAVOURITES, SAVED, folderKey, parentsOf, setCollapsed, sortFolders, useCollapsed } from '../folderTree'
@@ -7,7 +8,6 @@ import { accountKey, FAVOURITES, SAVED, folderKey, parentsOf, setCollapsed, sort
 export { sortFolders }
 
 const FOLDER_DRAG = 'application/x-letterwing-folder'
-const ICON: Record<FolderRole, string> = { inbox: '📥', drafts: '📝', sent: '📤', archive: '🗄', junk: '⚠', trash: '🗑', other: '📁' }
 
 interface Props {
   accounts: Account[]
@@ -136,7 +136,9 @@ export function Sidebar({ accounts, folders, status, prefs, drawerOpen, outboxCo
             {tree?.parent ? (shut ? '▸' : '▾') : ''}
           </span>
         )}
-        <span className="ficon">{ICON[f.role]}</span>
+        <span className="ficon">
+          <FolderIcon kind={f.role} filled={!!color} />
+        </span>
         {/* Favourites say which mailbox they're from: "ISS - Inbox" */}
         <span className="fname">
           {where === 'fav' && (
@@ -146,7 +148,16 @@ export function Sidebar({ accounts, folders, status, prefs, drawerOpen, outboxCo
           )}
           {f.name}
         </span>
-        {f.unread > 0 && f.role !== 'sent' && f.role !== 'trash' && <span className="count">{f.unread}</span>}
+        {/* Drafts are never unread: say how many there are instead, in a quieter style */}
+        {f.role === 'drafts' ? (
+          f.total > 0 && (
+            <span className="count total" title={`${f.total} draft${f.total === 1 ? '' : 's'}`}>
+              {f.total}
+            </span>
+          )
+        ) : (
+          f.unread > 0 && f.role !== 'sent' && f.role !== 'trash' && <span className="count">{f.unread}</span>
+        )}
         {(() => {
           const pinned = prefs[prefKey(a.id, f.id)]?.favourite !== undefined
           return (
@@ -174,14 +185,20 @@ export function Sidebar({ accounts, folders, status, prefs, drawerOpen, outboxCo
 
   return (
     <nav className={`sidebar ${drawerOpen ? 'open' : ''}`}>
+      {/* All inboxes, the Outbox and Favourites stay put; the rest scrolls under them */}
+      <div className="sidebar-top">
       <button className={`folder unified ${view.folderId === '*inbox' ? 'active' : ''}`} onClick={() => onView({ accountId: null, folderId: '*inbox' })} onContextMenu={onUnifiedMenu}>
-        <span className="ficon">📬</span>
+        <span className="ficon">
+          <FolderIcon kind="all" />
+        </span>
         <span className="fname">All inboxes</span>
         {totalUnread > 0 && <span className="count">{totalUnread}</span>}
       </button>
       {(outboxCount > 0 || view.folderId === '*outbox') && (
         <button className={`folder outbox-link ${view.folderId === '*outbox' ? 'active' : ''}`} onClick={() => onView({ accountId: null, folderId: '*outbox' })}>
-          <span className="ficon">📤</span>
+          <span className="ficon">
+            <FolderIcon kind="outbox" />
+          </span>
           <span className="fname">Outbox</span>
           {outboxCount > 0 && <span className="count">{outboxCount}</span>}
         </button>
@@ -198,9 +215,12 @@ export function Sidebar({ accounts, folders, status, prefs, drawerOpen, outboxCo
           <button className="section-head" aria-expanded={!collapsed.has(FAVOURITES)} onClick={() => setCollapsed([FAVOURITES], !collapsed.has(FAVOURITES))}>
             <span className="twisty">{collapsed.has(FAVOURITES) ? '▸' : '▾'}</span>★ Favourites
           </button>
-          {!collapsed.has(FAVOURITES) && favourites.map(({ a, f }) => folderButton(a, f, 0, 'fav'))}
+          {!collapsed.has(FAVOURITES) && <div className="fav-list">{favourites.map(({ a, f }) => folderButton(a, f, 0, 'fav'))}</div>}
         </section>
       )}
+      </div>
+
+      <div className="sidebar-scroll">
 
       {savedSearches.length > 0 && (
         <section className="saved-searches">
@@ -217,7 +237,9 @@ export function Sidebar({ accounts, folders, status, prefs, drawerOpen, outboxCo
                 onClick={() => onSavedSearch(s)}
                 onContextMenu={(e) => onSavedSearchMenu(e, s)}
               >
-                <span className="ficon">🔎</span>
+                <span className="ficon">
+                  <FolderIcon kind="search" />
+                </span>
                 <span className="fname">{s.name}</span>
               </button>
             ))}
@@ -304,6 +326,7 @@ export function Sidebar({ accounts, folders, status, prefs, drawerOpen, outboxCo
       <button className="add-account" onClick={onAddAccount}>
         + Add account
       </button>
+      </div>
     </nav>
   )
 }

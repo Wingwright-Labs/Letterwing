@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
-import type { Address, CalendarEvent, CalendarInfo, Contact, Folder, FolderRole, MessageBody, MessageSummary } from '@shared/types'
+import type { ActivityAction, ActivityEntry, ActivityFilter, Address, CalendarEvent, CalendarInfo, Contact, Folder, FolderRole, MessageBody, MessageSummary } from '@shared/types'
 import type { SearchQuery } from '@shared/search'
 import type { RemoteEvent } from './ical'
 import type { FolderSync, RemoteSummary } from './connectors/types'
@@ -17,7 +17,7 @@ let dbPath = ''
 /** The database file, for its size in Settings */
 export const dbFile = (): string => dbPath
 
-const SCHEMA_VERSION = 7
+const SCHEMA_VERSION = 8
 
 export function openDb(path = join(dataDir(), 'mail.db')): void {
   db = new DatabaseSync(path)
@@ -100,6 +100,19 @@ function migrate(): void {
     db.exec(`
       CREATE TABLE IF NOT EXISTS pins (account_id TEXT NOT NULL, ref TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (account_id, ref));
       CREATE TABLE IF NOT EXISTS mutes (account_id TEXT NOT NULL, thread_id TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (account_id, thread_id));
+    `)
+  }
+  if (version < 8) {
+    // v8: Mail history: what was done to each message and by what (you, a rule, a blocked sender, mute...).
+    // Kept by Message-ID, so a message's history follows it from folder to folder. Folder names as they were.
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS activity (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, account_id TEXT NOT NULL, message_id TEXT NOT NULL,
+        subject TEXT NOT NULL DEFAULT '', sender TEXT NOT NULL DEFAULT '', action TEXT NOT NULL,
+        from_folder TEXT, to_folder TEXT, cause TEXT NOT NULL, detail TEXT
+      );
+      CREATE INDEX IF NOT EXISTS activity_at ON activity (at);
+      CREATE INDEX IF NOT EXISTS activity_message ON activity (account_id, message_id);
     `)
   }
   db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`)
@@ -475,6 +488,27 @@ export function thread(key: string): MessageSummary[] {
 }
 
 /**
+ * Every mail in a message's conversation, from all of the account's folders (Sent, Archive, Trash and Junk
+ * too), oldest first: right-click → Show conversation. A copy in two folders shows once, preferring one
+ * that isn't in Trash or Junk, then the folder the message was opened from.
+ */
+export function conversation(key: string): MessageSummary[] {
+  const m = getMessage(key)
+  if (!m) return []
+  const rows = db
+    .prepare(`SELECT m.*${MARKS()}, f.role AS folder_role FROM messages m JOIN folders f ON f.account_id = m.account_id AND f.id = m.folder_id WHERE m.account_id = ? AND m.thread_id = ? ORDER BY m.date ASC`)
+    .all(m.accountId, m.threadId) as Row[]
+  const rank = (r: Row) => (r.folder_role === 'trash' || r.folder_role === 'junk' ? 0 : 2) + (r.folder_id === m.folderId ? 1 : 0)
+  const best = new Map<string, Row>()
+  for (const r of rows) {
+    const id = (r.message_id as string) || (r.key as string)
+    const prev = best.get(id)
+    if (!prev || rank(r) > rank(prev)) best.set(id, r)
+  }
+  return [...best.values()].map(toSummary).sort((a, b) => a.date - b.date)
+}
+
+/**
  * Search what's stored on this computer. Words become prefix matches, so "inv acme" finds "Invoice from ACME Ltd";
  * from:, to:, has:attachment, is:unread, dates, folders and mailboxes narrow it down (see shared/search.ts).
  * `accountIds` / `folders` ("accountId\u0000folderId") limit where to look; null means anywhere.
@@ -734,8 +768,8 @@ export function removeLocal(keys: string[]): { message: MessageSummary; body: Me
       const message = getMessage(k)
       return message ? [{ message, body: getCachedBody(k) }] : []
     })
-    const count = db.prepare('UPDATE folders SET unread = MAX(0, unread - 1), total = MAX(0, total - 1) WHERE account_id = ? AND id = ?')
-    for (const { message } of out) if (message.unread) count.run(message.accountId, message.folderId)
+    const count = db.prepare('UPDATE folders SET unread = MAX(0, unread - ?), total = MAX(0, total - 1) WHERE account_id = ? AND id = ?')
+    for (const { message } of out) count.run(message.unread ? 1 : 0, message.accountId, message.folderId)
     deleteKeys(out.map((o) => o.message.key))
     return out
   })
@@ -746,9 +780,14 @@ export function restoreLocal(items: { message: MessageSummary; body: MessageBody
     for (const { message: m, body } of items) {
       writeSummaries(m.accountId, m.folderId, [m])
       if (body) cacheBody(body)
-      if (m.unread) db.prepare('UPDATE folders SET unread = unread + 1 WHERE account_id = ? AND id = ?').run(m.accountId, m.folderId)
+      db.prepare('UPDATE folders SET unread = unread + ?, total = total + 1 WHERE account_id = ? AND id = ?').run(m.unread ? 1 : 0, m.accountId, m.folderId)
     }
   })
+}
+
+/** A folder's message count changed here before the server says so (a draft saved or thrown away) */
+export function adjustTotal(accountId: string, folderId: string, delta: number): void {
+  db.prepare('UPDATE folders SET total = MAX(0, total + ?) WHERE account_id = ? AND id = ?').run(delta, accountId, folderId)
 }
 
 export function removeAccountData(accountId: string): void {
@@ -762,7 +801,85 @@ export function removeAccountData(accountId: string): void {
     db.prepare('DELETE FROM reminders WHERE account_id = ?').run(accountId)
     db.prepare('DELETE FROM pins WHERE account_id = ?').run(accountId)
     db.prepare('DELETE FROM mutes WHERE account_id = ?').run(accountId)
+    db.prepare('DELETE FROM activity WHERE account_id = ?').run(accountId)
   })
+}
+
+// ---- Mail history (src/main/activity.ts) ----
+
+export function addActivity(rows: Omit<ActivityEntry, 'id'>[]): void {
+  const ins = db.prepare(
+    'INSERT INTO activity (at, account_id, message_id, subject, sender, action, from_folder, to_folder, cause, detail) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+  )
+  tx(() => {
+    for (const r of rows) ins.run(r.at, r.accountId, r.messageId, r.subject, r.sender, r.action, r.fromFolder, r.toFolder, r.cause, r.detail ?? null)
+  })
+}
+
+const toActivity = (r: Row): ActivityEntry => ({
+  id: r.id as number,
+  at: r.at as number,
+  accountId: r.account_id as string,
+  messageId: r.message_id as string,
+  subject: r.subject as string,
+  sender: r.sender as string,
+  action: r.action as ActivityAction,
+  fromFolder: (r.from_folder as string | null) ?? null,
+  toFolder: (r.to_folder as string | null) ?? null,
+  cause: r.cause as string,
+  ...(r.detail ? { detail: r.detail as string } : {})
+})
+
+/** Which causes each filter of Mail history shows */
+const CAUSES: Record<NonNullable<ActivityFilter['kind']>, string> = {
+  all: '1',
+  you: "cause = 'you'",
+  rules: "(cause LIKE 'rule:%' OR cause LIKE 'server-rule:%' OR cause = 'server')",
+  auto: "cause IN ('blocked', 'mute', 'snooze')"
+}
+
+export function listActivity(f: ActivityFilter): ActivityEntry[] {
+  const conds = [CAUSES[f.kind ?? 'all']]
+  const args: (string | number)[] = []
+  if (f.accountId) conds.push('account_id = ?'), args.push(f.accountId)
+  if (f.before) conds.push('id < ?'), args.push(f.before)
+  if (f.since) conds.push('at >= ?'), args.push(f.since)
+  const text = f.text?.trim().toLowerCase()
+  if (text) conds.push("(LOWER(subject) LIKE ? ESCAPE '\\' OR LOWER(sender) LIKE ? ESCAPE '\\')"), args.push(...Array(2).fill(`%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`))
+  const rows = db.prepare(`SELECT * FROM activity WHERE ${conds.join(' AND ')} ORDER BY id DESC LIMIT ?`).all(...args, f.limit ?? 200) as Row[]
+  return rows.map(toActivity)
+}
+
+/** How many things each cause did since `since` */
+export function activityStats(since: number, accountId: string | null): { cause: string; count: number }[] {
+  const rows = db
+    .prepare(`SELECT cause, COUNT(*) AS n FROM activity WHERE at >= ? ${accountId ? 'AND account_id = ?' : ''} GROUP BY cause ORDER BY n DESC`)
+    .all(...[since, ...(accountId ? [accountId] : [])]) as Row[]
+  return rows.map((r) => ({ cause: r.cause as string, count: r.n as number }))
+}
+
+/** One message's history, oldest first */
+export function activityFor(accountId: string, messageId: string): ActivityEntry[] {
+  return (db.prepare('SELECT * FROM activity WHERE account_id = ? AND message_id = ? ORDER BY id ASC').all(accountId, messageId) as Row[]).map(toActivity)
+}
+
+/** Where a message is now, for opening it from Mail history (a copy outside Trash and Junk first) */
+export function whereIsMessage(accountId: string, messageId: string): string | null {
+  const r = db
+    .prepare(
+      `SELECT m.key AS key FROM messages m JOIN folders f ON f.account_id = m.account_id AND f.id = m.folder_id
+       WHERE m.account_id = ? AND (m.message_id = ? OR m.key = ?) ORDER BY f.role IN ('trash', 'junk') LIMIT 1`
+    )
+    .get(accountId, messageId, messageId) as Row | undefined
+  return (r?.key as string) ?? null
+}
+
+export function pruneActivity(before: number): void {
+  db.prepare('DELETE FROM activity WHERE at < ?').run(before)
+}
+
+export function clearActivity(): void {
+  db.prepare('DELETE FROM activity').run()
 }
 
 /** Mail of accounts that are no longer set up (a removal cut short, e.g. by quitting): removed at start */

@@ -224,6 +224,16 @@ assert.equal(ruleMatches({ ...simple, from: [], subjectContains: [], hasAttachme
   const r = await runRule(acc, { ...rule, markRead: true }, null, c)
   globalThis.fetch = realFetch
   assert.deepEqual(r, { folders: 1, checked: 3, matched: 2 }, 'all folders: only Inbox here (not Helpdesk, the target, nor Drafts or Deleted Items)')
+  {
+    // Mail history: one line per message the rule acted on, under the rule's name
+    const db = await import('../src/main/db')
+    const lines = db.listActivity({ kind: 'rules' })
+    assert.equal(lines.length, 2, 'both matches are in Mail history')
+    assert.ok(lines.every((l) => l.cause === `rule:${rule.name}` && l.action === 'move' && l.fromFolder === 'Inbox'), JSON.stringify(lines))
+    assert.equal(lines.find((l) => l.subject === 'Ticket 1')?.detail, 'marked read', 'the unread one was also marked read')
+    assert.equal(lines.find((l) => l.subject === 'Ticket 2')?.detail, undefined, 'the read one only moved')
+    db.clearActivity()
+  }
   assert.ok(!seen.some((u) => u.includes('$select=') && u.includes('body')), 'the body is only fetched when the rule needs it')
   assert.deepEqual(
     posted.filter((p) => p.method === 'PATCH').map((p) => p.url),

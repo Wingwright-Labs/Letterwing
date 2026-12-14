@@ -401,6 +401,8 @@ export interface Settings {
   quietCalendars: string[]
   /** Rules that show an alert or play a sound when they move mail (see MailRule.notify) */
   ruleAlerts: RuleAlert[]
+  /** Days Mail history keeps what was done to each message */
+  historyDays: number
   /** What plays for each event (see shared/sounds.ts for the format) */
   sounds: Record<'newMail' | 'reminder' | 'sent', string>
   /** Sounds for particular senders or domains, first match wins */
@@ -593,6 +595,40 @@ export interface OutboxItem {
  * when Letterwing is closed).
  */
 export type Importance = 'low' | 'normal' | 'high'
+
+/** Something done to a message, for Mail history */
+export type ActivityAction = 'move' | 'delete' | 'archive' | 'junk' | 'notjunk' | 'phishing' | 'read' | 'unread' | 'flag' | 'unflag' | 'copy' | 'categorise' | 'importance' | 'arrived'
+
+/**
+ * One line of Mail history. `cause`: 'you'; 'rule:<name>' (Run now); 'server-rule:<name>' (a Microsoft 365 rule
+ * on the server, worked out afterwards: probably); 'server' (filed on the server, rule unknown); 'blocked';
+ * 'mute'; 'snooze'. Folders are names as they were then.
+ */
+export interface ActivityEntry {
+  id: number
+  at: number
+  accountId: string
+  messageId: string
+  subject: string
+  sender: string
+  action: ActivityAction
+  fromFolder: string | null
+  toFolder: string | null
+  cause: string
+  detail?: string
+}
+
+export interface ActivityFilter {
+  accountId?: string | null
+  /** you: your own actions; rules: Run now and server rules; auto: blocked senders, mute and snooze */
+  kind?: 'all' | 'rules' | 'you' | 'auto'
+  /** Words in the subject or sender */
+  text?: string
+  /** Older than this entry id (paging) */
+  before?: number
+  since?: number
+  limit?: number
+}
 
 export interface MailRule {
   /** The server's id; '' for a new rule */

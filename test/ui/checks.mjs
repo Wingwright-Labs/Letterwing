@@ -78,7 +78,7 @@ export const steps = [
   ['check', ['searching Settings finds things', until(`const n = ${$$('.settings-found button, .settings-found li')}.length; return n > 0 || 'no results'`)]],
   ['js', `(() => { const i = ${$('.settings-head input')}; const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, ''); i.dispatchEvent(new Event('input', { bubbles: true })) })()`],
   ['wait', 300],
-  ['check', ['Settings has a sidebar of ten sections', `return document.querySelectorAll('.settings-nav > button').length === 10 || document.querySelectorAll('.settings-nav > button').length + ' sections'`]],
+  ['check', ['Settings has a sidebar of eleven sections (Mail history added)', `return document.querySelectorAll('.settings-nav > button').length === 11 || document.querySelectorAll('.settings-nav > button').length + ' sections'`]],
   ['check', ['Save is off until something changes', `return document.querySelector('.settings-foot .primary').disabled || 'Save is on'`]],
   // Every section: built from cards, and every control has a name
   ['check', ['every Settings section has named controls', `(async () => { const out = []; for (const b of [...document.querySelectorAll('.settings-nav > button')]) { b.click(); await new Promise((r) => setTimeout(r, 500)); if (!document.querySelector('.settings-content .set-card, .settings-content .rules-bar')) out.push(b.textContent + ': no cards'); const r = (() => { ${unnamed} })(); if (r !== true) out.push(b.textContent + ': ' + JSON.stringify(r)) } return out.length === 0 || out })()`]],
@@ -144,6 +144,8 @@ export const steps = [
   ['check', ['every control in the picture viewer has a name', unnamed]],
   ['js', `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`],
   ['check', ['Esc closes the picture, not the window', until(`return !document.querySelector('.image-viewer') || 'still open'`)]],
+  ['check', ['attachments have a bar of their own, with Save all', `const h = ${$('.attachments .att-head')}; return (!!h && /2 attachments/.test(h.textContent) && !!${$('.attachments .save-all')}) || (h ? h.textContent : 'no attachments bar')`]],
+  ['check', ['the message header says how many attachments, and goes to them', `const b = ${$('.card-head .clip-jump')}; return (!!b && /📎 2/.test(b.textContent)) || 'no 📎 in the header'`]],
   ['js', 'window.close()'],
   ['window', 'main'],
   ['wait', 300],
@@ -186,9 +188,48 @@ export const steps = [
   ['js', `${$('.prompt-dialog .primary')}.click()`],
   ['check', ['the saved search is in the folder list, and is the one showing', until(`const s = ${$('.saved-search')}; return (!!s && /from:retha/.test(s.textContent) && s.classList.contains('active') && !${$('.search-save')}) || (s ? s.className : 'not in the list')`)]],
   ['check', ['every control in the main window still has a name', unnamed]],
+  // The folder list: drawn icons, the Drafts count, Favourites above the part that scrolls
+  ['check', ['Drafts shows how many drafts there are, not as unread', `const f = [...${$$('.account .folder')}].find((f) => /Drafts/.test(f.textContent)); const c = f?.querySelector('.count.total'); return (!!c && c.textContent === '3') || (f ? f.innerHTML.slice(0, 200) : 'no Drafts')`]],
+  ['check', ['every folder has a drawn icon', `const i = ${$$('.sidebar .ficon')}; return ([...i].every((x) => x.querySelector('svg')) && i.length > 5) || [...i].map((x) => x.textContent).join(' ')`]],
+  ['js', `[...document.querySelectorAll('.account .folder')].find((f) => /Projects/.test(f.textContent)).querySelector('.pin').click()`],
+  ['check', ['Favourites sit above the part of the folder list that scrolls', until(`const fav = ${$('.sidebar-top .favourites .folder')}; const s = ${$('.sidebar-scroll')}; if (!fav || !s) return 'no ' + (fav ? 'scroll area' : 'favourite'); const top = fav.getBoundingClientRect().top; s.scrollTop = 2000; return (!s.contains(fav) && getComputedStyle(s).overflowY === 'auto' && fav.getBoundingClientRect().top === top) || 'favourites moved'`)]],
+  ['js', `${$('.sidebar-scroll')}.scrollTop = 0; [...document.querySelectorAll('.account .folder')].find((f) => /Projects/.test(f.textContent)).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))`],
+  ['check', ['right-click → Colour fills the folder icon; the name keeps its colour', until(`const f = [...document.querySelectorAll('.account .folder')].find((f) => /Projects/.test(f.textContent)); const svg = f.querySelector('.ficon svg'); const name = getComputedStyle(f.querySelector('.fname')).color; const plain = getComputedStyle([...document.querySelectorAll('.account .folder')].find((f) => /Sent/.test(f.textContent)).querySelector('.fname')).color; return (svg.classList.contains('filled') && getComputedStyle(f.querySelector('.ficon')).color === 'rgb(229, 72, 77)' && name === plain) || svg.getAttribute('class') + ' ' + getComputedStyle(f.querySelector('.ficon')).color + ' ' + name + ' vs ' + plain`)]],
+  // Show conversation: every mail of it, from Inbox and Sent, each with its folder
+  ['js', `(() => { const i = ${$('input.search')}; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, ''); i.dispatchEvent(new Event('input', { bubbles: true })) })()`],
+  ['check', ['back to the folder', until(`return [...${$$('.msg')}].some((m) => /Test message 1,/.test(m.getAttribute('aria-label'))) || 'message 1 not listed'`)]],
+  ['js', `[...${$$('.msg')}].find((m) => /Test message 1,/.test(m.getAttribute('aria-label'))).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 400, clientY: 300 }))`],
+  ['check', ['right-click → Show conversation lists its mails from every folder', until(`const b = ${$('.conversation-bar')}; const tags = [...${$$('.msg .folder-tag')}].map((t) => t.textContent); return (!!b && /3 mails/.test(b.textContent) && ${$$('.msg')}.length === 3 && tags.includes('Sent') && tags.includes('Inbox')) || (b ? b.textContent + ' / ' + tags.join(',') : 'no conversation bar')`)]],
+  ['check', ['every control in the conversation view has a name', unnamed]],
+  ['shot', 'conversation'],
+  ['js', `${$('.conversation-bar button')}.click()`],
+  ['check', ['✕ goes back to the folder', until(`return (!${$('.conversation-bar')} && ${$$('.msg')}.length > 10) || 'still the conversation'`)]],
+  // History of this message: what happened to it, and by what
+  ['js', `[...${$$('.msg')}].find((m) => /Test message 1,/.test(m.getAttribute('aria-label'))).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 400, clientY: 300 }))`],
+  ['check', ['right-click → History of this message says what happened to it', until(`const d = ${$('.history-dialog')}; return (!!d && /Team mail/.test(d.textContent) && /probably/.test(d.textContent) && d.querySelectorAll('.history-line').length === 2) || (d ? d.textContent.slice(0, 200) : 'no dialog')`)]],
+  ['check', ['every control in the history dialog has a name', unnamed]],
+  ['shot', 'history-dialog'],
+  ['js', `${$('.history-dialog .primary')}.click()`],
+  // Settings → Mail history: the chart and the list
+  ['js', `${$('[title*="Settings"]')}.click()`],
+  ['js', `[...document.querySelectorAll('.settings-nav button')].find((b) => /Mail history/.test(b.textContent)).click()`],
+  ['check', ['Settings → Mail history shows what handled the mail', until(`const bars = ${$$('.history-chart li')}.length; const lines = ${$$('.history-line')}.length; return (bars === 5 && lines === 5) || bars + ' bars, ' + lines + ' lines'`)]],
+  ['check', ['every control in Mail history has a name', unnamed]],
+  ['shot', 'mail-history'],
+  ['js', `[...document.querySelectorAll('.history-filters .segmented button')].find((b) => b.textContent === 'Rules').click()`],
+  ['check', ['the Rules filter shows only what rules did', until(`const c = [...${$$('.history-cause')}].map((x) => x.textContent); return (c.length === 2 && c.every((x) => /Rule/.test(x))) || c.join(' | ')`)]],
+  // Six new theme presets; picking one shows it at once
+  ['js', `[...document.querySelectorAll('.settings-nav button')].find((b) => /Appearance/.test(b.textContent)).click()`],
+  ['check', ['the dark theme presets include Midnight, Forest and Plum', until(`const n = [...${$$('.presets .preset')}].map((b) => b.textContent); return ['Midnight', 'Forest', 'Plum'].every((x) => n.includes(x)) || n.join(', ')`)]],
+  ['js', `[...document.querySelectorAll('.presets .preset')].find((b) => b.textContent === 'Midnight').click()`],
+  ['check', ['picking Midnight shows it straight away', until(`return document.documentElement.style.getPropertyValue('--bg-0') === '#0a1020' || document.documentElement.style.getPropertyValue('--bg-0') || 'unchanged'`)]],
+  ['shot', 'theme-midnight'],
+  ['js', `[...document.querySelectorAll('.settings-foot button')].find((b) => b.textContent === 'Cancel').click()`],
+  ['check', ['Cancel puts the colours back', until(`return (!${$('.dialog.settings')} && document.documentElement.style.getPropertyValue('--bg-0') !== '#0a1020') || 'still Midnight'`)]],
   ['shot', 'last']
 ]
 // Right-click menu answers, in order (capture runs only)
 // …and the answer to "Send without an attachment?" (Cancel)
 // …then Signature ▾ → No signature, and Pin to the top
-export const menuPicks = ['selectAll', 'hide', 'hide', '-', 'off', 'pin']
+// …then Colour → Red on Projects, Show conversation and History of this message
+export const menuPicks = ['selectAll', 'hide', 'hide', '-', 'off', 'pin', 'color:#e5484d', 'conversation', 'history']

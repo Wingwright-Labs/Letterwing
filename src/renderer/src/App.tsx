@@ -15,6 +15,7 @@ import { api, on } from './api'
 import { AccountDialog } from './components/AccountDialog'
 import { CalendarView, type CalendarHandle } from './components/calendar/CalendarView'
 import { Compose, type ComposeHandle } from './components/Compose'
+import { HistoryDialog } from './components/MailHistory'
 import { MessageList as MessageListPane } from './components/MessageList'
 import { MoveDialog } from './components/MoveDialog'
 import { Reader as ReaderPane } from './components/Reader'
@@ -79,6 +80,10 @@ export function App() {
   const [hasMore, setHasMore] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
   const [query, setQuery] = useState('')
+  /** Show conversation: the list holds every mail in this one's conversation, from all folders */
+  const [conversation, setConversation] = useState<{ key: string; subject: string } | null>(null)
+  /** History of this message: the dialog's message */
+  const [historyFor, setHistoryFor] = useState<MessageSummary | null>(null)
   const [searchScope, setSearchScope] = useState<SearchScope>('all')
   /** The server part of a search: running, or done (with accounts whose servers couldn't be searched) */
   const [serverSearch, setServerSearch] = useState<{ busy: boolean; failed: string[] } | null>(null)
@@ -178,11 +183,15 @@ export function App() {
   /** Reload the list, keeping as many rows as are showing so the scroll position holds */
   const loadMessages = useCallback(async () => {
     if (view.folderId === '*outbox') return setMessages([])
+    if (conversation) {
+      setMessages(await api.listConversation(conversation.key))
+      return setHasMore(false)
+    }
     const limit = Math.max(PAGE, shown.current)
     const list = query.trim() ? await api.search(query, 200, searchIn()) : await api.listMessages(view.accountId, view.folderId, limit)
     setMessages(list)
     if (query.trim()) setHasMore(false)
-  }, [view, query, searchScope])
+  }, [view, query, searchScope, conversation])
 
   /** "This folder" searches the folder being shown; All inboxes and the like have no single folder */
   const searchIn = () => (searchScope === 'folder' && view.accountId && !view.folderId.startsWith('*') ? { accountId: view.accountId, folderId: view.folderId } : null)
@@ -218,15 +227,22 @@ export function App() {
     api.syncStatus().then((list) => setStatus((prev) => ({ ...Object.fromEntries(list.map((s) => [s.accountId, s])), ...prev })))
   }, [loadAccounts])
 
+  // Another folder or a different search ends Show conversation
+  const conversationFrom = useRef<{ view: View; query: string } | null>(null)
+  useEffect(() => {
+    const from = conversationFrom.current
+    if (conversation && from && (from.view !== view || from.query !== query)) setConversation(null)
+  }, [view, query])
+
   // New folder or search: start from the top
   useEffect(() => {
     shown.current = 0
     setHasMore(true)
     void loadMessages().catch(fail)
-  }, [view, query, searchScope, settings?.conversations])
+  }, [view, query, searchScope, settings?.conversations, conversation])
 
   const loadMore = useCallback(async () => {
-    if (loadingMore || !hasMore || query.trim() || !messages.length) return
+    if (loadingMore || !hasMore || query.trim() || conversation || !messages.length) return
     setLoadingMore(true)
     try {
       // Pinned mail sits on top out of date order: carry on from the last one that isn't
@@ -250,7 +266,7 @@ export function App() {
     } finally {
       setLoadingMore(false)
     }
-  }, [loadingMore, hasMore, query, messages, view, accounts, folders, fail])
+  }, [loadingMore, hasMore, query, conversation, messages, view, accounts, folders, fail])
 
   // Live updates from the sync engine. Debounced: a big sync fires many events.
   useEffect(() => {
@@ -343,6 +359,10 @@ export function App() {
   const accountById = useMemo(() => Object.fromEntries(accounts.map((a) => [a.id, a])), [accounts])
   const current = useMemo(() => messages.find((m) => m.key === primary) ?? null, [messages, primary])
   const folderOf = (m: MessageSummary | null) => (m ? folders[m.accountId]?.find((f) => f.id === m.folderId) : undefined)
+  const showConversation = (m: MessageSummary) => {
+    conversationFrom.current = { view, query }
+    setConversation({ key: m.key, subject: m.subject })
+  }
 
   /** Mark what's being shown as read: the message, or in conversation view its unread siblings too */
   const markShownRead = useCallback(
@@ -658,7 +678,7 @@ export function App() {
     setSettingsTab('rules')
     setDialog('settings')
   }
-  const { accountMenu, folderMenu, messageMenu, moveFolderInto, reorderFolder, setFolderPref, unifiedMenu } = appMenus({ SEP, accountById, anchor, categories, draftRule, expand, fail, folderOf, folders, handMarked, loadAccounts, loadMessages, messages, newRule, open, openMove, remove, removeAndAdvance, reply, report, say, sc, selected, setColorPick, setDialog, setPrimary, setPrompt, setSelected, setSettings, setSettingsTab, setView, settings, view })
+  const { accountMenu, folderMenu, messageMenu, moveFolderInto, reorderFolder, setFolderPref, unifiedMenu } = appMenus({ SEP, accountById, anchor, categories, draftRule, expand, fail, folderOf, folders, handMarked, loadAccounts, loadMessages, messages, newRule, open, openMove, remove, removeAndAdvance, reply, report, say, sc, selected, setColorPick, setDialog, setPrimary, setPrompt, setSelected, setSettings, setSettingsTab, setView, settings, view, showConversation, showHistory: setHistoryFor })
 
   /** A mail link clicked anywhere (Letterwing as the default mail app): a new message, filled in */
   const fromLink = useRef<(link: MailtoRequest) => void>(() => {})
@@ -775,6 +795,7 @@ export function App() {
       // Escape steps back: close the drawer, then the open message, then clear the search
       if (drawer) return setDrawer(false)
       if (singlePane && readerOpen && !writing) return setReaderOpen(false)
+      if (conversation) return setConversation(null)
       setQuery('')
       searchRef.current?.blur()
     },
@@ -1091,6 +1112,19 @@ export function App() {
               accounts={accountById}
               categoryColors={categoryColors}
               showAccount={view.accountId === null || !!query}
+              banner={
+                conversation && (
+                  <div className="list-banner conversation-bar">
+                    <span>
+                      Conversation: <b>{conversation.subject || '(no subject)'}</b> · {messages.length} mail{messages.length === 1 ? '' : 's'}
+                    </span>
+                    <button className="ghost" title="Back to the folder (Esc)" aria-label="Close the conversation" onClick={() => setConversation(null)}>
+                      ✕
+                    </button>
+                  </div>
+                )
+              }
+              folderOf={conversation ? (m) => folderOf(m)?.name : undefined}
               notice={
                 !query.trim() || !serverSearch
                   ? null
@@ -1141,6 +1175,8 @@ export function App() {
                         .catch(fail)
                     },
                     editDraft: (m) => void open(m),
+                    showConversation,
+                    showHistory: setHistoryFor,
                     status: say,
                     respondInvite,
                     createRule:
@@ -1165,6 +1201,7 @@ export function App() {
       )}
       {drawer && <div className="drawer-backdrop" onClick={() => setDrawer(false)} />}
 
+      {historyFor && <HistoryDialog message={historyFor} accounts={accountById} onClose={() => setHistoryFor(null)} />}
       {dialog === 'move' && moveAccount && (
         <MoveDialog
           folders={folders[moveAccount] ?? []}

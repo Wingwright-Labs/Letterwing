@@ -86,10 +86,10 @@ export async function checkReminders(): Promise<void> {
         const m = db.findByMessageId(acc.id, r.folderId, r.messageId)
         const back = r.backTo && db.getFolder(acc.id, r.backTo) ? r.backTo : (db.folderByRole(acc.id, 'inbox')?.id ?? null)
         if (m && back) {
-          await relocate([m.key], () => back)
+          await relocate([m.key], () => back, 'snooze', 'back from snooze')
           await sync.syncAccount(acc, back, true)
           const returned = db.findByMessageId(acc.id, back, r.messageId)
-          if (returned) await withFlags([returned.key], { read: false })
+          if (returned) await withFlags([returned.key], { read: false }, 'snooze')
           showNotification({ title: `⏰ Back from snooze: ${r.subject || '(no subject)'}`, body: `In ${db.getFolder(acc.id, back)?.name ?? 'your Inbox'}` }, () => {
             showWindow()
             if (returned) send('open:message', { key: returned.key })
@@ -151,7 +151,8 @@ export async function dropServerDraft(out: Outgoing): Promise<void> {
   const d = out.serverDraft
   if (!d) return
   await sync.connector(account(out.accountId)).remove(d.folderId, [d.remoteId]).catch(() => {})
-  db.removeLocal([db.messageKey(out.accountId, d.folderId, d.remoteId)])
+  // Not in the cache yet: the Drafts count still goes down by one
+  if (!db.removeLocal([db.messageKey(out.accountId, d.folderId, d.remoteId)]).length) db.adjustTotal(out.accountId, d.folderId, -1)
   send('mail:changed', {})
 }
 

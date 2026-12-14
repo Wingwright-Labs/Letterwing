@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { MessageBody, MessageSummary } from '@shared/types'
 import type { MailConnector } from './connectors/types'
+import * as activity from './activity'
 import * as db from './db'
 import { isConnectionError } from './outbox'
 import { log } from './log'
@@ -27,6 +28,8 @@ type Flags = { read?: boolean; flagged?: boolean }
 export interface Plan {
   dest: string | null
   report?: ReportAction
+  /** For Mail history: what did it ('you' when absent) */
+  cause?: string
 }
 
 interface Entry {
@@ -40,6 +43,7 @@ interface Entry {
   remoteIds: string[]
   dest?: string | null
   report?: ReportAction
+  cause?: string
   flags?: Flags
   /** flags: what each message had, to put back if the server refuses */
   before?: { key: string; unread: boolean; flagged: boolean }[]
@@ -166,6 +170,7 @@ export function defer(keys: string[], plan: (accountId: string, folderId: string
       remoteIds: g.remoteIds,
       dest: p.dest,
       ...(p.report ? { report: p.report } : {}),
+      ...(p.cause ? { cause: p.cause } : {}),
       removed: removed.map((r) => r.message),
       notBefore: now + delay,
       nextAt: 0,
@@ -265,6 +270,18 @@ async function perform(e: Entry): Promise<void> {
   if (!reported) await c.move(e.folderId, e.remoteIds, e.dest)
 }
 
+/** Done on the server: into Mail history (an undone change never gets here) */
+function history(e: Entry): void {
+  const cause = e.cause ?? 'you'
+  if (e.kind === 'move') {
+    const to = e.dest ?? null
+    const action = activity.moveAction(e.accountId, to, e.report)
+    return activity.record((e.removed ?? []).map((m) => ({ m, action, to, cause })))
+  }
+  const actions = activity.flagActions(e.flags ?? {})
+  activity.record(e.keys.flatMap((k) => db.getMessage(k) ?? []).flatMap((m) => actions.map((action) => ({ m, action, cause }))))
+}
+
 function verb(e: Entry): string {
   if (e.kind === 'flags') return e.flags?.read !== undefined ? `mark as ${e.flags.read ? 'read' : 'unread'}` : e.flags?.flagged ? 'flag' : 'unflag'
   if (e.report === 'phish') return 'report phishing'
@@ -303,6 +320,7 @@ export function run(now = false): Promise<void> {
         else db.releaseFlags(e.keys)
         bodies.delete(e.id)
         save()
+        history(e)
         if (e.kind === 'move' && e.dest) hooks?.arrived(e.accountId, e.dest)
       } catch (err) {
         if (isConnectionError(err)) {

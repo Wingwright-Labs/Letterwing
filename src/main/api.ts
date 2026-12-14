@@ -1,6 +1,6 @@
 import { app, BrowserWindow, clipboard, dialog, net, shell } from 'electron'
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { access, mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { detectMimeType } from 'nodemailer/lib/mime-funcs'
 import type { Api } from '@shared/api'
@@ -8,6 +8,7 @@ import { type Account, type MessageBody } from '@shared/types'
 import { attachablePath, isRunnable, markFromInternet } from './attachments'
 import { connectorFor } from './connectors'
 import type { RemoteSummary } from './connectors/types'
+import * as activity from './activity'
 import * as db from './db'
 import { adminConsentUrl, cancelSignIn, signInAgain, signInAs } from './oauth'
 import * as rules from './rules'
@@ -214,7 +215,7 @@ export const api: Api = {
         added.push(id)
       }
       try {
-        await relocate(g.keys, () => folderId)
+        await relocate(g.keys, () => folderId, 'you', `snoozed until ${new Date(until).toLocaleString()}`)
       } catch (e) {
         for (const id of added) db.removeReminder(id)
         throw e
@@ -313,9 +314,32 @@ export const api: Api = {
     if (isFileKey(key)) return [fileMessage(key)?.summary].filter((m) => !!m)
     return db.thread(key)
   },
+  async listConversation(key) {
+    if (isFileKey(key)) return [fileMessage(key)?.summary].filter((m) => !!m)
+    return db.conversation(key)
+  },
   async getMessage(key) {
     if (isFileKey(key)) return fileMessage(key)?.summary ?? null
     return db.getMessage(key)
+  },
+  async listActivity(filter) {
+    return db.listActivity(filter)
+  },
+  async activityStats(days, accountId) {
+    return db.activityStats(Date.now() - days * 86_400_000, accountId)
+  },
+  async messageHistory(key) {
+    const m = db.getMessage(key)
+    return m ? db.activityFor(m.accountId, m.messageId || m.key) : []
+  },
+  async clearActivity() {
+    db.clearActivity()
+  },
+  async openActivity(accountId, messageId) {
+    const key = db.whereIsMessage(accountId, messageId)
+    if (!key) return false
+    await api.popOut(key)
+    return true
   },
   async popOut(key) {
     openMessageWindow(key)
@@ -428,13 +452,14 @@ export const api: Api = {
       if (c.blockSender) {
         await c.blockSender(m.folderId, m.remoteId)
         db.removeLocal([m.key])
+        activity.record([{ m, action: 'junk', to: db.folderByRole(m.accountId, 'junk')?.id ?? null, cause: 'blocked', detail: `blocked ${entry}` }])
         send('mail:changed', {})
         done = m.key
       }
     }
     // What's already in the inbox from them goes too
     const keys = db.inboxKeysFrom((a) => isBlocked(a, [entry])).filter((k) => k !== done)
-    if (keys.length) await reportOrMove(keys, 'junk')
+    if (keys.length) await reportOrMove(keys, 'junk', 'blocked')
     return keys.length + (done ? 1 : 0)
   },
   async unblockSender(entry) {
@@ -575,6 +600,27 @@ export const api: Api = {
     await markFromInternet(r.filePath)
     return true
   },
+  async saveAllAttachments(key) {
+    const files = (await api.getBody(key)).attachments.filter((a) => !a.inline)
+    if (!files.length) return 0
+    const r = await dialog.showOpenDialog(here()!, { title: 'Save all attachments in…', buttonLabel: 'Save here', defaultPath: app.getPath('downloads'), properties: ['openDirectory', 'createDirectory'] })
+    if (r.canceled || !r.filePaths[0]) return 0
+    const dir = r.filePaths[0]
+    const taken = new Set<string>()
+    for (const f of files) {
+      const a = await fetchAttachment(key, f.id)
+      // Never over an existing file, nor over another of these with the same name: "report (2).pdf"
+      const name = safeName(a.filename)
+      const dot = name.lastIndexOf('.')
+      const [stem, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, '']
+      let path = join(dir, name)
+      for (let n = 2; taken.has(path) || (await access(path).then(() => true, () => false)); n++) path = join(dir, `${stem} (${n})${ext}`)
+      taken.add(path)
+      await writeFile(path, a.content)
+      await markFromInternet(path)
+    }
+    return files.length
+  },
   getUpdateStatus: async () => getUpdateStatus(),
   checkForUpdates: () => checkForUpdates(),
   installUpdate: () => installUpdate(),
@@ -618,8 +664,12 @@ export const api: Api = {
     const { acc, msg } = await compiled(out, true)
     const drafts = db.folderByRole(acc.id, 'drafts')
     const serverDraft = await sync.connector(acc).saveDraft(msg, drafts?.id ?? null, out.serverDraft ?? null)
-    if (out.serverDraft) db.removeLocal([db.messageKey(acc.id, out.serverDraft.folderId, out.serverDraft.remoteId)])
-    if (drafts) void sync.syncAccount(acc, drafts.id)
+    const replaced = out.serverDraft ? db.removeLocal([db.messageKey(acc.id, out.serverDraft.folderId, out.serverDraft.remoteId)]).length : 0
+    if (drafts) {
+      // The Drafts count: one more for a new draft; a replaced one stays the same
+      if (!out.serverDraft || replaced) db.adjustTotal(acc.id, drafts.id, 1)
+      void sync.syncAccount(acc, drafts.id)
+    }
     return { ...out, serverDraft }
   },
   async unsubscribe(key) {

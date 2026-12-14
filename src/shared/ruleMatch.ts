@@ -22,6 +22,8 @@ export function ruleMatches(
 /** A message as a mail rule sees it (To and Cc together in `to`) */
 export interface RuleCandidate {
   id: string
+  /** The Message-ID header, for Mail history */
+  messageId?: string
   subject: string
   from: { address: string; name: string }
   to: { address: string; name: string }[]

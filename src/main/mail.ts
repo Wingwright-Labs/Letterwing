@@ -8,6 +8,7 @@ import { prefKey, type Account, type MessageBody, type MessageSummary, type Outg
 import { attachablePath } from './attachments'
 import { compile } from './compose'
 import type { AttachmentData } from './connectors/types'
+import * as activity from './activity'
 import * as db from './db'
 import { fileAttachment, isFileKey } from './mailFiles'
 import { isConnectionError } from './outbox'
@@ -29,7 +30,7 @@ export function account(id: string): Account {
   return a
 }
 
-export async function withFlags(keys: string[], flags: { read?: boolean; flagged?: boolean }): Promise<void> {
+export async function withFlags(keys: string[], flags: { read?: boolean; flagged?: boolean }, cause = 'you'): Promise<void> {
   // Show it straight away; put it back if the server says no. (A later sync can't fix it: the delta only
   // brings messages that changed on the server, and this one didn't, so a failed "read" stayed read here
   // while the server kept counting it unread.)
@@ -43,6 +44,13 @@ export async function withFlags(keys: string[], flags: { read?: boolean; flagged
     groupByFolder(keys).map(async (g) => {
       try {
         await sync.connector(account(g.accountId)).setFlags(g.folderId, g.remoteIds, flags)
+        // Mail history: only what actually changed
+        activity.record(
+          g.keys.flatMap((k) => before.get(k) ?? []).flatMap((m) => [
+            ...(flags.read !== undefined && m.unread === flags.read ? [{ m, action: flags.read ? ('read' as const) : ('unread' as const), cause }] : []),
+            ...(flags.flagged !== undefined && m.flagged !== flags.flagged ? [{ m, action: flags.flagged ? ('flag' as const) : ('unflag' as const), cause }] : [])
+          ])
+        )
       } catch (e) {
         // No connection: it waits and is sent when the connection is back (src/main/pending.ts)
         if (isConnectionError(e)) return pending.queueFlags(g, flags, before, e)
@@ -78,7 +86,7 @@ export function groupByFolder(keys: string[]): { accountId: string; folderId: st
  * Junk, not junk, phishing: reported to the provider's filter where it has one (Microsoft 365), which
  * also moves them; otherwise moved (on Gmail, moving into or out of Spam is itself the report).
  */
-export async function reportOrMove(keys: string[], action: 'junk' | 'notJunk' | 'phish'): Promise<void> {
+export async function reportOrMove(keys: string[], action: 'junk' | 'notJunk' | 'phish', cause = 'you'): Promise<void> {
   for (const g of groupByFolder(keys)) {
     const acc = account(g.accountId)
     const dest = db.folderByRole(acc.id, action === 'notJunk' ? 'inbox' : 'junk')
@@ -95,6 +103,7 @@ export async function reportOrMove(keys: string[], action: 'junk' | 'notJunk' | 
       send('mail:changed', {})
       throw e
     }
+    activity.record(removed.map((r) => ({ m: r.message, action: activity.moveAction(acc.id, dest.id, action), to: dest.id, cause })))
     if (db.getFolderState(acc.id, dest.id) !== null) void sync.syncAccount(acc, dest.id)
   }
 }
@@ -113,7 +122,7 @@ export function reportPlan(action: 'junk' | 'notJunk' | 'phish') {
  * Move or delete: take the messages out of the list immediately, then tell the server.
  * If the server refuses, put them back and report the error.
  */
-export async function relocate(keys: string[], target: (accountId: string, fromFolderId: string) => string | null): Promise<void> {
+export async function relocate(keys: string[], target: (accountId: string, fromFolderId: string) => string | null, cause = 'you', detail?: string): Promise<void> {
   const groups = groupByFolder(keys)
   for (const g of groups) {
     const acc = account(g.accountId)
@@ -130,6 +139,7 @@ export async function relocate(keys: string[], target: (accountId: string, fromF
       send('mail:changed', {})
       throw e
     }
+    activity.record(removed.map((r) => ({ m: r.message, action: activity.moveAction(acc.id, dest), to: dest, cause, ...(detail ? { detail } : {}) })))
     // Show it in the destination if that folder is synced
     if (dest && db.getFolderState(acc.id, dest) !== null) void sync.syncAccount(acc, dest)
   }

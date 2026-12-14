@@ -5,8 +5,9 @@ import * as db from './db'
 import { NeedsSignInError } from './oauth'
 import { isBlocked } from '@shared/blocking'
 import { getAccounts, getSettings } from './store'
-import { alertFolders } from './rules'
+import { alertFolders, knownRules } from './rules'
 import { log } from './log'
+import * as activity from './activity'
 
 /** New mail in a muted conversation: read here and on the server (if the server says no, it stays unread there) */
 async function markMutedRead(c: MailConnector, folderId: string, messages: MessageSummary[]): Promise<void> {
@@ -20,6 +21,7 @@ async function markMutedRead(c: MailConnector, folderId: string, messages: Messa
       messages.map((m) => m.remoteId),
       { read: true }
     )
+    activity.record(messages.map((m) => ({ m, action: 'read' as const, cause: 'mute', detail: 'new mail in a muted conversation' })))
   } catch (e) {
     log.warn(`Couldn't mark muted mail as read: ${(e as Error).message}`)
   }
@@ -50,6 +52,8 @@ export function init(send: Notify, newMail: typeof onNewMail, ruleMail: typeof o
 
 /** Mail this recent counts as just arrived, for rule alerts (older mail moved there by hand doesn't alert) */
 const RULE_ALERT_AGE = 2 * 3_600_000
+/** New mail this recent in a folder is recorded in Mail history (older mail turning up there was moved, not filed) */
+const HISTORY_AGE = 86_400_000
 
 export function connector(account: Account): MailConnector {
   let c = connectors.get(account.id)
@@ -113,7 +117,8 @@ async function moveBlocked(account: Account, c: MailConnector, inboxId: string, 
   if (!hits.length || !junk) return new Set()
   try {
     await c.move(inboxId, hits, junk.id)
-    db.removeLocal(hits.map((id) => db.messageKey(account.id, inboxId, id)))
+    const removed = db.removeLocal(hits.map((id) => db.messageKey(account.id, inboxId, id)))
+    activity.record(removed.map((r) => ({ m: r.message, action: 'junk' as const, to: junk.id, cause: 'blocked' })))
     return new Set(hits)
   } catch {
     return new Set() // stays in the inbox; tried again when it next comes through
@@ -149,6 +154,9 @@ export function syncAccount(account: Account, onlyFolder?: string, quiet = false
         // A folder a rule alerts for: which of these messages are new here (before they're stored)
         const alerting = f.role !== 'inbox' && before !== null && !result.reset && alertFolders(account.id).includes(f.id)
         const arrived = alerting ? result.upserts.filter((u) => !db.getMessage(db.messageKey(account.id, f.id, u.remoteId)) && u.date > Date.now() - RULE_ALERT_AGE) : []
+        // Mail history: new mail Letterwing didn't put here (a server rule filed it, or another app moved it)
+        const watched = before !== null && !result.reset && f.role !== 'sent' && f.role !== 'drafts' && !/^outbox$/i.test(f.name)
+        const newHere = watched ? result.upserts.filter((u) => u.date > Date.now() - HISTORY_AGE && !db.getMessage(db.messageKey(account.id, f.id, u.remoteId))).map((u) => u.remoteId) : []
         db.applySync(account.id, f.id, result)
         if (arrived.length) {
           const fresh = arrived.map((u) => db.getMessage(db.messageKey(account.id, f.id, u.remoteId))).filter((m): m is MessageSummary => m !== null && !m.muted)
@@ -164,6 +172,12 @@ export function syncAccount(account: Account, onlyFolder?: string, quiet = false
           if (muted.length) await markMutedRead(c, f.id, muted)
           const loud = fresh.filter((m): m is MessageSummary => !!m && !m.muted)
           if (loud.length) onNewMail(account, loud)
+        }
+        if (newHere.length) {
+          const came = newHere.map((id) => db.getMessage(db.messageKey(account.id, f.id, id))).filter((m): m is MessageSummary => m !== null)
+          // In the Inbox only mail that arrived already read is news (a mark-as-read rule)
+          const worth = f.role === 'inbox' ? came.filter((m) => !m.unread) : came
+          if (worth.length) activity.arrivals(f, worth, await knownRules(account))
         }
         if (result.upserts.length || result.deletes.length || result.flagUpdates.length || result.existing) notify('mail:changed', { accountId: account.id, folderId: f.id })
       }

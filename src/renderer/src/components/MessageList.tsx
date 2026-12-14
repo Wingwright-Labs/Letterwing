@@ -23,6 +23,10 @@ interface Props {
   notice?: string | null
   /** Outlook category colours, by account and category name */
   categoryColors?: Record<string, Record<string, string>>
+  /** A bar above the list (Show conversation: what's shown, and ✕ to go back) */
+  banner?: React.ReactNode
+  /** Each row's folder name, when the list mixes folders (Show conversation) */
+  folderOf?: (m: MessageSummary) => string | undefined
 }
 
 /** Date groups the user collapsed ("Today", "This week", "March 2026"...), remembered on this computer */
@@ -46,7 +50,7 @@ const OVERSCAN = 800
  * loaded messages scrolls as easily as a short one. Row heights are measured as they're drawn.
  */
 export function MessageList(props: Props) {
-  const { messages, primary, selected, accounts, showAccount, loadingMore, onEndReached, notice, categoryColors } = props
+  const { messages, primary, selected, accounts, showAccount, loadingMore, onEndReached, notice, categoryColors, banner, folderOf } = props
   const listRef = useRef<HTMLDivElement>(null)
   const innerRef = useRef<HTMLDivElement>(null)
   const [shut, setShut] = useState(loadGroups)
@@ -54,7 +58,8 @@ export function MessageList(props: Props) {
     localStorage.setItem(GROUPS, JSON.stringify([...next]))
     setShut(next)
   }
-  const groups = useMemo(() => groupByDay(messages), [messages])
+  // A conversation from several folders is in date order only: no Pinned group
+  const groups = useMemo(() => groupByDay(messages, !folderOf), [messages, !folderOf])
   // Handlers through a ref, so rows only redraw when their own message changes
   const live = useRef(props)
   live.current = props
@@ -190,6 +195,7 @@ export function MessageList(props: Props) {
   if (!messages.length)
     return (
       <div className="message-list empty">
+        {banner}
         {notice ? <div className="list-notice">{notice}</div> : null}
         {loadingMore ? 'Loading…' : notice?.startsWith('Searching') ? '' : 'Nothing here.'}
       </div>
@@ -221,6 +227,7 @@ export function MessageList(props: Props) {
         if (el.scrollTop + el.clientHeight > el.scrollHeight - 400) onEndReached()
       }}
     >
+      {banner}
       {notice && <div className="list-notice">{notice}</div>}
       <div ref={innerRef} className="vlist" style={{ height: total }}>
         {pin && first > items.indexOf(pin) && <div className="day-pin">{head(pin)}</div>}
@@ -236,6 +243,7 @@ export function MessageList(props: Props) {
               active={selected.has(it.key)}
               primary={it.key === primary}
               colors={categoryColors?.[it.m.accountId]}
+              folder={folderOf?.(it.m)}
               live={live}
             />
           )
@@ -279,10 +287,12 @@ interface RowProps {
   active: boolean
   primary: boolean
   colors: Record<string, string> | undefined
+  /** Which folder it's in, when the list mixes folders */
+  folder?: string
   live: React.RefObject<Props>
 }
 
-const Row = memo(function Row({ m, acct, active, primary, colors, live }: RowProps) {
+const Row = memo(function Row({ m, acct, active, primary, colors, folder, live }: RowProps) {
   const unread = m.threadUnread !== undefined ? m.threadUnread > 0 : m.unread
   const p = () => live.current!
   return (
@@ -338,6 +348,11 @@ const Row = memo(function Row({ m, acct, active, primary, colors, live }: RowPro
               📌
             </span>
           )}
+          {folder && (
+            <span className="folder-tag" title={`In ${folder}`}>
+              {folder}
+            </span>
+          )}
           <span className="date">{shortDate(m.date)}</span>
         </div>
         <div className="subject">
@@ -373,7 +388,7 @@ const Row = memo(function Row({ m, acct, active, primary, colors, live }: RowPro
   )
 })
 
-function groupByDay(messages: MessageSummary[]): [string, MessageSummary[]][] {
+function groupByDay(messages: MessageSummary[], pinGroup = true): [string, MessageSummary[]][] {
   const today = new Date()
   today.setHours(0, 0, 0, 0)
   const t = today.getTime()
@@ -387,7 +402,7 @@ function groupByDay(messages: MessageSummary[]): [string, MessageSummary[]][] {
   const out: [string, MessageSummary[]][] = []
   for (const m of messages) {
     // Pinned mail comes first in a folder, so it forms one group at the top (search results stay in date order)
-    const l = m.pinned && (!out.length || out[out.length - 1][0] === 'Pinned') ? 'Pinned' : label(m.date)
+    const l = pinGroup && m.pinned && (!out.length || out[out.length - 1][0] === 'Pinned') ? 'Pinned' : label(m.date)
     if (out.length && out[out.length - 1][0] === l) out[out.length - 1][1].push(m)
     else out.push([l, [m]])
   }

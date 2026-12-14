@@ -22,6 +22,7 @@ db.saveFolders(A, [
   { id: 'Projects', name: 'Projects', parentId: null, role: 'other', unread: 0, total: 0 },
   { id: 'Sent', name: 'Sent', parentId: null, role: 'sent', unread: 0, total: 0 },
   { id: 'Trash', name: 'Deleted Items', parentId: null, role: 'trash', unread: 0, total: 0 },
+  { id: 'Drafts', name: 'Drafts', parentId: null, role: 'drafts', unread: 0, total: 3 },
 ])
 const now = Date.now()
 const people = ['Retha Botha', 'Sipho Dlamini', 'Anna Smit', 'Johan Venter', 'Lerato Mokoena']
@@ -55,4 +56,16 @@ for (const i of [0, 1, 2]) {
   }
   db.cacheBody(body)
 }
+// Mail history: a few things that happened, by different causes (message 1's conversation among them)
+const line = (minutesAgo: number, i: number, action: string, cause: string, fromFolder: string | null, toFolder: string | null, detail?: string) => ({
+  at: now - minutesAgo * 60_000, accountId: A, messageId: `<m${i}@example.test>`, subject: `Test message ${i}`, sender: 'sipho@example.test',
+  action: action as 'move', fromFolder, toFolder, cause, ...(detail ? { detail } : {})
+})
+db.addActivity([
+  line(300, 1, 'arrived', 'server-rule:Team mail', null, 'Inbox', 'arrived already read'),
+  line(200, 1, 'flag', 'you', 'Inbox', null),
+  line(150, 6, 'move', 'rule:Newsletters', 'Inbox', 'Projects', 'marked read'),
+  line(120, 11, 'read', 'mute', 'Inbox', null, 'new mail in a muted conversation'),
+  line(60, 16, 'junk', 'blocked', 'Inbox', 'Deleted Items')
+])
 console.log('fixture ready')

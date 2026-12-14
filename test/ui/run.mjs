@@ -24,7 +24,8 @@ const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QD
 writeFileSync(
   savedEml,
   ['From: "Thandi M" <thandi@example.test>', 'To: me@example.test', 'Subject: Site photos', 'Date: Fri, 11 Dec 2026 14:05:00 +0200', 'MIME-Version: 1.0', 'Content-Type: multipart/mixed; boundary="b"', '',
-    '--b', 'Content-Type: text/plain; charset=utf-8', '', 'Photos from Thursday attached.', '--b', 'Content-Type: image/png; name="site.png"', 'Content-Disposition: attachment; filename="site.png"', 'Content-Transfer-Encoding: base64', '', pixel, '--b--', ''].join('\r\n')
+    '--b', 'Content-Type: text/plain; charset=utf-8', '', 'Photos from Thursday attached.', '--b', 'Content-Type: image/png; name="site.png"', 'Content-Disposition: attachment; filename="site.png"', 'Content-Transfer-Encoding: base64', '', pixel,
+    '--b', 'Content-Type: text/plain; name="notes.txt"', 'Content-Disposition: attachment; filename="notes.txt"', '', 'Site notes', '--b--', ''].join('\r\n')
 )
 let code = 1
 try {
@@ -47,10 +48,15 @@ try {
   const lines = out.split('\n').filter((l) => l.startsWith('[check]'))
   // The message right-click menu (printed by the run): things that must be in it
   const menu = out.slice(out.indexOf('[menu]'))
-  for (const [name, id] of [['right-click → Save as EML', 'saveEml'], ['right-click → Save as MSG', 'saveMsg']]) {
+  for (const [name, id] of [['right-click → Save as EML', 'saveEml'], ['right-click → Save as MSG', 'saveMsg'], ['right-click → Show conversation', 'conversation'], ['right-click → History of this message', 'history']]) {
     lines.push(`[check] ${menu.includes(`[${id}]`) ? 'ok' : 'FAIL'} ${name}`)
     steps.push(['check'])
   }
+  // The first message menu (one message): a short top level, the rest in submenus
+  const first = menu.split('[menu]')[1] ?? ''
+  const top = first.split('\n').filter((l) => l.trim() && !l.startsWith(' ') && !l.startsWith('[')).length
+  lines.push(`[check] ${top > 0 && top <= 14 ? 'ok' : 'FAIL'} the message right-click menu is short (${top} items at the top)`)
+  steps.push(['check'])
   for (const l of lines) console.log(l.replace('[check] ok', '  ✓').replace('[check] FAIL', '  ✗'))
   const want = steps.filter(([k]) => k === 'check').length
   const ok = lines.filter((l) => l.startsWith('[check] ok')).length

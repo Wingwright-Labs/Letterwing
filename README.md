@@ -95,6 +95,8 @@ Shipped so far (see [CHANGELOG.md](CHANGELOG.md) for the details of each release
       text size, start with the computer, quiet hours for sounds and new-mail alerts, writing in a window of its own,
       several named signatures per account, saved searches, pinned messages and muted conversations
 - [x] **Diagnostics:** a log file and *Save diagnostics…* for bug reports
+- [x] **Mail history:** what you, your rules, blocked senders and muted conversations did to each message, with a
+      chart by rule; *Show conversation* across folders; more colour themes
 
 Next:
 

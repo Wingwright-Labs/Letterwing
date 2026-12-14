@@ -1,4 +1,4 @@
-export type SettingsTab = 'appearance' | 'reading' | 'writing' | 'notifications' | 'storage' | 'sounds' | 'keyboard' | 'accounts' | 'rules' | 'calendars'
+export type SettingsTab = 'appearance' | 'reading' | 'writing' | 'notifications' | 'storage' | 'sounds' | 'keyboard' | 'accounts' | 'rules' | 'history' | 'calendars'
 
 /** The sidebar, in order */
 export const SETTINGS_TABS: [SettingsTab, string][] = [
@@ -11,6 +11,7 @@ export const SETTINGS_TABS: [SettingsTab, string][] = [
   ['keyboard', 'Keyboard'],
   ['accounts', 'Accounts'],
   ['rules', 'Rules'],
+  ['history', 'Mail history'],
   ['calendars', 'Calendars']
 ]
 
@@ -65,6 +66,8 @@ export const SETTINGS_INDEX: { tab: SettingsTab; name: string; find: string; wor
   { tab: 'accounts', name: 'Signatures', find: 'Signatures', words: 'signature replies forwards several named more than one' },
   { tab: 'accounts', name: 'Mailbox name, badge and colour', find: 'Edit', words: 'label tag three letter colour color' },
   { tab: 'rules', name: 'Mail rules', find: '+ New rule', words: 'filters move automatically inbox rules alert notification sound notify' },
+  { tab: 'history', name: 'Mail history', find: 'What handled your mail', words: 'audit log activity what happened rule moved marked read why folder' },
+  { tab: 'history', name: 'Keep history for', find: 'Keep history for', words: 'audit log activity days clear' },
   { tab: 'calendars', name: 'Working hours', find: 'Day starts', words: 'day start end' },
   { tab: 'calendars', name: 'Colour events by calendar or mailbox', find: 'Colour events by', words: 'color colour event account mailbox badge calendar' },
   { tab: 'calendars', name: 'Reminders', find: 'Reminders', words: 'minutes before alert default reminder time' },

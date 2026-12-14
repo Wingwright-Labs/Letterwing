@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { PRESETS, presetColours } from '@shared/themes'
 import { searchSettings, SETTINGS_TABS, type SettingsTab } from '../settingsIndex'
 import { prefKey, type Account, type Signature, type AutoReplies, type AutoRepliesResult, type CacheInfo, type CalendarInfo, type DiagnosticsInfo, type KeepMail, type Settings, type SmimeCert, type TeamsApp } from '@shared/types'
 import { KeybindingsEditor } from './KeybindingsEditor'
@@ -7,6 +8,7 @@ import { api } from '../api'
 import { FormatBar } from './FormatBar'
 import { blockEntry } from '@shared/blocking'
 import { RulesSettings, type RuleDraft } from './RulesSettings'
+import { MailHistory } from './MailHistory'
 import { installedFonts } from '../fonts'
 import { SoundSettings } from './SoundSettings'
 import { COLOURS } from './AccountDialog'
@@ -45,33 +47,6 @@ const THEME_VARS: [string, string][] = [
   ['--text-dim', 'Secondary text'],
   ['--unread', 'Unread marker']
 ]
-
-/** Starting points for each mode; "Standard" is the built-in palette */
-const PRESETS: Record<'dark' | 'light', Record<string, Record<string, string>>> = {
-  dark: {
-    Standard: {},
-    Verdigris: {
-      '--accent': '#3ddc84',
-      '--bg-0': '#080c0a',
-      '--bg-1': '#0d1411',
-      '--bg-2': '#18241f',
-      '--bg-3': '#1f2e27',
-      '--border': '#1f2c26',
-      '--unread': '#3ddc84'
-    }
-  },
-  light: {
-    Standard: {},
-    Verdigris: {
-      '--accent': '#1e9e57',
-      '--unread': '#1e9e57',
-      '--bg-1': '#f3f8f5',
-      '--bg-2': '#e5eee8',
-      '--bg-3': '#d8e5dc',
-      '--border': '#d3e0d7'
-    }
-  }
-}
 
 const seconds = (n: number) => (n < 60 ? `${n} seconds` : n === 60 ? '1 minute' : `${n / 60} minutes`)
 
@@ -245,6 +220,7 @@ export function SettingsDialog({ settings: saved, accounts: savedAccounts, onCha
                   <AccountsSection {...section} accounts={accounts} unsaved={changed} onAccountChange={stageAccount} onRemoveAccount={onRemoveAccount} onAddAccount={onAddAccount} />
                 )}
                 {tab === 'rules' && <RulesSettings accounts={accounts} draft={ruleDraft} />}
+                {tab === 'history' && <MailHistory {...section} accounts={accounts} />}
                 {tab === 'calendars' && <CalendarSettings {...section} accounts={accounts} />}
               </>
             )}
@@ -362,11 +338,17 @@ function AppearanceSection({ settings, onChange }: SectionProps) {
       <Card title="Colours" note={`For ${dark ? 'dark' : 'light'} mode. Switch modes with the ${dark ? '☀' : '☾'} button at the top right to change the other set.`}>
         <Row name="Preset" as="div">
           <span className="presets">
-            {Object.entries(PRESETS[dark ? 'dark' : 'light']).map(([name, vars]) => (
-              <button key={name} className="ghost small" onClick={() => setVars(vars)}>
-                {name}
-              </button>
-            ))}
+            {Object.entries(PRESETS[dark ? 'dark' : 'light']).map(([name, vars]) => {
+              const c = presetColours(dark ? 'dark' : 'light', vars)
+              return (
+                <button key={name} className="ghost small preset" onClick={() => setVars(vars)}>
+                  <span className="swatch" aria-hidden="true" style={{ background: c['--bg-1'], borderColor: c['--accent'] }}>
+                    <span style={{ background: c['--accent'] }} />
+                  </span>
+                  {name}
+                </button>
+              )
+            })}
           </span>
         </Row>
         {THEME_VARS.map(([k, name]) => (

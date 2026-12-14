@@ -70,6 +70,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoHide: { on: true, seconds: 0 },
   quietCalendars: [],
   ruleAlerts: [],
+  historyDays: 90,
   sounds: { newMail: 'system', reminder: 'system', sent: 'none' },
   senderSounds: [],
   soundVolume: 70,

@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.1.47
+
+**New**
+- **Mail history**: Settings → *Mail history* shows what happened to your mail and what did it:
+  - a chart of the last 7 or 30 days, with how much each rule handled next to you, blocked senders and muted conversations;
+  - a list you can filter (Rules, You, Automatic), search by subject or sender, and click to open the mail.
+
+  Right-click a message → *More* → *History of this message…* (also in the reader's ⋯ menu) answers "how did this get here, and why is it read?". Microsoft 365 rules run on Microsoft's servers, so when mail turns up in a folder by itself, Letterwing works out which rule it most likely was and says *probably*. History starts with this version and is kept on this computer only, for 90 days unless you choose 30 days or a year. It never goes into the log or the diagnostics file.
+- **Show conversation**: right-click a message → *Show conversation* lists every mail in it, from the Inbox, Sent, Archive and any other folder, oldest first, each with its folder's name. ✕ or *Esc* goes back.
+- **Six new colour themes**: Midnight, Forest and Plum for dark mode, and Paper, Sand and Mist for light mode, in Settings → Appearance → *Colours*. Each preset button now shows its colours.
+- **Drafts shows how many drafts there are**, in grey so it doesn't look like unread mail.
+
+**Changed**
+- **A shorter right-click menu**: Reply, Show conversation, read or unread (whichever applies), Flag, Move, Archive and Delete stay at the top. Pin, mute, follow-up, snooze and categories are under *Organise*; junk, phishing and blocking under *Junk and blocking*; printing, saving, copying and Resend under *More*.
+- **Attachments are easier to see**: they have a bar of their own above the mail, with bigger tiles, how many there are and their size, and *Save all…* for two or more. The message header shows 📎 and how many, and clicking it goes to them. A folded message in a conversation shows 📎 too.
+- **Favourites stay put**: All inboxes, the Outbox and Favourites stay at the top of the folder list, and only the folders under them scroll.
+- **Folder colours go on the icon**: right-click → *Colour* now fills the folder's icon and leaves its name in the normal text colour. Folders have drawn icons instead of emoji, so the colour can fill them.
+
 ## 0.1.46
 
 **New**

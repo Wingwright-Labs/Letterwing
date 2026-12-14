@@ -2,6 +2,7 @@ import type { Account, Importance, MailRule, RuleRunResult, RulesResult } from '
 import { GraphConnector } from './connectors/graph'
 import { cantRun, matchesForRun } from '@shared/ruleMatch'
 import * as db from './db'
+import * as activity from './activity'
 import { accessToken, adminConsentUrl, MICROSOFT_RULES_SCOPES, NeedsApprovalError, signIn } from './oauth'
 import { getSecret, getSettings, saveSettings, setSecret } from './store'
 
@@ -47,11 +48,26 @@ function changeAlert(accountId: string, id: string, change: ((r: MailRule) => Ma
   keepAlerts(accountId, mine.flatMap((r) => (r.id !== id ? [r] : change ? [change(r)] : [])))
 }
 
+/** The rules as last read from the server, to say which one filed new mail (Mail history) */
+const known = new Map<string, { at: number; rules: MailRule[] }>()
+
+/** An account's rules, read again at most every half hour. Empty when they can't be read. */
+export async function knownRules(account: Account): Promise<MailRule[]> {
+  if (!supported(account)) return []
+  const k = known.get(account.id)
+  if (k && Date.now() - k.at < 30 * 60_000) return k.rules
+  // Marked as tried first, so a failure doesn't ask again on every sync
+  known.set(account.id, { at: Date.now(), rules: k?.rules ?? [] })
+  await listRules(account).catch(() => null)
+  return known.get(account.id)?.rules ?? []
+}
+
 export async function listRules(account: Account): Promise<RulesResult> {
   if (!supported(account)) return { state: 'unsupported' }
   try {
     const notify = new Map(getSettings().ruleAlerts.filter((a) => a.accountId === account.id).map((a) => [a.rule.id, a.rule.notify]))
     const rules = (await fetchRules(account)).map((r) => toRule(account, r)).map((r) => (notify.get(r.id) ? { ...r, notify: notify.get(r.id) } : r))
+    known.set(account.id, { at: Date.now(), rules })
     // Fresh copies; rules deleted elsewhere lose their alert
     keepAlerts(account.id, rules)
     return { state: 'ok', rules }
@@ -368,6 +384,29 @@ export async function runRule(account: Account, rule: MailRule, folderIds: strin
       ...(rule.copyTo && rule.copyTo !== folderId ? { copy: { ids: found.map((m) => m.id), to: rule.copyTo } } : {}),
       patch
     })
+    // Mail history: one line per message, the main thing the rule did and the rest beside it
+    const patched = new Map(patch.map((p) => [p.id, p.body]))
+    activity.record(
+      found.map((f) => {
+        const extra = [
+          ...(rule.markRead && !f.isRead ? ['marked read'] : []),
+          ...(rule.copyTo && rule.copyTo !== folderId && to ? [`copied to ${db.getFolder(account.id, rule.copyTo)?.name ?? 'a folder'}`] : []),
+          ...(patched.get(f.id)?.categories ? [`categories: ${categories.join(', ')}`] : []),
+          ...(patched.get(f.id)?.importance ? [`importance ${rule.setImportance}`] : [])
+        ]
+        const action = to
+          ? activity.moveAction(account.id, to)
+          : rule.copyTo && rule.copyTo !== folderId
+            ? 'copy'
+            : rule.markRead && !f.isRead
+              ? 'read'
+              : patched.get(f.id)?.categories
+                ? 'categorise'
+                : 'importance'
+        const m = { accountId: account.id, folderId, key: f.id, messageId: f.messageId ?? '', subject: f.subject, from: f.from }
+        return { m, action, to: to ?? (action === 'copy' ? rule.copyTo : null), cause: `rule:${rule.name}`, ...(extra.length ? { detail: extra.join(' · ') } : {}) }
+      })
+    )
   }
   return { folders: folders.length, checked, matched }
 }

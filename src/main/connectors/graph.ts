@@ -575,6 +575,7 @@ export class GraphConnector implements MailConnector {
     type GAddr = { emailAddress?: { address?: string; name?: string } }
     type G = {
       id: string
+      internetMessageId?: string
       subject?: string
       from?: GAddr
       toRecipients?: GAddr[]
@@ -587,7 +588,7 @@ export class GraphConnector implements MailConnector {
       singleValueExtendedProperties?: { id: string; value: string }[]
     }
     const addr = (a?: GAddr) => ({ address: a?.emailAddress?.address ?? '', name: a?.emailAddress?.name ?? '' })
-    const select = `id,subject,from,toRecipients,ccRecipients,hasAttachments,isRead,importance,categories${withBody ? ',body' : ''}`
+    const select = `id,internetMessageId,subject,from,toRecipients,ccRecipients,hasAttachments,isRead,importance,categories${withBody ? ',body' : ''}`
     // Graph has no size field: the message's size is the MAPI property PR_MESSAGE_SIZE (0x0E08), asked for only when needed
     const size = withSize ? `&$expand=singleValueExtendedProperties($filter=id eq 'Integer 0x0E08')` : ''
     const out: RuleCandidate[] = []
@@ -597,6 +598,7 @@ export class GraphConnector implements MailConnector {
       for (const m of page.value)
         out.push({
           id: m.id,
+          messageId: m.internetMessageId ?? '',
           subject: m.subject ?? '',
           from: addr(m.from),
           to: [...(m.toRecipients ?? []), ...(m.ccRecipients ?? [])].map(addr),

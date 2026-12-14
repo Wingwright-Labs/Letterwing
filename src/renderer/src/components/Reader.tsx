@@ -24,6 +24,10 @@ export interface ReaderActions {
   createRule?(message: MessageSummary): void
   /** Reply with a saved template already written in */
   quickReply?(message: MessageSummary, templateId: string): void
+  /** Every mail in the conversation, from all folders, in the message list */
+  showConversation?(message: MessageSummary): void
+  /** What was done to this mail, and by what */
+  showHistory?(message: MessageSummary): void
 }
 
 interface Props {
@@ -124,6 +128,8 @@ export function Reader({ message, selectedCount, accounts, settings, isDraft, im
       ...(fromFile ? [] : [{ id: 'resend', label: 'Resend this message…' }]),
       ...(popout ? [] : [{ id: 'popout', label: 'Open in new window' }]),
       ...(actions.createRule && message.from && !fromFile ? [{ id: 'rule', label: `Create rule for mail from ${message.from.address}…` }] : []),
+      ...(actions.showConversation && !fromFile ? [{ id: 'conversation', label: 'Show conversation' }] : []),
+      ...(actions.showHistory && !fromFile ? [{ id: 'history', label: 'History of this message…' }] : []),
       { type: 'separator' as const },
       { id: 'copyFrom', label: 'Copy sender address', enabled: !!message.from },
       { id: 'copySubject', label: 'Copy subject' }
@@ -131,6 +137,8 @@ export function Reader({ message, selectedCount, accounts, settings, isDraft, im
     if (pick?.startsWith('quick:')) actions.quickReply?.(message, pick.slice(6))
     if (pick === 'resend') actions.reply('resend', message)
     if (pick === 'rule') actions.createRule?.(message)
+    if (pick === 'conversation') actions.showConversation?.(message)
+    if (pick === 'history') actions.showHistory?.(message)
     if (pick === 'popout') void api.popOut(message.key).catch((e: Error) => actions.status(e.message, true))
     if (pick === 'copyFrom' && message.from) void api.copyText(message.from.address)
     if (pick === 'copySubject') void api.copyText(message.subject)
@@ -251,6 +259,7 @@ function MessageCard(props: {
   const [unsub, setUnsub] = useState<{ busy?: boolean; done?: string; error?: string }>({})
   /** The picture open in the viewer, by its place among this message's pictures */
   const [viewing, setViewing] = useState<number | null>(null)
+  const attRef = useRef<HTMLDivElement>(null)
   const unsubscribe = async () => {
     const who = m.from?.name || m.from?.address || 'this sender'
     const how = body?.unsubscribe
@@ -302,6 +311,11 @@ function MessageCard(props: {
         </div>
         <span className={`card-from ${m.unread ? 'unread' : ''}`}>{who(m.from)}</span>
         <span className="card-preview">{m.preview}</span>
+        {m.hasAttachments && (
+          <span className="card-clip" title="Has attachments">
+            📎
+          </span>
+        )}
         <span className="date">{shortDate(m.date)}</span>
       </div>
     )
@@ -315,6 +329,15 @@ function MessageCard(props: {
     if (kind === 'image') return setViewing(pictures.indexOf(a))
     if (kind && (await api.previewAttachment(m.key, a.id))) return
     await api.openAttachment(m.key, a.id)
+  }
+  const totalSize = files.reduce((n, a) => n + (a.size || 0), 0)
+  const toAttachments = () => {
+    attRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    attRef.current?.querySelector<HTMLButtonElement>('.chip-open')?.focus({ preventScroll: true })
+  }
+  const saveAll = async () => {
+    const n = await api.saveAllAttachments(m.key)
+    if (n) props.onStatus(`Saved ${n} attachment${n === 1 ? '' : 's'}.`)
   }
   return (
     <div className="card">
@@ -335,6 +358,19 @@ function MessageCard(props: {
           </div>
         </div>
         <div className="meta right">
+          {files.length > 0 && (
+            <button
+              className="ghost small clip-jump"
+              title="Go to the attachments"
+              aria-label={`${files.length} attachment${files.length === 1 ? '' : 's'}: go to them`}
+              onClick={(e) => {
+                e.stopPropagation()
+                toAttachments()
+              }}
+            >
+              📎 {files.length}
+            </button>
+          )}
           {account && (
             <span className="badge small" style={{ ['--acct' as string]: account.color }}>
               {account.label}
@@ -380,7 +416,18 @@ function MessageCard(props: {
         </div>
       )}
       {files.length > 0 && (
-        <div className="attachments">
+        <div className="attachments" ref={attRef} role="group" aria-label="Attachments">
+          <div className="att-head">
+            <span>
+              📎 {files.length} attachment{files.length === 1 ? '' : 's'} · {bytes(totalSize)}
+            </span>
+            {files.length > 1 && (
+              <button className="ghost small save-all" onClick={() => void saveAll().catch(fail)}>
+                Save all…
+              </button>
+            )}
+          </div>
+          <div className="att-list">
           {files.map((a) => {
             const kind = previewKind(a.filename, a.contentType)
             return (
@@ -400,14 +447,21 @@ function MessageCard(props: {
                 }}
               >
                 <button className="chip-open" onClick={() => void show(a).catch(fail)}>
-                  {kind === 'image' ? '🖼' : kind === 'pdf' ? '📄' : kind === 'message' ? '✉' : '📎'} {a.filename} <small>{bytes(a.size)}</small>
+                  <span className="att-icon" aria-hidden="true">
+                    {kind === 'image' ? '🖼' : kind === 'pdf' ? '📄' : kind === 'message' ? '✉' : '📎'}
+                  </span>
+                  <span className="att-text">
+                    <span className="att-name">{a.filename}</span>
+                    <small>{bytes(a.size)}</small>
+                  </span>
                 </button>
-                <button className="chip-x" title="Save as…" onClick={() => void api.saveAttachment(m.key, a.id).catch(fail)}>
+                <button className="chip-x" title="Save as…" aria-label={`Save ${a.filename}`} onClick={() => void api.saveAttachment(m.key, a.id).catch(fail)}>
                   ⤓
                 </button>
               </span>
             )
           })}
+          </div>
         </div>
       )}
       {viewing !== null && pictures[viewing] && (
