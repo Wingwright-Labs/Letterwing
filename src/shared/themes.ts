@@ -6,7 +6,7 @@ export type ThemeMode = 'dark' | 'light'
 
 /** The built-in palette, for the preset swatches and the contrast checks */
 export const BASE: Record<ThemeMode, Record<string, string>> = {
-  dark: { '--bg-0': '#0b0d12', '--bg-1': '#11141b', '--bg-2': '#181c25', '--text': '#dfe4ee', '--text-dim': '#9aa3b5', '--accent': '#6c8cff', '--accent-ink': '#ffffff' },
+  dark: { '--bg-0': '#0b0d12', '--bg-1': '#11141b', '--bg-2': '#181c25', '--text': '#dfe4ee', '--text-dim': '#9aa3b5', '--accent': '#6c8cff', '--accent-ink': '#0b0d12' },
   light: { '--bg-0': '#ffffff', '--bg-1': '#f5f6f8', '--bg-2': '#eaecf0', '--text': '#1b1f27', '--text-dim': '#4d5566', '--accent': '#3b5fd9', '--accent-ink': '#ffffff' }
 }
 
@@ -46,8 +46,8 @@ export const PRESETS: Record<ThemeMode, Record<string, Record<string, string>>> 
   light: {
     Standard: {},
     Verdigris: {
-      '--accent': '#1e9e57',
-      '--unread': '#1e9e57',
+      '--accent': '#177a45',
+      '--unread': '#177a45',
       '--bg-1': '#f3f8f5',
       '--bg-2': '#e5eee8',
       '--bg-3': '#d8e5dc',
@@ -64,6 +64,19 @@ export const PRESETS: Record<ThemeMode, Record<string, Record<string, string>>> 
 
 /** A preset's colours with the built-in ones filling the gaps */
 export const presetColours = (mode: ThemeMode, vars: Record<string, string>): Record<string, string> => ({ ...BASE[mode], ...vars })
+
+/** Dark text for light accents */
+export const DARK_INK = '#0b0d12'
+
+/**
+ * Text colour for buttons and badges on the accent: the theme's own ink when it reads well (4.5:1),
+ * otherwise white or dark, whichever stands out more. Accents that aren't #rrggbb keep the theme's ink.
+ */
+export function inkFor(accent: string, ink?: string): string | undefined {
+  if (!/^#[0-9a-f]{6}$/i.test(accent)) return ink
+  if (ink && /^#[0-9a-f]{6}$/i.test(ink) && contrast(ink, accent) >= 4.5) return ink
+  return contrast('#ffffff', accent) >= contrast(DARK_INK, accent) ? '#ffffff' : DARK_INK
+}
 
 /** WCAG contrast ratio between two #rrggbb colours (1 to 21) */
 export function contrast(a: string, b: string): number {

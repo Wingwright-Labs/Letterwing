@@ -4,7 +4,7 @@ import * as pending from '../src/main/pending'
 import * as activity from '../src/main/activity'
 import type { MailConnector } from '../src/main/connectors/types'
 import type { MailRule } from '../src/shared/types'
-import { PRESETS, contrast, presetColours } from '../src/shared/themes'
+import { DARK_INK, PRESETS, contrast, inkFor, presetColours } from '../src/shared/themes'
 
 // ---- Mail history: what was done to each message, and by what
 
@@ -173,11 +173,17 @@ console.log('mail history: passed')
       const c = presetColours(mode, vars)
       for (const bg of ['--bg-0', '--bg-1', '--bg-2']) assert.ok(contrast(c['--text'], c[bg]) >= 7, `${mode} ${name}: text on ${bg} is ${contrast(c['--text'], c[bg]).toFixed(2)}`)
       assert.ok(contrast(c['--text-dim'], c['--bg-1']) >= 4.5, `${mode} ${name}: secondary text ${contrast(c['--text-dim'], c['--bg-1']).toFixed(2)}`)
-      // (Standard and Verdigris keep their older white-on-accent buttons; the new presets set their own ink)
-      if (vars['--accent-ink']) assert.ok(contrast(c['--accent-ink'], c['--accent']) >= 4.5, `${mode} ${name}: text on the accent ${contrast(c['--accent-ink'], c['--accent']).toFixed(2)}`)
+      assert.ok(contrast(c['--accent-ink'], c['--accent']) >= 4.5, `${mode} ${name}: text on the accent ${contrast(c['--accent-ink'], c['--accent']).toFixed(2)}`)
+      assert.equal(inkFor(c['--accent'], c['--accent-ink']), c['--accent-ink'], `${mode} ${name}: its own ink is kept`)
       assert.ok(contrast(c['--accent'], c['--bg-1']) >= 3, `${mode} ${name}: accent on panels ${contrast(c['--accent'], c['--bg-1']).toFixed(2)}`)
     }
   assert.equal(Object.keys(PRESETS.dark).length, 5)
   assert.equal(Object.keys(PRESETS.light).length, 5)
+  // Themes saved by older versions: white on a light accent gets dark text instead
+  assert.equal(inkFor('#6c8cff', '#ffffff'), DARK_INK)
+  assert.equal(inkFor('#3ddc84', '#ffffff'), DARK_INK)
+  assert.equal(inkFor('#3b5fd9', '#ffffff'), '#ffffff')
+  assert.equal(inkFor('#1e9e57'), DARK_INK, 'no ink saved: the one that reads better')
+  assert.equal(inkFor('rebeccapurple', '#ffffff'), '#ffffff', 'colours it cannot read are left alone')
   console.log('theme presets: passed')
 }

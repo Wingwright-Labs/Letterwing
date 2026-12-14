@@ -9,7 +9,7 @@
   --text-dim: #9aa3b5;
   --text-faint: #646d80;
   --accent: #6c8cff;
-  --accent-ink: #ffffff;
+  --accent-ink: #0b0d12;
   --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
   --unread: var(--accent);
   --danger: #f26d6d;
@@ -35,6 +35,7 @@
     --text-dim: #4d5566;
     --text-faint: #848c9c;
     --accent: #3b5fd9;
+    --accent-ink: #ffffff;
     --danger: #d23c3c;
     --warn: #b7791f;
     --ok: #1e9e57;
@@ -636,6 +637,10 @@ body.dragging-resize, body.dragging-resize * { cursor: ns-resize !important; use
 .sound-line { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
 .sound-picker { display: inline-flex; gap: 6px; align-items: center; }
 .sound-picker select { min-width: 240px; }
+/* Small buttons beside a field are as tall as the field: ▶ next to a sound, Block next to an address */
+.sound-picker > button, .set-control:has(> select, > input:not([type='checkbox']):not([type='color']):not([type='range'])) > button.ghost.small {
+  align-self: stretch; min-width: 34px; padding: 0 12px; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; }
+.sound-picker > button { padding: 0; width: 34px; font-size: 11px; }
 .sound-account { border-top: 1px solid var(--border); padding-top: 8px; margin-top: 8px; }
 .sound-account .sound-line > span { padding-left: 12px; }
 .sound-volume input[type='range'] { flex: 1; max-width: 320px; margin: 0; padding: 0; accent-color: var(--accent); }

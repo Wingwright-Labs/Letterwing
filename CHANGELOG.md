@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.48
+
+**Fixed**
+- Button text is readable in every theme: in the standard dark theme and in Verdigris, buttons such as *Reply* and *Save* had white text on a light accent. Letterwing now picks dark or white text, whichever reads better on the accent, also for themes and colours you saved earlier. Light Verdigris uses a slightly darker green.
+- The ▶ buttons next to sounds and the *Block* button next to the address box are as tall as the box beside them.
+
 ## 0.1.47
 
 **New**

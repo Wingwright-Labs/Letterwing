@@ -29,6 +29,7 @@ import { Sidebar as SidebarPane } from './components/Sidebar'
 import { guarded } from './components/ErrorBoundary'
 import { WhatsNew } from './components/WhatsNew'
 import { notesSince } from './whatsNew'
+import { fitAccentInk } from './windowLook'
 import changelog from '../../../CHANGELOG.md?raw'
 
 // A rendering bug in one part shows a message there instead of blanking the window
@@ -349,9 +350,11 @@ export function App() {
     root.dataset.mailcolors = look.mailColors
     const applied = Object.entries(dark ? look.themeVars : look.themeVarsLight)
     for (const [k, v] of applied) root.style.setProperty(k, v)
+    const unink = fitAccentInk(root, dark ? look.themeVars : look.themeVarsLight)
     const unfont = applyFonts(look)
     return () => {
       for (const [k] of applied) root.style.removeProperty(k)
+      unink()
       unfont()
     }
   }, [settings, lookPreview, dark, singlePane])
