@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.52
+
+**Fixed**
+- Reading in a dark theme: a signature (or any box in a mail) with a white background showed as a black box, for example in mail you sent with an Outlook signature. It now sits on the theme's own background, as it already did while writing.
+
 ## 0.1.51
 
 **New**

@@ -100,6 +100,19 @@ export function preInverted(css: string): string {
   return `rgb(${inv.map((v) => Math.round(Math.max(0, Math.min(255, 2 * grey - v)))).join(', ')})`
 }
 
+/**
+ * Elements with a plain white background of their own (a signature's table, a white box in a mail). Flipped for
+ * dark mode they'd turn black and sit as a black box on the theme's background, so they show that background.
+ */
+export const WHITE_BACKGROUNDS = [
+  "[bgcolor='#ffffff' i]",
+  "[bgcolor='#fff' i]",
+  "[bgcolor='white' i]",
+  ...['background-color', 'background'].flatMap((p) =>
+    ['rgb(255, 255, 255)', 'rgb(255,255,255)', '#ffffff', '#fff', 'white'].flatMap((v) => [`[style*='${p}: ${v}' i]`, `[style*='${p}:${v}' i]`])
+  )
+].join(', ')
+
 /** CSS that makes an email follow the theme, given what kind of email it is */
 export function lookCss(look: MailLook | null, html: string | null): string {
   if (!look) return ''
@@ -113,6 +126,7 @@ export function lookCss(look: MailLook | null, html: string | null): string {
   return `
   html { filter: invert(1) hue-rotate(180deg); background: ${preInverted(look.bg)}; }
   body { background: transparent; }
+  :is(${WHITE_BACKGROUNDS}) { background-color: transparent !important; }
   img, video, picture, canvas, svg, [style*='background-image'], [background], .lw-emoji { filter: invert(1) hue-rotate(180deg); }
   .lw-emoji { display: inline-block; }`
 }

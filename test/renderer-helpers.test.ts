@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { searchSettings, SETTINGS_INDEX } from '../src/renderer/src/settingsIndex'
 import { sendLaterChoices } from '../src/renderer/src/sendLater'
 import { compareVersions, notesSince, releaseNotes } from '../src/renderer/src/whatsNew'
-import { uncommentStyles } from '../src/renderer/src/mailHtml'
+import { lookCss, uncommentStyles } from '../src/renderer/src/mailHtml'
 import { mentionChoices, mentionHtml, mentionQuery } from '../src/renderer/src/mentions'
 
 // Settings search
@@ -64,3 +64,15 @@ assert.equal(uncommentStyles('<p>no styles &lt;!-- here --&gt;</p>'), '<p>no sty
   assert.ok(mentionHtml({ name: '', address: 'sam@x.co.za' }).includes('>@sam</a>'), 'no name: the start of the address')
 }
 console.log('mention tests passed')
+
+// Dark mode in the reader: a white box in a flipped mail (an Outlook signature's table) shows the theme's background
+{
+  const dark = { dark: true, bg: '#11141b', text: '#dfe4ee', link: '#6c8cff', muted: '#9aa3b5', border: '#232937' }
+  const signature = '<table style="background-color: rgb(255, 255, 255); color: rgb(0, 0, 0)"><tr><td>Regards</td></tr></table>'
+  const css = lookCss(dark, signature)
+  assert.ok(css.includes('invert(1)'), 'a mail with its own colours is flipped')
+  assert.ok(css.includes("[style*='background-color: rgb(255, 255, 255)' i]") && css.includes('background-color: transparent !important'), 'its white boxes show the theme background')
+  assert.ok(css.includes("[bgcolor='#ffffff' i]"))
+  assert.equal(lookCss({ ...dark, dark: false }, signature), '', 'light mode: the mail as it was made')
+}
+console.log('reader dark mode tests passed')

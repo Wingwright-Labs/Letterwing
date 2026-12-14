@@ -40,6 +40,7 @@ export const steps = [
   ['js', `${$('.msg')}.click()`],
   ['check', ['clicking a row opens it in the reader', until(`const h = ${$('.reader h1, .reader h2, .reader .subject-line')}; return (!!h && h.textContent.includes('Sure Retha')) || (h ? h.textContent : 'no heading')`)]],
   ['check', ['dark mode keeps emoji colours', until(`const f = ${$('.mail-frame')}; return (!!f && f.srcdoc.includes('lw-emoji')) || 'emoji not marked'`)]],
+  ['check', ['dark mode: a white box in a mail shows the theme background, not black', until(`const d = ${$('.mail-frame')}?.contentDocument?.querySelector('div[style*="background"]'); return (!!d && getComputedStyle(d).backgroundColor === 'rgba(0, 0, 0, 0)') || (d ? getComputedStyle(d).backgroundColor : 'no mail')`)]],
   ['js', `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))`],
   ['check', ['arrow down moves to the next message', until(`const p = ${$('.msg.primary')}; return (!!p && /Test message 1(?!\\d)/.test(p.textContent)) || (p ? p.textContent.slice(0, 80) : 'none')`)]],
   ['check', ['the reader shows the whole conversation', until(`const n = ${$$('.reader .card')}.length; return n === 3 || n + ' messages'`)]],
