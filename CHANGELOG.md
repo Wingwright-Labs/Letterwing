@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.49
+
+**New**
+- **@mentions**, as in Outlook: type **@** and the start of a name in your message, and pick the person from the list (↑ ↓ and Enter, or click). Their name goes into the text as *@Name*, linked to their address, and they're added to *To* if they aren't on the mail yet. Just **@** lists the people already on the mail. *Backspace* right after a mention takes it out whole, and *Esc* closes the list. Mentions are written the way Outlook writes them, so people on Microsoft 365 should see that they were mentioned.
+
 ## 0.1.48
 
 **Fixed**

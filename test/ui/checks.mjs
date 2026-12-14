@@ -234,6 +234,14 @@ export const steps = [
   ['check', ['a quoted Outlook mail keeps its line spacing', until(`const ps = [...document.querySelectorAll('.compose .editor .ink-quoted p')].map((p) => getComputedStyle(p).marginTop + '/' + getComputedStyle(p).marginBottom); return ps.join(' ') === '0px/0px 0px/0px 12px/0px' || ps.join(' ') || 'no quote'`)]],
   ['js', `${$('.compose .editor')}.insertAdjacentHTML('afterbegin', '<div class="ink-signature"><table style="background-color: rgb(255, 255, 255)"><tbody><tr><td>Regards, Jo</td></tr></tbody></table></div>')`],
   ['check', ['a white signature background shows as the editor background in dark mode', `return getComputedStyle(${$('.compose .editor .ink-signature table')}).backgroundColor === 'rgba(0, 0, 0, 0)' || getComputedStyle(${$('.compose .editor .ink-signature table')}).backgroundColor`]],
+  // @mentions: @ and a few letters offers people; picking one puts the name in the text and them in To
+  ['js', "(() => { const e = document.querySelector('.compose .editor'); const first = [...e.children].find((c) => !c.matches('.ink-signature, .ink-reply-header, .ink-quoted')); first.textContent = 'Hi @Ret'; const t = first.firstChild; const r = document.createRange(); r.setStart(t, t.data.length); r.collapse(true); e.focus(); const s = getSelection(); s.removeAllRanges(); s.addRange(r); e.dispatchEvent(new InputEvent('input', { bubbles: true })) })()"],
+  ['check', ["typing @Ret offers Retha Botha", until("const l = document.querySelector('.mention-list'); return (!!l && /Retha Botha/.test(l.textContent)) || (l ? l.textContent : 'no list')")]],
+  ['check', ["every control in the mention list has a name", unnamed]],
+  ['js', "document.querySelector('.compose .editor').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))"],
+  ['check', ["Enter puts @Retha Botha in the text, as Outlook does, and adds her to To", until("const a = document.querySelector('.compose .editor a[id^=OWAAM]'); const to = [...document.querySelectorAll('.compose .recipients .chip')].map((c) => c.textContent); return (!!a && a.textContent === '@Retha Botha' && /^mailto:retha/.test(a.getAttribute('href')) && to.some((t) => /Retha Botha/.test(t)) && !document.querySelector('.mention-list')) || ((a ? a.outerHTML : 'no mention') + ' / ' + to.join(','))")]],
+  ['js', "(() => { const a = document.querySelector('.compose .editor a[id^=OWAAM]'); const r = document.createRange(); r.setStartAfter(a); r.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(r); document.querySelector('.compose .editor').dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true })) })()"],
+  ['check', ["Backspace takes the whole mention out", until("return !document.querySelector('.compose .editor a[id^=OWAAM]') || 'still there'")]],
   ['shot', 'last']
 ]
 // Right-click menu answers, in order (capture runs only)

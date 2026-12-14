@@ -3,6 +3,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import type { Account, Address, Contact, MailTemplate, Outgoing, OutgoingAttachment } from '@shared/types'
 import { api } from '../api'
 import { FormatBar } from './FormatBar'
+import { useMentions } from './Mentions'
 import { bytes, whoFull } from '../format'
 import { replySignature, swapSignature } from '../replies'
 import { signatureFor, signaturesOf } from '@shared/signatures'
@@ -58,6 +59,17 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
   const timer = useRef<number>(0)
   const sending = useRef(false)
   latest.current = out
+
+  // @mentions: whoever is picked is added to To, unless they're on the mail already
+  const mentions = useMentions(
+    editor,
+    () => [...latest.current.to, ...latest.current.cc],
+    (c) => {
+      const o = latest.current
+      const on = [...o.to, ...o.cc, ...o.bcc].some((a) => a.address.toLowerCase() === c.address.toLowerCase())
+      change(on ? {} : { to: [...o.to, { name: c.name, address: c.address }] })
+    }
+  )
 
   // S/MIME: Sign and Encrypt show when the account has a certificate; signing starts as the account says
   const [hasCert, setHasCert] = useState(false)
@@ -554,9 +566,19 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
         aria-label="Message"
         suppressContentEditableWarning
         spellCheck
-        onInput={() => change()}
+        onInput={() => {
+          change()
+          mentions.look()
+        }}
+        onKeyDown={(e) => {
+          if (mentions.onKeyDown(e)) change()
+        }}
+        onKeyUp={(e) => /^(Arrow|Home|End|Page)/.test(e.key) && mentions.look()}
+        onMouseUp={() => mentions.look()}
+        onBlur={() => mentions.close()}
         onPaste={onPaste}
       />
+      {mentions.list}
       {from && !from.smtp && from.kind === 'imap' && <div className="warn-text">This account has no SMTP server, so it can't send.</div>}
     </div>
   )

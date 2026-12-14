@@ -4,6 +4,7 @@ import { searchSettings, SETTINGS_INDEX } from '../src/renderer/src/settingsInde
 import { sendLaterChoices } from '../src/renderer/src/sendLater'
 import { compareVersions, notesSince, releaseNotes } from '../src/renderer/src/whatsNew'
 import { uncommentStyles } from '../src/renderer/src/mailHtml'
+import { mentionChoices, mentionHtml, mentionQuery } from '../src/renderer/src/mentions'
 
 // Settings search
 assert.equal(searchSettings('')[0], undefined)
@@ -40,3 +41,26 @@ const outlook = '<html><head><style><!--\np.MsoNormal {margin:0cm;}\n--></style>
 assert.equal(uncommentStyles(outlook), '<html><head><style>\np.MsoNormal {margin:0cm;}\n</style></head><body><!-- a real comment --><p class=MsoNormal>Hi</p></body></html>')
 assert.equal(uncommentStyles('<STYLE type="text/css"><!-- a{} --></STYLE><style>b{}</style>'), '<STYLE type="text/css"> a{} </STYLE><style>b{}</style>')
 assert.equal(uncommentStyles('<p>no styles &lt;!-- here --&gt;</p>'), '<p>no styles &lt;!-- here --&gt;</p>')
+
+// @mentions
+{
+  assert.equal(mentionQuery('Hi @Ret'), 'Ret')
+  assert.equal(mentionQuery('@'), '', 'just the @: the people on the mail')
+  assert.equal(mentionQuery('Hi @jo'), 'jo')
+  assert.equal(mentionQuery('(@sam'), 'sam')
+  assert.equal(mentionQuery('mail jo@example'), null, 'an address is not a mention')
+  assert.equal(mentionQuery('Hi @Retha Botha'), null, 'a space ends it')
+  assert.equal(mentionQuery('Hi there'), null)
+  const onMail = [{ name: 'Retha Botha', address: 'retha@example.test' }, { name: 'Sipho Dlamini', address: 'sipho@example.test' }]
+  const found = [{ name: 'Retha B', address: 'RETHA@example.test' }, { name: 'Rethabile M', address: 'rm@example.test' }]
+  assert.deepEqual(mentionChoices('ret', onMail, found).map((c) => c.address), ['retha@example.test', 'rm@example.test'], 'on the mail first, no repeats')
+  assert.deepEqual(mentionChoices('bot', onMail, []).map((c) => c.address), ['retha@example.test'], 'by surname too')
+  assert.deepEqual(mentionChoices('', onMail, []).length, 2)
+  assert.equal(
+    mentionHtml({ name: 'Jo <Bloggs>', address: 'jo@x.co.za' }, 'ABC'),
+    '<a id="OWAAMABC" class="lw-mention" href="mailto:jo@x.co.za" style="text-decoration:none">@Jo &lt;Bloggs&gt;</a>',
+    "Outlook's form, names escaped"
+  )
+  assert.ok(mentionHtml({ name: '', address: 'sam@x.co.za' }).includes('>@sam</a>'), 'no name: the start of the address')
+}
+console.log('mention tests passed')
