@@ -963,3 +963,13 @@ input.switch:disabled { opacity: 0.5; cursor: default; }
 .mail-folder-path { font-size: 12.5px; color: var(--text-dim); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
 .mail-folder-buttons { display: flex; gap: 6px; }
 .mail-folder .warn { color: var(--danger, #e5484d); }
+/* 😊 in the formatting bar: the emoji picker */
+.emoji-anchor { position: relative; display: inline-flex; }
+.emoji-picker { position: absolute; top: calc(100% + 4px); left: 0; z-index: 60; width: 320px; background: var(--bg-2); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35); padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.emoji-picker.leftward { left: auto; right: 0; }
+.emoji-picker input { width: 100%; }
+.emoji-scroll { max-height: 260px; overflow-y: auto; }
+.emoji-picker h4 { margin: 6px 2px 2px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-faint); }
+.emoji-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; }
+.emoji-cell { height: 34px; padding: 0; font-size: 20px; line-height: 1; background: none; border: 0; border-radius: 6px; cursor: pointer; font-family: 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif; }
+.emoji-cell:hover, .emoji-cell:focus-visible { background: var(--bg-3); }

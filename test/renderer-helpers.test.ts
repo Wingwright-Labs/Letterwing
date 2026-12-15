@@ -76,3 +76,25 @@ console.log('mention tests passed')
   assert.equal(lookCss({ ...dark, dark: false }, signature), '', 'light mode: the mail as it was made')
 }
 console.log('reader dark mode tests passed')
+
+// Emoji: typed smileys and the picker's search
+{
+  const { smileyAtEnd, findEmoji } = await import('../src/renderer/src/emoji')
+  assert.deepEqual(smileyAtEnd('Thanks :-)'), { code: ':-)', emoji: '🙂' })
+  assert.deepEqual(smileyAtEnd(':)'), { code: ':)', emoji: '🙂' })
+  assert.equal(smileyAtEnd("see you ;-)")?.emoji, '😉')
+  assert.equal(smileyAtEnd('I <3')?.emoji, '❤️')
+  assert.equal(smileyAtEnd('good (y)')?.emoji, '👍')
+  assert.equal(smileyAtEnd("sad :'(")?.emoji, '😢')
+  assert.equal(smileyAtEnd('(:-)')?.emoji, '🙂', 'after an opening bracket')
+  assert.equal(smileyAtEnd('Re:D'), null, 'not inside a word')
+  assert.equal(smileyAtEnd('at 10:30)'), null, 'not a time with a bracket')
+  assert.equal(smileyAtEnd('C:/'), null)
+  assert.equal(smileyAtEnd('http://x.example/a:p'), null)
+  assert.equal(smileyAtEnd('hello'), null)
+  assert.ok(findEmoji('thumbs').includes('👍'))
+  assert.equal(findEmoji('thumbs up')[0], '👍')
+  assert.ok(findEmoji('cof').includes('☕'), 'word starts match')
+  assert.deepEqual(findEmoji('  '), [])
+  console.log('emoji tests passed')
+}

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
+import { EmojiPicker } from './EmojiPicker'
 
 const FONTS = ['Aptos', 'Calibri', 'Arial', 'Segoe UI', 'Helvetica', 'Verdana', 'Tahoma', 'Trebuchet MS', 'Georgia', 'Times New Roman', 'Garamond', 'Courier New']
 const SIZES = [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48]
@@ -13,14 +14,15 @@ export function FormatBar({ target, onChange, className = '' }: { target: RefObj
   const [linking, setLinking] = useState<string | null>(null)
 
   // Remember where the cursor was in the editor, for when a list or a picker has the focus
+  const keep = () => {
+    const sel = window.getSelection()
+    const el = target.current
+    if (sel?.rangeCount && el && el.contains(sel.getRangeAt(0).commonAncestorContainer)) saved.current = sel.getRangeAt(0).cloneRange()
+  }
   useEffect(() => {
-    const keep = () => {
-      const sel = window.getSelection()
-      const el = target.current
-      if (sel?.rangeCount && el && el.contains(sel.getRangeAt(0).commonAncestorContainer)) saved.current = sel.getRangeAt(0).cloneRange()
-    }
     document.addEventListener('selectionchange', keep)
     return () => document.removeEventListener('selectionchange', keep)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target])
 
   /** Focus the editor with its selection back */
@@ -144,6 +146,9 @@ export function FormatBar({ target, onChange, className = '' }: { target: RefObj
           🔗
         </button>
         {button('Clear formatting', 'T̸', 'removeFormat')}
+        <span className="format-sep" />
+        {/* '' is Esc: back to the editor, nothing added */}
+        <EmojiPicker onOpen={keep} onPick={(e) => (e ? exec('insertText', e) : restore())} />
       </div>
       {linking !== null && (
         <form

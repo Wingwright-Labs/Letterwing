@@ -38,6 +38,7 @@ export const SETTINGS_INDEX: { tab: SettingsTab; name: string; find: string; wor
   { tab: 'reading', name: 'Email colours', find: 'Email colours', words: 'dark emails as designed original' },
   { tab: 'appearance', name: 'App font', find: 'App font', words: 'typeface font text' },
   { tab: 'writing', name: 'Font and size for new mails', find: 'Font for new mails', words: 'typeface mail font size text pt' },
+  { tab: 'writing', name: 'Turn :-) into 🙂 as you type', find: 'Turn :-) into', words: 'emoji smiley smileys emoticon auto autocorrect faces' },
   { tab: 'writing', name: 'Write mail in its own window', find: 'Write mail in its own window', words: 'separate window pop out popout new window compose writing' },
   { tab: 'writing', name: 'Undo send', find: 'Undo send', words: 'delay cancel take back sending seconds' },
   { tab: 'reading', name: 'Mark messages as read', find: 'Mark messages as read', words: 'unread timer delay seconds minutes' },

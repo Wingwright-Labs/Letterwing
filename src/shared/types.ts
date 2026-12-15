@@ -384,6 +384,8 @@ export interface Settings {
   undoSendSeconds: number
   /** Write new mail, replies and forwards in a window of their own instead of in the main window */
   composeInWindow: boolean
+  /** Typed smileys such as :-) become emoji (🙂) as you write */
+  autoEmoji: boolean
   /** For markRead 'delay': how many seconds a message stays open before it counts as read */
   markReadAfter: number
   /** Group messages into conversations */

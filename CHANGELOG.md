@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.54
+
+**New**
+- Emoji while writing: typed smileys become emoji as you type the space or punctuation after them, as in Outlook. :-) and :) become 🙂, ;-) 😉, :D 😃, :P 😛, :( 🙁, :'( 😢, <3 ❤️, (y) 👍 and more. Ctrl+Z turns one back into the text you typed, and quoted mail, signatures and links are left alone. Turn it off in Settings → Writing.
+- 😊 in the formatting bar opens an emoji picker: search by name ("thumbs", "coffee", "party"), or pick from groups, with your recently used emoji first. Emoji are sent as ordinary text, so every mail app shows them.
+
 ## 0.1.53
 
 **New**

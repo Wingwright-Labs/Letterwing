@@ -3,6 +3,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import type { Account, Address, Contact, MailTemplate, Outgoing, OutgoingAttachment } from '@shared/types'
 import { api } from '../api'
 import { FormatBar } from './FormatBar'
+import { autoEmoji, SMILEY_ENDS } from '../emoji'
 import { useMentions } from './Mentions'
 import { bytes, whoFull } from '../format'
 import { replySignature, swapSignature } from '../replies'
@@ -155,8 +156,13 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
   const [naming, setNaming] = useState<string | null>(null)
   // Templates ▾ only shows when there are templates to use
   const [templateCount, setTemplateCount] = useState(0)
+  // Settings → Writing: typed smileys become emoji
+  const autoEmojiOn = useRef(true)
   useEffect(() => {
-    void api.getSettings().then((s) => setTemplateCount(s.templates.length))
+    void api.getSettings().then((s) => {
+      setTemplateCount(s.templates.length)
+      autoEmojiOn.current = s.autoEmoji !== false
+    })
   }, [])
 
   const insertTemplate = (t: MailTemplate) => {
@@ -590,7 +596,9 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
           mentions.look()
         }}
         onKeyDown={(e) => {
-          if (mentions.onKeyDown(e)) change()
+          if (mentions.onKeyDown(e)) return change()
+          // :-) becomes 🙂 as the space or punctuation after it is typed
+          if (autoEmojiOn.current && SMILEY_ENDS.has(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey && !e.nativeEvent.isComposing && editor.current) autoEmoji(editor.current)
         }}
         onKeyUp={(e) => /^(Arrow|Home|End|Page)/.test(e.key) && mentions.look()}
         onMouseUp={() => mentions.look()}

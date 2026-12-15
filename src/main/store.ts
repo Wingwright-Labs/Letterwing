@@ -43,6 +43,7 @@ export const DEFAULT_SETTINGS: Settings = {
   markReadAfter: 5,
   undoSendSeconds: 5,
   composeInWindow: false,
+  autoEmoji: true,
   templates: [],
   savedSearches: [],
   keepMail: '3m',

@@ -470,6 +470,13 @@ function WritingSection({ settings, onChange, onAccounts }: SectionProps & { onA
             ))}
           </select>
         </Row>
+        <Row
+          name="Turn :-) into 🙂 as you type"
+          help="Smileys such as :-) ;-) :D <3 and (y) become emoji. Ctrl+Z turns one back."
+          more="It happens when you type the space or punctuation after the smiley. Text in quoted mail, signatures and links is left alone. 😊 in the formatting bar picks any emoji."
+        >
+          <Switch label="Turn :-) into 🙂 as you type" checked={settings.autoEmoji} onChange={(autoEmoji) => void onChange({ autoEmoji })} />
+        </Row>
       </Card>
       <Card title="Sending">
         <Row name="Write mail in its own window" help="New mail, replies and forwards open in a window of their own. ⧉ in the editor does it for one mail.">
