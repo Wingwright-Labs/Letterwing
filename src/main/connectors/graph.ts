@@ -88,6 +88,20 @@ export class GraphConnector implements MailConnector {
     private token: () => Promise<string>
   ) {}
 
+  /** Whose mail: your own, or a shared or delegated mailbox opened with your sign-in */
+  private get me(): string {
+    return this.account.sharedVia ? `/users/${encodeURIComponent(this.account.email)}` : '/me'
+  }
+
+  /**
+   * Where mail is sent from. A shared mailbox sends as itself (its own Sent Items keep the copy), or, with
+   * "on behalf of", from your mailbox with the shared address as From: Exchange adds "on behalf of" and the
+   * copy is in your Sent Items. Which one works depends on the permission the mailbox's admin gave you.
+   */
+  private get out(): string {
+    return this.account.sharedVia && this.account.sendAs === 'behalf' ? '/me' : this.me
+  }
+
   /**
    * `safe`: the request may be sent twice (a POST that only reads, like a $batch of GETs). Other POSTs
    * (send, move, reply) aren't repeated after a network drop: the first may have reached the server.
@@ -134,7 +148,8 @@ export class GraphConnector implements MailConnector {
   }
 
   async verify(): Promise<void> {
-    await this.call('/me?$select=mail')
+    // A shared mailbox: that its Inbox can be opened with this sign-in
+    await this.call(this.account.sharedVia ? `${this.me}/mailFolders/inbox?$select=id` : '/me?$select=mail')
   }
 
   async listFolders() {
@@ -147,7 +162,7 @@ export class GraphConnector implements MailConnector {
     // sync) made most of them fail, so Inbox/Sent/... came back as plain folders. A failed lookup leaves the
     // folder untagged here; saveFolders keeps the role it already had.
     for (const [wk, role] of known) {
-      const f = await this.call<{ id: string }>(`/me/mailFolders/${wk}?$select=id`).catch(() => null)
+      const f = await this.call<{ id: string }>(`${this.me}/mailFolders/${wk}?$select=id`).catch(() => null)
       if (f) roles.set(f.id, role)
     }
     const walk = async (url: string, parentId: string | null): Promise<void> => {
@@ -156,12 +171,12 @@ export class GraphConnector implements MailConnector {
         const page: { value: F[]; '@odata.nextLink'?: string } = await this.call(next)
         for (const f of page.value) {
           out.push({ id: f.id, name: f.displayName, parentId, role: roles.get(f.id) ?? 'other', unread: f.unreadItemCount, total: f.totalItemCount })
-          if (f.childFolderCount > 0) await walk(`/me/mailFolders/${f.id}/childFolders?$top=100`, f.id)
+          if (f.childFolderCount > 0) await walk(`${this.me}/mailFolders/${f.id}/childFolders?$top=100`, f.id)
         }
         next = page['@odata.nextLink']
       }
     }
-    await walk('/me/mailFolders?$top=100', null)
+    await walk(`${this.me}/mailFolders?$top=100`, null)
     return out
   }
 
@@ -170,7 +185,7 @@ export class GraphConnector implements MailConnector {
     if (!prev) {
       // First sync: newest `limit` messages, then open a delta over that window to track changes from here on
       const page = await this.call<{ value: GMessage[]; '@odata.nextLink'?: string }>(
-        `/me/mailFolders/${folderId}/messages?$select=${SELECT}&${VERB}&$orderby=receivedDateTime desc&$top=${limit}`
+        `${this.me}/mailFolders/${folderId}/messages?$select=${SELECT}&${VERB}&$orderby=receivedDateTime desc&$top=${limit}`
       )
       const upserts = page.value.map(summarise)
       const oldest = upserts.length ? Math.min(...upserts.map((u) => u.date)) : Date.now()
@@ -193,18 +208,18 @@ export class GraphConnector implements MailConnector {
   async setFollowUp(remoteId: string, due: number | null): Promise<void> {
     const utc = (ms: number) => ({ dateTime: new Date(ms).toISOString().replace(/Z$/, ''), timeZone: 'UTC' })
     const flag = due ? { flagStatus: 'flagged', startDateTime: utc(Math.min(Date.now(), due)), dueDateTime: utc(due) } : { flagStatus: 'notFlagged' }
-    await this.call(`/me/messages/${remoteId}`, { method: 'PATCH', body: JSON.stringify({ flag }) })
+    await this.call(`${this.me}/messages/${remoteId}`, { method: 'PATCH', body: JSON.stringify({ flag }) })
   }
 
   /** Outlook categories on a message (replaces the list) */
   async setCategories(remoteId: string, categories: string[]): Promise<void> {
-    await this.call(`/me/messages/${remoteId}`, { method: 'PATCH', body: JSON.stringify({ categories }) })
+    await this.call(`${this.me}/messages/${remoteId}`, { method: 'PATCH', body: JSON.stringify({ categories }) })
   }
 
   /** Every message in the mailbox that has a category: the ones older than a sync knows about included */
   async categorised(): Promise<{ found: Map<string, string[]>; complete: boolean }> {
     const out = new Map<string, string[]>()
-    let next: string | undefined = `/me/messages?$filter=categories/any(c:c ne '')&$select=id,categories&$top=500`
+    let next: string | undefined = `${this.me}/messages?$filter=categories/any(c:c ne '')&$select=id,categories&$top=500`
     for (let pages = 0; next && pages < 40; pages++) {
       const page: { value: { id: string; categories: string[] }[]; '@odata.nextLink'?: string } = await this.call(next)
       for (const m of page.value) out.set(m.id, m.categories)
@@ -215,7 +230,7 @@ export class GraphConnector implements MailConnector {
 
   /** Set Outlook's "last action" so Outlook (and Letterwing on other computers) show the arrow too */
   async markAnswered(_folderId: string, remoteId: string, kind: 'reply' | 'forward') {
-    await this.call(`/me/messages/${remoteId}`, {
+    await this.call(`${this.me}/messages/${remoteId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -231,7 +246,7 @@ export class GraphConnector implements MailConnector {
 
   async search(q: SearchQuery, folderIds: string[] | null, limit: number) {
     const kql = graphSearch(q)
-    const where = folderIds?.length === 1 ? `/me/mailFolders/${encodeURIComponent(folderIds[0])}/messages` : '/me/messages'
+    const where = folderIds?.length === 1 ? `${this.me}/mailFolders/${encodeURIComponent(folderIds[0])}/messages` : `${this.me}/messages`
     const select = `$select=${SELECT},parentFolderId&${VERB}&$top=${Math.min(limit, 250)}`
     let url: string
     if (kql) url = `${where}?$search=${encodeURIComponent(`"${kql.replace(/"/g, '\\"')}"`)}&${select}`
@@ -249,7 +264,7 @@ export class GraphConnector implements MailConnector {
   }
 
   private deltaStart(folderId: string, oldest: number): string {
-    return `/me/mailFolders/${folderId}/messages/delta?$select=${SELECT}&$filter=receivedDateTime+ge+${new Date(oldest).toISOString()}`
+    return `${this.me}/mailFolders/${folderId}/messages/delta?$select=${SELECT}&$filter=receivedDateTime+ge+${new Date(oldest).toISOString()}`
   }
 
   /**
@@ -293,7 +308,7 @@ export class GraphConnector implements MailConnector {
       for (let attempt = 0; pending.length && attempt < 4; attempt++) {
         const out = await this.call<{ responses: { id: string; status: number; body?: GMessage }[] }>('/$batch', {
           method: 'POST',
-          body: JSON.stringify({ requests: pending.map((id) => ({ id, method: 'GET', url: `/me/messages/${id}?$select=${SELECT}&${VERB}` })) })
+          body: JSON.stringify({ requests: pending.map((id) => ({ id, method: 'GET', url: `${this.me}/messages/${id}?$select=${SELECT}&${VERB}` })) })
         }, { safe: true }) // only GETs inside: fine to send again
         const retry: string[] = []
         for (const r of out.responses) {
@@ -319,7 +334,7 @@ export class GraphConnector implements MailConnector {
     const prev = parseState(state)
     if (!prev || prev.done) return { upserts: [], state, done: true }
     const page = await this.call<{ value: GMessage[]; '@odata.nextLink'?: string }>(
-      `/me/mailFolders/${folderId}/messages?$select=${SELECT}&${VERB}&$filter=receivedDateTime lt ${new Date(prev.oldest).toISOString()}&$orderby=receivedDateTime desc&$top=${limit}`
+      `${this.me}/mailFolders/${folderId}/messages?$select=${SELECT}&${VERB}&$filter=receivedDateTime lt ${new Date(prev.oldest).toISOString()}&$orderby=receivedDateTime desc&$top=${limit}`
     )
     const upserts = page.value.map(summarise)
     const oldest = upserts.length ? Math.min(...upserts.map((u) => u.date)) : prev.oldest
@@ -338,7 +353,7 @@ export class GraphConnector implements MailConnector {
       attachments?: { id: string; name: string; contentType: string; size: number; isInline: boolean }[]
     }
     const m = await this.call<B>(
-      `/me/messages/${remoteId}?$select=body,ccRecipients,replyTo,internetMessageId,internetMessageHeaders&$expand=attachments($select=id,name,contentType,size,isInline)`
+      `${this.me}/messages/${remoteId}?$select=body,ccRecipients,replyTo,internetMessageId,internetMessageHeaders&$expand=attachments($select=id,name,contentType,size,isInline)`
     )
     // Signed or encrypted (S/MIME): Graph can't show those properly, so read the message as sent
     if ((m.attachments ?? []).some((a) => /pkcs7|^multipart\/signed/i.test(a.contentType ?? '') || /^smime\.p7[ms]$/i.test(a.name))) {
@@ -354,7 +369,7 @@ export class GraphConnector implements MailConnector {
     // Inline images (cid:) become data: URIs so the sandboxed viewer can show them
     if (html && /cid:/i.test(html)) {
       const inline = await this.call<{ value: { id: string; contentId?: string; contentType: string; contentBytes?: string }[] }>(
-        `/me/messages/${remoteId}/attachments?$filter=isInline eq true`
+        `${this.me}/messages/${remoteId}/attachments?$filter=isInline eq true`
       ).catch(() => ({ value: [] }))
       for (const a of inline.value) {
         if (!a.contentId || !a.contentBytes) continue
@@ -410,7 +425,7 @@ export class GraphConnector implements MailConnector {
       }
     }
     const m = await this.call<E>(
-      `/me/messages/${remoteId}?$select=meetingMessageType&$expand=microsoft.graph.eventMessage/event($select=id,iCalUId,subject,start,end,isAllDay,location,organizer,responseStatus,type,seriesMasterId)`,
+      `${this.me}/messages/${remoteId}?$select=meetingMessageType&$expand=microsoft.graph.eventMessage/event($select=id,iCalUId,subject,start,end,isAllDay,location,organizer,responseStatus,type,seriesMasterId)`,
       { headers: { Prefer: 'outlook.timezone="UTC"' } }
     )
     const e = m.event
@@ -442,7 +457,7 @@ export class GraphConnector implements MailConnector {
 
   /** The message as sent (MIME), opened if it's S/MIME */
   async fetchRaw(_folderId: string, remoteId: string): Promise<Buffer> {
-    const res = await this.request(`/me/messages/${remoteId}/$value`)
+    const res = await this.request(`${this.me}/messages/${remoteId}/$value`)
     return Buffer.from(await res.arrayBuffer())
   }
 
@@ -458,8 +473,8 @@ export class GraphConnector implements MailConnector {
       if (!a) throw new Error('Attachment not found')
       return { filename: a.filename ?? 'attachment', contentType: a.contentType, content: a.content }
     }
-    const meta = await this.call<{ name: string; contentType: string }>(`/me/messages/${remoteId}/attachments/${attachmentId}?$select=name,contentType`)
-    const res = await this.request(`/me/messages/${remoteId}/attachments/${attachmentId}/$value`)
+    const meta = await this.call<{ name: string; contentType: string }>(`${this.me}/messages/${remoteId}/attachments/${attachmentId}?$select=name,contentType`)
+    const res = await this.request(`${this.me}/messages/${remoteId}/attachments/${attachmentId}/$value`)
     return { filename: meta.name, contentType: meta.contentType, content: Buffer.from(await res.arrayBuffer()) }
   }
 
@@ -501,15 +516,15 @@ export class GraphConnector implements MailConnector {
     const patch: Record<string, unknown> = {}
     if (flags.read !== undefined) patch.isRead = flags.read
     if (flags.flagged !== undefined) patch.flag = { flagStatus: flags.flagged ? 'flagged' : 'notFlagged' }
-    await this.batch(remoteIds.map((id) => ({ method: 'PATCH', url: `/me/messages/${id}`, body: patch })))
+    await this.batch(remoteIds.map((id) => ({ method: 'PATCH', url: `${this.me}/messages/${id}`, body: patch })))
   }
 
   async move(_folderId: string, remoteIds: string[], toFolderId: string): Promise<void> {
-    await this.batch(remoteIds.map((id) => ({ method: 'POST', url: `/me/messages/${id}/move`, body: { destinationId: toFolderId } })))
+    await this.batch(remoteIds.map((id) => ({ method: 'POST', url: `${this.me}/messages/${id}/move`, body: { destinationId: toFolderId } })))
   }
 
   async remove(_folderId: string, remoteIds: string[]): Promise<void> {
-    await this.batch(remoteIds.map((id) => ({ method: 'DELETE', url: `/me/messages/${id}` })))
+    await this.batch(remoteIds.map((id) => ({ method: 'DELETE', url: `${this.me}/messages/${id}` })))
   }
 
   /** Where reportMessage works for this mailbox: '' (v1.0) or the beta endpoint; undefined until it has worked once */
@@ -522,11 +537,11 @@ export class GraphConnector implements MailConnector {
   async report(_folderId: string, remoteIds: string[], action: 'junk' | 'notJunk' | 'phish'): Promise<boolean> {
     // "Not junk" has a documented action of its own: back to the Inbox, and the sender off the blocked list
     if (action === 'notJunk') {
-      await Promise.all(remoteIds.map((id) => this.call(`/me/messages/${id}/markAsNotJunk`, { method: 'POST', body: JSON.stringify({ moveToInbox: true }) })))
+      await Promise.all(remoteIds.map((id) => this.call(`${this.me}/messages/${id}/markAsNotJunk`, { method: 'POST', body: JSON.stringify({ moveToInbox: true }) })))
       return true
     }
     const body = JSON.stringify({ isMessageMoveRequested: true, reportAction: action })
-    const send = (base: string, id: string) => this.call(`${base}/me/messages/${id}/reportMessage`, { method: 'POST', body })
+    const send = (base: string, id: string) => this.call(`${base}${this.me}/messages/${id}/reportMessage`, { method: 'POST', body })
     const missing = (e: unknown) => e instanceof GraphError && [400, 404, 405, 501].includes(e.status)
     let ids = remoteIds
     if (this.reportBase === undefined) {
@@ -552,13 +567,13 @@ export class GraphConnector implements MailConnector {
 
   /** Block this message's sender in Microsoft 365 itself (its blocked senders list, which works everywhere) and move it to Junk */
   async blockSender(_folderId: string, remoteId: string): Promise<void> {
-    await this.call(`/me/messages/${remoteId}/markAsJunk`, { method: 'POST', body: JSON.stringify({ moveToJunk: true }) })
+    await this.call(`${this.me}/messages/${remoteId}/markAsJunk`, { method: 'POST', body: JSON.stringify({ moveToJunk: true }) })
   }
 
   /** IDs of every message in a folder matching a filter, following all pages */
   private async allIds(folderId: string, filter?: string): Promise<string[]> {
     const ids: string[] = []
-    let url: string | undefined = `/me/mailFolders/${folderId}/messages?$select=id&$top=500${filter ? `&$filter=${encodeURIComponent(filter)}` : ''}`
+    let url: string | undefined = `${this.me}/mailFolders/${folderId}/messages?$select=id&$top=500${filter ? `&$filter=${encodeURIComponent(filter)}` : ''}`
     while (url) {
       const page: { value: { id: string }[]; '@odata.nextLink'?: string } = await this.call(url)
       ids.push(...page.value.map((m) => m.id))
@@ -592,7 +607,7 @@ export class GraphConnector implements MailConnector {
     // Graph has no size field: the message's size is the MAPI property PR_MESSAGE_SIZE (0x0E08), asked for only when needed
     const size = withSize ? `&$expand=singleValueExtendedProperties($filter=id eq 'Integer 0x0E08')` : ''
     const out: RuleCandidate[] = []
-    let url: string | undefined = `/me/mailFolders/${folderId}/messages?$select=${select}&$top=${withBody ? 50 : 200}${size}`
+    let url: string | undefined = `${this.me}/mailFolders/${folderId}/messages?$select=${select}&$top=${withBody ? 50 : 200}${size}`
     while (url) {
       const page: { value: G[]; '@odata.nextLink'?: string } = await this.call(url, withBody ? { headers: { Prefer: 'outlook.body-content-type="text"' } } : {})
       for (const m of page.value)
@@ -624,11 +639,11 @@ export class GraphConnector implements MailConnector {
     extra: { copy?: { ids: string[]; to: string }; patch?: { id: string; body: Record<string, unknown> }[] } = {}
   ): Promise<void> {
     const copy = extra.copy
-    if (copy?.ids.length) await this.batch(copy.ids.map((id) => ({ method: 'POST', url: `/me/messages/${id}/copy`, body: { destinationId: copy.to } })))
+    if (copy?.ids.length) await this.batch(copy.ids.map((id) => ({ method: 'POST', url: `${this.me}/messages/${id}/copy`, body: { destinationId: copy.to } })))
     const patches = new Map<string, Record<string, unknown>>()
     for (const id of ids.read) patches.set(id, { isRead: true })
     for (const p of extra.patch ?? []) patches.set(p.id, { ...patches.get(p.id), ...p.body })
-    if (patches.size) await this.batch([...patches].map(([id, body]) => ({ method: 'PATCH', url: `/me/messages/${id}`, body })))
+    if (patches.size) await this.batch([...patches].map(([id, body]) => ({ method: 'PATCH', url: `${this.me}/messages/${id}`, body })))
     if (toFolderId && ids.move.length) await this.move('', ids.move, toFolderId)
   }
 
@@ -638,28 +653,28 @@ export class GraphConnector implements MailConnector {
 
   async emptyFolder(folderId: string): Promise<void> {
     // permanentDelete skips Recoverable Items, so an emptied Deleted Items really is empty
-    await this.batch((await this.allIds(folderId)).map((id) => ({ method: 'POST', url: `/me/messages/${id}/permanentDelete` })))
+    await this.batch((await this.allIds(folderId)).map((id) => ({ method: 'POST', url: `${this.me}/messages/${id}/permanentDelete` })))
   }
 
   async createFolder(parentId: string | null, name: string): Promise<void> {
     const n = name.trim()
     if (!n) throw new Error('Give the folder a name.')
-    await this.call(parentId ? `/me/mailFolders/${parentId}/childFolders` : '/me/mailFolders', { method: 'POST', body: JSON.stringify({ displayName: n }) })
+    await this.call(parentId ? `${this.me}/mailFolders/${parentId}/childFolders` : `${this.me}/mailFolders`, { method: 'POST', body: JSON.stringify({ displayName: n }) })
   }
 
   async renameFolder(folderId: string, name: string): Promise<void> {
     const n = name.trim()
     if (!n) throw new Error('Give the folder a name.')
-    await this.call(`/me/mailFolders/${folderId}`, { method: 'PATCH', body: JSON.stringify({ displayName: n }) })
+    await this.call(`${this.me}/mailFolders/${folderId}`, { method: 'PATCH', body: JSON.stringify({ displayName: n }) })
   }
 
   async moveFolder(folderId: string, parentId: string | null): Promise<void> {
-    await this.call(`/me/mailFolders/${folderId}/move`, { method: 'POST', body: JSON.stringify({ destinationId: parentId ?? 'msgfolderroot' }) })
+    await this.call(`${this.me}/mailFolders/${folderId}/move`, { method: 'POST', body: JSON.stringify({ destinationId: parentId ?? 'msgfolderroot' }) })
   }
 
   async deleteFolder(folderId: string): Promise<void> {
     // Like the web client: the folder goes to Deleted Items with its contents
-    await this.call(`/me/mailFolders/${folderId}`, { method: 'DELETE' })
+    await this.call(`${this.me}/mailFolders/${folderId}`, { method: 'DELETE' })
   }
 
   /** Create a message in Drafts from MIME, uploading big attachments separately. Returns its ID. */
@@ -667,7 +682,7 @@ export class GraphConnector implements MailConnector {
     const total = message.attachments.reduce((n, a) => n + a.content.length, 0)
     const small = total < MAX_INLINE_MIME
     const mime = small ? await message.mime() : await message.mimeWithoutAttachments()
-    const created = await this.call<{ id: string }>('/me/messages', {
+    const created = await this.call<{ id: string }>(`${this.out}/messages`, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain' },
       body: mime.toString('base64')
@@ -678,13 +693,13 @@ export class GraphConnector implements MailConnector {
 
   private async upload(messageId: string, a: AttachmentData): Promise<void> {
     if (a.content.length <= MAX_SIMPLE_ATTACHMENT) {
-      await this.call(`/me/messages/${messageId}/attachments`, {
+      await this.call(`${this.out}/messages/${messageId}/attachments`, {
         method: 'POST',
         body: JSON.stringify({ '@odata.type': '#microsoft.graph.fileAttachment', name: a.filename, contentType: a.contentType, contentBytes: a.content.toString('base64') })
       })
       return
     }
-    const session = await this.call<{ uploadUrl: string }>(`/me/messages/${messageId}/attachments/createUploadSession`, {
+    const session = await this.call<{ uploadUrl: string }>(`${this.out}/messages/${messageId}/attachments/createUploadSession`, {
       method: 'POST',
       body: JSON.stringify({ AttachmentItem: { attachmentType: 'file', name: a.filename, size: a.content.length, contentType: a.contentType } })
     })
@@ -706,7 +721,7 @@ export class GraphConnector implements MailConnector {
       const mime = await message.mime()
       if (mime.length > MAX_INLINE_MIME)
         throw new Error('Signed or encrypted messages can be up to about 3 MB with Microsoft 365. Make the attachments smaller, or send without signing or encryption.')
-      await this.call('/me/sendMail', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: mime.toString('base64') })
+      await this.call(`${this.out}/sendMail`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: mime.toString('base64') })
       return
     }
     const total = message.attachments.reduce((n, a) => n + a.content.length, 0)
@@ -715,17 +730,17 @@ export class GraphConnector implements MailConnector {
       // Set as the message's own properties, which Exchange always honours (MIME headers it may not)
       const id = await this.createFromMime(message)
       const patch = { ...(important ? { importance: 'high' } : {}), isReadReceiptRequested: readReceipt, isDeliveryReceiptRequested: deliveryReceipt }
-      await this.call(`/me/messages/${id}`, { method: 'PATCH', body: JSON.stringify(patch) })
-      await this.call(`/me/messages/${id}/send`, { method: 'POST' })
+      await this.call(`${this.out}/messages/${id}`, { method: 'PATCH', body: JSON.stringify(patch) })
+      await this.call(`${this.out}/messages/${id}/send`, { method: 'POST' })
       return
     }
     if (total < MAX_INLINE_MIME) {
       // One request; Exchange files the copy in Sent Items itself
-      await this.call('/me/sendMail', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: (await message.mime()).toString('base64') })
+      await this.call(`${this.out}/sendMail`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: (await message.mime()).toString('base64') })
       return
     }
     const id = await this.createFromMime(message)
-    await this.call(`/me/messages/${id}/send`, { method: 'POST' })
+    await this.call(`${this.out}/messages/${id}/send`, { method: 'POST' })
   }
 
   async saveDraft(message: CompiledMessage, draftsFolderId: string | null, replaces: { folderId: string; remoteId: string } | null) {

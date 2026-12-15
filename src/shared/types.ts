@@ -75,6 +75,25 @@ export interface Account {
    * "teams-work.desktop". Absent: the Teams app when it's installed, otherwise the browser.
    */
   teamsApp?: string
+  /**
+   * Microsoft 365: a shared or delegated mailbox (its address is `email`), opened with the sign-in of the account
+   * with this id. It has no password or sign-in of its own, and no calendar, rules or automatic replies here.
+   */
+  sharedVia?: string
+  /** A shared mailbox's mail goes out as the mailbox itself ('as', the default), or from you on its behalf */
+  sendAs?: 'as' | 'behalf'
+}
+
+/** A muted conversation, for Settings → Manage */
+export interface MutedConversation {
+  accountId: string
+  threadId: string
+  /** When it was muted */
+  at: number
+  /** Its newest message here, if any is still on this computer */
+  subject: string
+  from: string
+  key: string | null
 }
 
 /** A Teams app on this computer that meeting links can open in (Linux: one per launcher) */
@@ -340,6 +359,8 @@ export interface Outgoing {
 export interface Contact {
   name: string
   address: string
+  /** Found in the company address book, not in mail on this computer */
+  directory?: boolean
 }
 
 export type ReadingPane = 'right' | 'bottom' | 'off'
@@ -385,6 +406,17 @@ export interface Settings {
   savedSearches: SavedSearch[]
   /** Seconds to change your mind after Send (the message waits in the Outbox); 0 sends at once */
   undoSendSeconds: number
+  /** Look people up in the company address book (Microsoft 365) while addressing mail */
+  directoryLookup: boolean
+  /** Ask before sending a mail that mentions an attachment but has none */
+  attachmentCheck: boolean
+  /** Seconds the Undo bar stays after a delete, move or archive (the server is told a second later) */
+  undoSeconds: number
+  /** The hours "Tomorrow morning" and "This afternoon" mean, for Snooze, Follow up and Send later */
+  remindMorning: number
+  remindAfternoon: number
+  /** Which updates to get: releases only, or try new versions first (betas) */
+  updateChannel: 'stable' | 'beta'
   /** Write new mail, replies and forwards in a window of their own instead of in the main window */
   composeInWindow: boolean
   /** Typed smileys such as :-) become emoji (🙂) as you write */

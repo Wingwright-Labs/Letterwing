@@ -114,9 +114,11 @@ jobs:
           ls -la dist
           # Checksums of every file: the in-app updater checks a downloaded package against these before opening it
           (cd dist && sha512sum -- * > SHA512SUMS.txt)
+          # A version with a dash (v0.1.57-beta.1) is a beta: a pre-release, offered only to "Get beta versions"
+          case "$GITHUB_REF_NAME" in *-*) PRE=--prerelease ;; *) PRE= ;; esac
           gh release create "$GITHUB_REF_NAME" dist/* \
             --repo "$GITHUB_REPOSITORY" \
-            --draft \
+            --draft $PRE \
             --verify-tag \
             --title "${GITHUB_REF_NAME#v}" \
             --notes "Letterwing ${GITHUB_REF_NAME#v}"

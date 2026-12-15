@@ -45,3 +45,25 @@ export function expectedSum(listing: string, name: string): string | null {
   }
   return null
 }
+
+/** Whether version a is newer than b: 0.1.57 > 0.1.57-beta.2 > 0.1.57-beta.1 > 0.1.56 */
+export function isNewer(a: string, b: string): boolean {
+  const [ma, pa = ''] = a.split(/-(.*)/s)
+  const [mb, pb = ''] = b.split(/-(.*)/s)
+  const na = ma.split('.').map((n) => parseInt(n, 10) || 0)
+  const nb = mb.split('.').map((n) => parseInt(n, 10) || 0)
+  for (let i = 0; i < 3; i++) if ((na[i] ?? 0) !== (nb[i] ?? 0)) return (na[i] ?? 0) > (nb[i] ?? 0)
+  // Same version: the release is newer than its betas, and beta.10 newer than beta.9
+  if (!pa || !pb) return !pa && !!pb
+  const xa = pa.split('.')
+  const xb = pb.split('.')
+  for (let i = 0; i < Math.max(xa.length, xb.length); i++) {
+    if (xa[i] === undefined || xb[i] === undefined) return xb[i] === undefined
+    if (xa[i] === xb[i]) continue
+    const da = /^\d+$/.test(xa[i])
+    const db = /^\d+$/.test(xb[i])
+    if (da && db) return Number(xa[i]) > Number(xb[i])
+    return da === db ? xa[i] > xb[i] : !da
+  }
+  return false
+}

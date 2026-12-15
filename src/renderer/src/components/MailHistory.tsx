@@ -118,7 +118,7 @@ function Line({ e, accounts, showSubject = true }: { e: ActivityEntry; accounts:
   )
 }
 
-/** Settings → Mail history: what happened to mail, and which rules did the most */
+/** The Mail history view (History, next to Mail and Calendar): what happened to mail, and which rules did the most */
 export function MailHistory({ settings, accounts, onChange }: { settings: Settings; accounts: Account[]; onChange(p: Partial<Settings>): void }) {
   const byId = Object.fromEntries(accounts.map((a) => [a.id, a]))
   const [days, setDays] = useState(7)

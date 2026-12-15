@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.1.56
+
+**New**
+- **Shared and delegated mailboxes (Microsoft 365):** Settings → Accounts → *Open a shared mailbox* on a Microsoft 365 account.
+  - The mailbox gets its own place in the folder list, with its own folders, sync, notifications and signatures.
+  - **Sending:** mail goes out either as the mailbox itself (*Send as*, with the copy in the mailbox's Sent Items) or from you *on its behalf* (with the copy in your own Sent Items). You can change this later under the mailbox in Accounts.
+  - **Permissions:** Letterwing asks Microsoft for the shared-mailbox permissions the first time, in your browser. Your Microsoft 365 admin still has to give you access to the mailbox, and Send As or Send on Behalf to send from it.
+  - **Not included:** a shared mailbox's calendar, rules and automatic replies aren't opened here.
+- **Company address book:** when you type in To, Cc or Bcc, people in your organisation's Microsoft 365 directory now show below the people you've written to, marked *Company*.
+  - The first time, Letterwing offers to ask Microsoft for permission to read the directory.
+  - You can turn it off in Settings → Writing.
+- **Flight log, received mail:** the Flight log now counts mail received as well as mail sent: the total, this month, the busiest day and the last 30 days.
+  - It shows all mail, or one mailbox at a time.
+  - Each message is counted once, even when it moves to another folder or syncs again. Junk and Deleted are left out.
+  - The counts stay on this computer and start from this version.
+- **Beta versions:** Settings → About → *Get beta versions* offers new versions before they reach everyone.
+- **New settings:**
+  - **Writing:** turn off the *Send without an attachment?* question.
+  - **General:** how long the Undo bar stays after a delete, move or archive (4 to 30 seconds).
+  - **Reading:** what time *Tomorrow morning* and *This afternoon* mean in Snooze, Follow up and Send later.
+- **Settings → Manage:** templates, saved searches, hidden folders and muted conversations, in one place, to rename, remove, show again or unmute.
+- **Reset and export:**
+  - Each section of Settings has *Reset this section to defaults*. Lists you made, such as blocked senders, and mail encryption are never reset.
+  - Settings → General → *Export settings* saves every setting, and each mailbox's name, badge, colour and signatures, to a file. Passwords and sign-in tokens are never in it.
+  - *Import settings* reads that file back on another computer, matching mailboxes by address. Nothing changes until you click Save.
+
+**Changed**
+- **Settings is rearranged:**
+  - A new **General** section has *When I close the window*, *Start with the computer*, *Mail links* and *Undo*.
+  - A new **About** section has the version, Updates and Diagnostics.
+  - **Little surprises** and the Flight log have their own section. One switch covers them all, and the separate switches are folded under it.
+  - Settings opens on General.
+- **Mail history** is now its own view: the 🕘 History tab next to Mail and Calendar.
+- **Accounts:** signatures, the S/MIME certificate and the Teams setting now show under each account. *Edit* is only for the name, badge and colour.
+
 ## 0.1.55
 
 **New**

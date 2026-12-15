@@ -3,7 +3,8 @@ import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSyn
 import { join } from 'node:path'
 import { PRESETS } from '@shared/keys'
 import type { Account, Settings } from '@shared/types'
-import { emptySentLog, type SentLog } from '@shared/surprises'
+import { DEFAULT_SETTINGS } from '@shared/defaults'
+import { emptySentLog, emptyTally, type SentLog, type Tally } from '@shared/surprises'
 
 const dir = (): string => {
   const d = app.getPath('userData')
@@ -26,68 +27,6 @@ function writeJson(file: string, value: unknown): void {
   renameSync(path + '.tmp', path)
 }
 
-export const DEFAULT_SETTINGS: Settings = {
-  readingPane: 'right',
-  theme: 'system',
-  layout: 'auto',
-  blockedSenders: [],
-  mailColors: 'theme',
-  appFont: '',
-  mailFont: '',
-  mailFontSize: 11,
-  density: 'comfortable',
-  themeVars: {},
-  themeVarsLight: {},
-  loadRemoteImages: false,
-  conversations: true,
-  markRead: 'leave',
-  markReadAfter: 5,
-  undoSendSeconds: 5,
-  composeInWindow: false,
-  autoEmoji: true,
-  surprises: { on: true, off: [] },
-  templates: [],
-  savedSearches: [],
-  keepMail: '3m',
-  offlineDays: 30,
-  encryptMail: false,
-  threadView: 'conversation',
-  icsSubscriptions: [],
-  hiddenCalendars: [],
-  calendarColors: {},
-  calendarColorBy: 'calendar',
-  calendarScope: 'all',
-  folderPrefs: {},
-  calendarView: 'workweek',
-  workDayStart: 8,
-  workDayEnd: 17,
-  reminderMinutes: 15,
-  autoUpdate: true,
-  closeToTray: true,
-  closeAction: 'tray',
-  startAtLogin: 'off',
-  zoom: 100,
-  readingTextSize: 100,
-  unreadBadge: true,
-  notifications: true,
-  autoHide: { on: true, seconds: 0 },
-  quietCalendars: [],
-  ruleAlerts: [],
-  historyDays: 90,
-  saveMailFolder: '',
-  saveMailStart: 'chosen',
-  sounds: { newMail: 'system', reminder: 'system', sent: 'none' },
-  senderSounds: [],
-  soundVolume: 70,
-  quietHours: { on: false, start: 22, end: 7 },
-  soundWhenFocused: true,
-  keymapPreset: 'classic',
-  keybindings: {},
-  syncInterval: 5,
-  microsoftClientId: '',
-  googleClientId: '',
-  googleClientSecret: ''
-}
 
 const clampPercent = (v: unknown, min: number, max: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : 100)
 
@@ -137,6 +76,8 @@ export function surpriseState(): SentLog {
   const s = readJson<Partial<SentLog>>('surprises.json', {})
   const base = emptySentLog(new Date())
   const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, number>) : {})
+  // Received mail is counted from the first time this version reads the log: remember that day
+  if (typeof s.receivedSince !== 'string' && typeof s.sent === 'number') writeJson('surprises.json', { ...s, receivedSince: base.receivedSince })
   return {
     sent: typeof s.sent === 'number' ? s.sent : 0,
     milestones: Array.isArray(s.milestones) ? s.milestones : [],
@@ -145,8 +86,17 @@ export function surpriseState(): SentLog {
     busiest: s.busiest && typeof s.busiest.n === 'number' ? s.busiest : null,
     longest: typeof s.longest === 'number' ? s.longest : 0,
     since: typeof s.since === 'string' ? s.since : base.since,
-    yearShown: typeof s.yearShown === 'number' ? s.yearShown : 0
+    yearShown: typeof s.yearShown === 'number' ? s.yearShown : 0,
+    received: tally(s.received),
+    receivedSince: typeof s.receivedSince === 'string' ? s.receivedSince : base.receivedSince,
+    boxes: Object.fromEntries(Object.entries(s.boxes && typeof s.boxes === 'object' ? s.boxes : {}).map(([id, b]) => [id, { sent: tally(b?.sent), received: tally(b?.received) }]))
   }
+}
+
+function tally(v: Partial<Tally> | undefined): Tally {
+  const obj = (x: unknown) => (x && typeof x === 'object' && !Array.isArray(x) ? (x as Record<string, number>) : {})
+  if (!v || typeof v !== 'object') return emptyTally()
+  return { n: typeof v.n === 'number' ? v.n : 0, days: obj(v.days), months: obj(v.months), busiest: v.busiest && typeof v.busiest.n === 'number' ? v.busiest : null }
 }
 
 export function saveSurpriseState(s: SentLog): void {
@@ -224,3 +174,5 @@ export function setSecret(accountId: string, value: string | null): void {
 export function dataDir(): string {
   return dir()
 }
+
+export { DEFAULT_SETTINGS }

@@ -90,7 +90,19 @@ On the releases page, open the draft and *Edit*:
 - Install it yourself first if you can (see below), then click **Publish release**.
 
 Publishing makes it the *Latest* release: every copy of Letterwing offers it within a few hours (or straight away
-with Settings → General → *Check for updates*). Delete any drafts it replaces.
+with Settings → About → *Check for updates*). Delete any drafts it replaces.
+
+## A beta first (optional)
+
+To let people try a version before everyone gets it, release it as a beta: the same steps, with a version
+like `0.1.57-beta.1` (then `-beta.2`, and so on).
+
+- **Changelog:** the heading is `## 0.1.57-beta.1`.
+- **Tag:** `v0.1.57-beta.1`. The build marks a tag with a dash as a *pre-release* draft.
+- **Publish:** publish it as a pre-release; don't tick *Set as the latest release*. Only copies with Settings →
+  About → *Get beta versions* on are offered it.
+- **The release itself:** when the beta has done its job, release `0.1.57` as usual. Everyone gets it, and copies
+  on the beta move to it too (a release is newer than its betas).
 
 ## Installing a build to try it
 

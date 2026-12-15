@@ -32,7 +32,8 @@ export function graph(account: Account): GraphConnector {
 }
 
 function supported(account: Account): boolean {
-  return account.kind === 'microsoft'
+  // A shared mailbox's rules need its own mailbox-settings permission, which Microsoft doesn't give delegates
+  return account.kind === 'microsoft' && !account.sharedVia
 }
 
 /**

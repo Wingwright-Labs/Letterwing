@@ -166,7 +166,7 @@ export function afterSent(message: Outgoing): void {
   const s = store.getSettings()
   if (message.flutter && surpriseOn(s, 'flutter') && !inQuietHours(s, new Date())) playSound('tone:flutter', s.soundVolume)
   else sounds.playFor('sent', message.accountId, playSound)
-  const { state, reached } = countSent(store.surpriseState(), new Date())
+  const { state, reached } = countSent(store.surpriseState(), new Date(), message.accountId)
   store.saveSurpriseState(state)
   if (reached && surpriseOn(s, 'milestones')) send('surprise:milestone', { n: reached })
 }

@@ -35,6 +35,8 @@ export function connectorFor(account: Account): CalendarConnector | null {
   const hit = connectors.get(account.id)
   if (hit) return hit
   let c: CalendarConnector | null = null
+  // A shared mailbox's calendar isn't opened here: the account it was opened with has its own
+  if (account.sharedVia) return null
   if (account.kind === 'microsoft') c = new GraphCalendar(account, sync.connector(account) as GraphConnector)
   else if (account.kind === 'google')
     c = new CalDavCalendar(account, 'https://apidata.googleusercontent.com/caldav/v2/', async () => ({ Authorization: `Bearer ${await accessToken(account)}` }))

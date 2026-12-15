@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { Account } from '@shared/types'
 import { oauthClients } from './signin'
-import { getSecret, setSecret } from './store'
+import { getAccounts, getSecret, setSecret } from './store'
 import { log } from './log'
 
 /**
@@ -34,6 +34,8 @@ export interface TokenSet {
  * so an organisation that hasn't approved them can still use mail and calendar; the feature asks when first used.
  */
 export const MICROSOFT_RULES_SCOPES = ['MailboxSettings.ReadWrite']
+/** Opening shared and delegated mailboxes, and sending from them (asked for only when one is added) */
+export const MICROSOFT_SHARED_SCOPES = ['Mail.ReadWrite.Shared', 'Mail.Send.Shared']
 
 /** The organisation (or the user) hasn't approved a permission a feature needs */
 export class NeedsApprovalError extends Error {}
@@ -225,6 +227,12 @@ const scoped = new Map<string, { token: string; expiresAt: number }>()
  * otherwise a NeedsApprovalError.
  */
 export async function accessToken(account: Account, extraScopes: string[] = []): Promise<string> {
+  // A shared mailbox uses the sign-in of the account it was opened with, with the shared-mailbox permissions
+  if (account.sharedVia) {
+    const owner = getAccounts().find((a) => a.id === account.sharedVia)
+    if (!owner) throw new NeedsSignInError('the account it was opened with was removed')
+    return accessToken(owner, [...new Set([...MICROSOFT_SHARED_SCOPES, ...extraScopes])])
+  }
   const raw = getSecret(account.id, account.name)
   if (!raw) throw new NeedsSignInError('no saved sign-in')
   const tokens = JSON.parse(raw) as TokenSet
@@ -274,8 +282,8 @@ async function post(url: string, body: URLSearchParams): Promise<Response> {
  * Sign an existing account in again (its saved sign-in stopped working). Checks the browser sign-in is the
  * same mailbox before replacing anything, so picking the wrong account can't mix two mailboxes.
  */
-export async function signInAgain(account: Account): Promise<void> {
-  const fresh = await signIn(account)
+export async function signInAgain(account: Account, extraScopes: string[] = []): Promise<void> {
+  const fresh = await signIn(account, extraScopes)
   const who = await signedInAs(account, fresh.accessToken)
   const email = account.email.toLowerCase()
   if (who.length && !who.includes(email)) {

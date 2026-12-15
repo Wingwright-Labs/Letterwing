@@ -167,9 +167,14 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
   const flutterOn = useRef(false)
   const thanksOn = useRef(false)
   const sendButton = useRef<HTMLButtonElement>(null)
+  // Settings → Writing: the attachment check; the hours of the quick times
+  const attachmentCheck = useRef(true)
+  const quickHours = useRef({ morning: 8, afternoon: 17 })
   useEffect(() => {
     void api.getSettings().then((s) => {
       setTemplateCount(s.templates.length)
+      attachmentCheck.current = s.attachmentCheck !== false
+      quickHours.current = { morning: s.remindMorning ?? 8, afternoon: s.remindAfternoon ?? 17 }
       autoEmojiOn.current = s.autoEmoji !== false
       setAboutOn(surpriseOn(s, 'about'))
       flutterOn.current = surpriseOn(s, 'flutter')
@@ -232,6 +237,7 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
     }
     if (!msg.subject.trim() && !confirm('Send this message without a subject?')) return
     if (
+      attachmentCheck.current &&
       !msg.attachments.length &&
       mentionsAttachment(ownWords()) &&
       !(await api.confirm({ message: 'Send without an attachment?', detail: 'Your message mentions an attachment, but nothing is attached.', ok: 'Send anyway' }))
@@ -345,7 +351,7 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
             title="Send later"
             aria-label="Send later"
             onClick={async () => {
-              const choices = sendLaterChoices()
+              const choices = sendLaterChoices(new Date(), quickHours.current)
               const pick = await api.showMenu([
                 { id: 'head', label: 'Send later', enabled: false },
                 ...choices.map((c) => ({ id: c.id, label: c.label })),
@@ -664,36 +670,62 @@ export function parseAddresses(text: string): Address[] {
     })
 }
 
+/** Accounts whose company address book Letterwing offered to open this session (asked once, not on every key) */
+const offeredDirectory = new Set<string>()
+
 export function RecipientField({ label, value, onChange, extra }: { label: string; value: Address[]; onChange(v: Address[]): void; extra?: React.ReactNode }) {
   const [text, setText] = useState('')
-  const [suggestions, setSuggestions] = useState<Contact[]>([])
+  const [local, setLocal] = useState<Contact[]>([])
+  // The company address book (Microsoft 365): after a pause in typing, below the people from your own mail
+  const [company, setCompany] = useState<Contact[]>([])
+  const [approve, setApprove] = useState<string | null>(null)
+  const [round, setRound] = useState(0)
   const [active, setActive] = useState(0)
+  const taken = (c: Contact) => value.some((v) => v.address.toLowerCase() === c.address)
+  const suggestions = text.trim().length < 2 ? [] : [...local, ...company.filter((c) => !local.some((l) => l.address === c.address))].filter((c) => !taken(c))
 
   useEffect(() => {
     const t = text.trim()
     if (t.length < 2) {
-      setSuggestions([])
+      setLocal([])
+      setCompany([])
+      setApprove(null)
       return
     }
     let live = true
     const h = window.setTimeout(() => {
       api.suggestContacts(t).then((s) => {
         if (!live) return
-        setSuggestions(s.filter((c) => !value.some((v) => v.address.toLowerCase() === c.address)))
+        setLocal(s)
         setActive(0)
       })
     }, 120)
+    const d =
+      t.length >= 3 && !t.includes(',')
+        ? window.setTimeout(() => {
+            api.searchDirectory(t).then(
+              (r) => {
+                if (!live) return
+                setCompany(r.found)
+                setApprove(r.needsApproval.find((id) => !offeredDirectory.has(id)) ?? null)
+              },
+              () => live && setCompany([])
+            )
+          }, 350)
+        : 0
     return () => {
       live = false
       window.clearTimeout(h)
+      window.clearTimeout(d)
     }
-  }, [text])
+  }, [text, round])
 
   const commit = (list: Address[]) => {
     const fresh = list.filter((a) => a.address && !value.some((v) => v.address.toLowerCase() === a.address.toLowerCase()))
     if (fresh.length) onChange([...value, ...fresh])
     setText('')
-    setSuggestions([])
+    setLocal([])
+    setCompany([])
   }
 
   return (
@@ -743,14 +775,15 @@ export function RecipientField({ label, value, onChange, extra }: { label: strin
             } else if (e.key === 'Backspace' && !text && value.length) onChange(value.slice(0, -1))
             else if (e.key === 'Escape' && suggestions.length) {
               e.stopPropagation()
-              setSuggestions([])
+              setLocal([])
+              setCompany([])
             }
           }}
           onBlur={() => text.trim() && commit(parseAddresses(text))}
         />
       </div>
       {extra}
-      {suggestions.length > 0 && (
+      {(suggestions.length > 0 || approve) && (
         <div className="suggestions" role="listbox" id={`suggest-${label}`}>
           {suggestions.map((c, i) => (
             <div
@@ -758,15 +791,33 @@ export function RecipientField({ label, value, onChange, extra }: { label: strin
               id={`suggest-${label}-${i}`}
               role="option"
               aria-selected={i === active}
-              className={`suggestion ${i === active ? 'active' : ''}`}
+              className={`suggestion ${i === active ? 'active' : ''} ${c.directory ? 'from-directory' : ''}`}
+              title={c.directory ? 'From your company address book' : undefined}
               onMouseDown={(e) => {
                 e.preventDefault()
                 commit([c])
               }}
             >
               {whoFull(c)}
+              {c.directory && <span className="suggestion-tag">Company</span>}
             </div>
           ))}
+          {approve && (
+            <div
+              className="suggestion suggestion-approve"
+              onMouseDown={(e) => {
+                e.preventDefault()
+                offeredDirectory.add(approve)
+                setApprove(null)
+                void api.allowDirectory(approve).then(
+                  () => setRound((n) => n + 1),
+                  () => {}
+                )
+              }}
+            >
+              🏢 Search your company's address book too… <small className="hint">(asks Microsoft once, in your browser)</small>
+            </div>
+          )}
         </div>
       )}
     </div>

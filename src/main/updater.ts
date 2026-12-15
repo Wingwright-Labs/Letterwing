@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { UpdateStatus } from '@shared/types'
-import { assetName, expectedSum, installCommand, type InstallKind } from './updateAsset'
+import { assetName, expectedSum, installCommand, isNewer, type InstallKind } from './updateAsset'
 import { log } from './log'
 
 /**
@@ -32,6 +32,8 @@ let status: UpdateStatus
 let emit: (s: UpdateStatus) => void = () => {}
 let assetUrl: string | null = null
 let installKind: InstallKind | null = null
+/** Settings → About → Get beta versions: new versions before they reach everyone (GitHub pre-releases) */
+let beta: () => boolean = () => false
 
 /** How this copy was installed, for picking the right download. */
 function detectInstallKind(): InstallKind | null {
@@ -65,8 +67,9 @@ function isNoRelease(message: string): boolean {
   return /404|Unable to find latest version|No published versions|Cannot find latest/i.test(message)
 }
 
-export function initUpdater(onStatus: (s: UpdateStatus) => void, enabled: () => boolean): void {
+export function initUpdater(onStatus: (s: UpdateStatus) => void, enabled: () => boolean, betas: () => boolean = () => false): void {
   emit = onStatus
+  beta = betas
   status = { currentVersion: app.getVersion(), mode: detectMode(), state: 'idle' }
   if (status.mode === 'disabled') return
   installKind = status.mode === 'notify' ? detectInstallKind() : null
@@ -99,6 +102,8 @@ export async function checkForUpdates(): Promise<UpdateStatus> {
 
   if (status.mode === 'auto') {
     try {
+      // Pre-releases too, for the beta channel. Back on releases only, a beta stays until a release is newer.
+      autoUpdater.allowPrerelease = beta()
       await autoUpdater.checkForUpdates()
     } catch (e) {
       const message = (e as Error).message
@@ -110,21 +115,7 @@ export async function checkForUpdates(): Promise<UpdateStatus> {
 
   set({ state: 'checking', error: undefined })
   try {
-    // github.com/<repo>/releases/latest redirects to /releases/tag/<tag> of the latest published
-    // release. Follow other redirects on the way (a renamed repo redirects to its new name).
-    let url = `https://github.com/${REPO}/releases/latest`
-    let tag: string | undefined
-    for (let hop = 0; hop < 5 && !tag; hop++) {
-      const res = await fetch(url, { method: 'HEAD', redirect: 'manual' })
-      const location = res.headers.get('location')
-      if (res.status < 300 || res.status >= 400 || !location) {
-        if (res.status >= 400) throw new Error(`GitHub returned ${res.status}`)
-        break
-      }
-      tag = /\/releases\/tag\/([^/?#]+)/.exec(location)?.[1]
-      if (!tag && !/\/releases\/latest$/.test(new URL(location, url).pathname)) break // e.g. /releases: nothing published
-      url = new URL(location, url).toString()
-    }
+    const tag = beta() ? await newestTag() : await latestTag()
     if (!tag) {
       set({ state: 'up-to-date', lastChecked: Date.now() })
       return status
@@ -147,6 +138,33 @@ export async function checkForUpdates(): Promise<UpdateStatus> {
     set({ state: 'error', error: (e as Error).message })
   }
   return status
+}
+
+/** The newest published release, pre-releases included: the first entry of the releases feed (drafts aren't in it) */
+async function newestTag(): Promise<string | undefined> {
+  const res = await fetch(`https://github.com/${REPO}/releases.atom`)
+  if (!res.ok) throw new Error(`GitHub returned ${res.status}`)
+  return /\/releases\/tag\/([^"/?#]+)"/.exec(await res.text())?.[1]
+}
+
+/** The latest release (never a pre-release) */
+async function latestTag(): Promise<string | undefined> {
+  // github.com/<repo>/releases/latest redirects to /releases/tag/<tag> of the latest published
+  // release. Follow other redirects on the way (a renamed repo redirects to its new name).
+  let url = `https://github.com/${REPO}/releases/latest`
+  let tag: string | undefined
+  for (let hop = 0; hop < 5 && !tag; hop++) {
+    const res = await fetch(url, { method: 'HEAD', redirect: 'manual' })
+    const location = res.headers.get('location')
+    if (res.status < 300 || res.status >= 400 || !location) {
+      if (res.status >= 400) throw new Error(`GitHub returned ${res.status}`)
+      break
+    }
+    tag = /\/releases\/tag\/([^/?#]+)/.exec(location)?.[1]
+    if (!tag && !/\/releases\/latest$/.test(new URL(location, url).pathname)) break // e.g. /releases: nothing published
+    url = new URL(location, url).toString()
+  }
+  return tag
 }
 
 /** The Downloads folder. Without an xdg-user-dirs entry Electron reports the home folder itself. */
@@ -233,13 +251,4 @@ export function showUpdateFile(): void {
 
 export function openReleasePage(): void {
   if (status.releaseUrl) shell.openExternal(status.releaseUrl)
-}
-
-function isNewer(a: string, b: string): boolean {
-  const pa = a.split(/[.-]/).map((n) => parseInt(n, 10) || 0)
-  const pb = b.split(/[.-]/).map((n) => parseInt(n, 10) || 0)
-  for (let i = 0; i < 3; i++) {
-    if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) > (pb[i] ?? 0)
-  }
-  return false
 }

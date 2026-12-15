@@ -3,7 +3,7 @@ import type { Account, CalendarEvent, CalendarInfo, CalendarView as View, EventI
 import { api, on } from '../../api'
 import { colourMenu } from '../../menus'
 import { ColorDialog } from '../ColorDialog'
-import { SUB_COLOURS } from '../SettingsDialog'
+import { SUB_COLOURS } from '../settings/CalendarSection'
 import { addDays, addMonths, rangeLabel, sameDay, startOfDay, startOfMonth, startOfWeek, step, viewDays } from './dates'
 import { EventEditor } from './EventEditor'
 import { EventPanel } from './EventPanel'

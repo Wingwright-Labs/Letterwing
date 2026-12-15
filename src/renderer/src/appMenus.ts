@@ -128,7 +128,7 @@ export function appMenus(ctx: MenuContext) {
     const inTrash = rows.some((r) => roleOf(r) === 'trash')
     const sameFolder = rows.every((r) => r.folderId === rows[0].folderId) ? rows[0].folderId : null
 
-    const remindChoices = [...sendLaterChoices(), { id: 'week', label: 'In a week', at: Date.now() + 7 * 86_400_000 }]
+    const remindChoices = [...sendLaterChoices(new Date(), { morning: settings?.remindMorning ?? 8, afternoon: settings?.remindAfternoon ?? 17 }), { id: 'week', label: 'In a week', at: Date.now() + 7 * 86_400_000 }]
     // A short top level: the everyday actions, the rest grouped in submenus (the ids stay the same)
     const organise: MenuItem[] = [
       rows.every((r) => r.pinned) ? { id: 'unpin', label: 'Unpin' } : { id: 'pin', label: 'Pin to the top' },

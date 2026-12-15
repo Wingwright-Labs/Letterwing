@@ -17,7 +17,7 @@ let dbPath = ''
 /** The database file, for its size in Settings */
 export const dbFile = (): string => dbPath
 
-const SCHEMA_VERSION = 8
+const SCHEMA_VERSION = 9
 
 export function openDb(path = join(dataDir(), 'mail.db')): void {
   db = new DatabaseSync(path)
@@ -115,6 +115,11 @@ function migrate(): void {
       CREATE INDEX IF NOT EXISTS activity_message ON activity (account_id, message_id);
     `)
   }
+  if (version < 9) {
+    // v9: the Flight log's received mail: which messages were counted (by Message-ID), so a message moved to
+    // another folder or synced again isn't counted twice. Only the last few weeks are kept (see counted()).
+    db.exec('CREATE TABLE IF NOT EXISTS counted (account_id TEXT NOT NULL, mid TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (account_id, mid)) WITHOUT ROWID')
+  }
   db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`)
 }
 
@@ -187,6 +192,39 @@ export function setMuted(keys: string[], on: boolean): void {
     }
   })
 }
+
+/** Muted conversations, newest mute first, with their newest message's subject and sender (if it's still here) */
+export function mutedList(): { accountId: string; threadId: string; at: number; subject: string; from: string; key: string | null }[] {
+  const rows = db.prepare('SELECT account_id, thread_id, at FROM mutes ORDER BY at DESC').all() as Row[]
+  const newest = db.prepare(`SELECT key, subject, from_json FROM messages WHERE account_id = ? AND (thread_id = ? OR (thread_id = '' AND key = ?)) ORDER BY date DESC LIMIT 1`)
+  return rows.map((r) => {
+    const m = newest.get(r.account_id as string, r.thread_id as string, r.thread_id as string) as Row | undefined
+    const from = m?.from_json ? (JSON.parse(m.from_json as string) as { name?: string; address?: string }) : null
+    return { accountId: r.account_id as string, threadId: r.thread_id as string, at: r.at as number, subject: (m?.subject as string) ?? '', from: from?.name || from?.address || '', key: (m?.key as string) ?? null }
+  })
+}
+
+/** Unmute a conversation by its id (Settings → Manage) */
+export function unmuteThread(accountId: string, threadId: string): void {
+  db.prepare('DELETE FROM mutes WHERE account_id = ? AND thread_id = ?').run(accountId, threadId)
+}
+
+/**
+ * The Flight log's received mail: of these Message-IDs, the ones not counted before (now marked counted).
+ * Marks older than KEEP_COUNTED are let go; mail that old isn't counted anyway (see sync.ts).
+ */
+export function counted(accountId: string, mids: string[], now = Date.now()): string[] {
+  if (!mids.length) return []
+  const add = db.prepare('INSERT OR IGNORE INTO counted (account_id, mid, at) VALUES (?, ?, ?)')
+  const fresh: string[] = []
+  tx(() => {
+    db.prepare('DELETE FROM counted WHERE at < ?').run(now - KEEP_COUNTED)
+    for (const mid of new Set(mids)) if (add.run(accountId, mid, now).changes) fresh.push(mid)
+  })
+  return fresh
+}
+/** How long counted() remembers a message: longer than the age of mail it counts (COUNT_AGE in sync.ts) */
+export const KEEP_COUNTED = 60 * 86_400_000
 
 /** Whether a conversation is muted */
 export function isMuted(accountId: string, threadId: string): boolean {
@@ -802,6 +840,7 @@ export function removeAccountData(accountId: string): void {
     db.prepare('DELETE FROM pins WHERE account_id = ?').run(accountId)
     db.prepare('DELETE FROM mutes WHERE account_id = ?').run(accountId)
     db.prepare('DELETE FROM activity WHERE account_id = ?').run(accountId)
+    db.prepare('DELETE FROM counted WHERE account_id = ?').run(accountId)
   })
 }
 

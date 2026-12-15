@@ -1,4 +1,4 @@
-import type { Account, ActivityEntry, ActivityFilter, MailRule, RuleRunResult, RulesResult, MailtoRequest, OutboxItem, AccountKind, ServerSettings, CalendarEvent, CalendarInfo, Contact, EventInput, Folder, MessageBody, MessageSummary, NewAccount, Outgoing, OutgoingAttachment, Settings, SyncStatus, UpdateStatus, CacheInfo, DiagnosticsInfo, AutoReplies, AutoRepliesResult, Category, SmimeCert, TeamsApp } from './types'
+import type { Account, ActivityEntry, ActivityFilter, MailRule, RuleRunResult, RulesResult, MailtoRequest, OutboxItem, AccountKind, ServerSettings, CalendarEvent, CalendarInfo, Contact, EventInput, Folder, MessageBody, MessageSummary, NewAccount, Outgoing, OutgoingAttachment, Settings, SyncStatus, UpdateStatus, CacheInfo, DiagnosticsInfo, AutoReplies, AutoRepliesResult, Category, SmimeCert, TeamsApp, MutedConversation } from './types'
 import type { FlightLog, YearReview } from './surprises'
 
 /** One entry of a right-click menu. The menu is drawn by the OS; the renderer gets back the id that was clicked. */
@@ -162,6 +162,10 @@ export interface Api {
 
   // writing
   suggestContacts(prefix: string): Promise<Contact[]>
+  /** The company address book (Microsoft 365), and the accounts whose permission for it isn't approved yet */
+  searchDirectory(text: string): Promise<{ found: Contact[]; needsApproval: string[] }>
+  /** Approve reading the company address book for this account, in the browser */
+  allowDirectory(accountId: string): Promise<void>
   pickFiles(): Promise<OutgoingAttachment[]>
   /** Choose a picture (for a signature): returned as a data: URL, or null if cancelled */
   pickImage(): Promise<string | null>
@@ -214,6 +218,15 @@ export interface Api {
   /** Little surprises: mails sent with Letterwing on this computer, and the version (for /about) */
   surpriseStats(): Promise<FlightLog & { version: string; installed: number }>
   yearReview(): Promise<YearReview | null>
+  /** Open a Microsoft 365 shared or delegated mailbox with this account's sign-in; asks for its permissions in the browser the first time */
+  addSharedMailbox(ownerId: string, mailbox: { email: string; name: string; label: string; color: string; sendAs: 'as' | 'behalf' }): Promise<Account>
+  /** Settings → Manage: muted conversations, and unmuting one */
+  mutedConversations(): Promise<MutedConversation[]>
+  unmuteConversation(accountId: string, threadId: string): Promise<void>
+  /** Settings → About: every setting (no passwords or sign-in tokens) to a file; the path, or null if cancelled */
+  exportSettings(): Promise<string | null>
+  /** A settings file, checked and matched to these mailboxes, for Settings to show before Save; null if cancelled */
+  importSettings(): Promise<{ settings: Partial<Settings>; accounts: { id: string; patch: Partial<Account> }[]; file: string } | null>
   downloadsFolder(): Promise<string>
   /** S/MIME: choose a .p12/.pfx file (its name, or null when cancelled); then smimeImport with its password */
   smimeChooseFile(): Promise<string | null>

@@ -22,7 +22,14 @@ secrets `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID` and `M
      (Microsoft allows any port on localhost for this platform, which Letterwing needs).
 2. **Authentication** → *Allow public client flows*: **Yes**.
 3. **API permissions** → Microsoft Graph → Delegated: `offline_access`, `User.Read`, `Mail.ReadWrite`,
-   `Mail.Send`, `Calendars.ReadWrite`.
+   `Mail.Send`, `Calendars.ReadWrite`. Also add the ones Letterwing asks for only when a feature is first used, so
+   an admin's approval for the organisation covers them too:
+   - `MailboxSettings.ReadWrite`: Rules, Out of office and category colours.
+   - `Mail.ReadWrite.Shared` and `Mail.Send.Shared`: shared and delegated mailboxes (Accounts → Open a shared mailbox).
+   - `User.ReadBasic.All`: the company address book while addressing mail.
+
+   None of these need an admin by themselves, unless the organisation stops users approving apps. Then the
+   admin approval link (step 5) covers every permission listed here at once.
 4. Put the **Application (client) ID** in `.env.local` as `MAIN_VITE_MICROSOFT_CLIENT_ID`. Use `MAIN_VITE_MICROSOFT_TENANT=common`
    if you ticked personal Microsoft accounts too, otherwise leave it as `organizations`.
 5. In each **other** tenant (Vital, iMas, ...): the first sign-in as an admin shows a consent prompt. Tick

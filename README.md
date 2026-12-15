@@ -97,12 +97,15 @@ Shipped so far (see [CHANGELOG.md](CHANGELOG.md) for the details of each release
 - [x] **Diagnostics:** a log file and *Save diagnostics…* for bug reports
 - [x] **Mail history:** what you, your rules, blocked senders and muted conversations did to each message, with a
       chart by rule; *Show conversation* across folders; more colour themes
+- [x] **Shared mailboxes (Microsoft 365):** shared and delegated mailboxes with Send As and Send on Behalf, and the
+      company address book while addressing mail
+- [x] **Settings:** sections for General, Manage and About, reset per section, export and import, beta versions
 
 Next:
 
 - [ ] **Easier updates:** an apt repository for Debian and Ubuntu
-- [ ] **Directory and contacts:** colleague lookup while addressing mail, an address book and contact groups
-- [ ] **Shared mailboxes and Send As**
+- [ ] **Contacts:** an address book and contact groups (Gmail and IMAP directory lookup too)
+- [ ] **Code signing** for the Windows and macOS builds
 - [ ] **Meeting scheduling:** free/busy when inviting, each event's own reminder with snooze, custom repeats
 - [ ] Later: CONDSTORE for big IMAP folders, editing repeating CalDAV events, EWS (on-premises Exchange), JMAP
 

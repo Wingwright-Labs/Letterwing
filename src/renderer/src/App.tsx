@@ -15,7 +15,7 @@ import { api, on } from './api'
 import { AccountDialog } from './components/AccountDialog'
 import { CalendarView, type CalendarHandle } from './components/calendar/CalendarView'
 import { Compose, type ComposeHandle } from './components/Compose'
-import { HistoryDialog } from './components/MailHistory'
+import { HistoryDialog, MailHistory } from './components/MailHistory'
 import { MessageList as MessageListPane } from './components/MessageList'
 import { MoveDialog } from './components/MoveDialog'
 import { Reader as ReaderPane } from './components/Reader'
@@ -58,8 +58,6 @@ export interface View {
 /** Shared mail services: "block everyone at" these would block half the world */
 const PAGE = 100
 
-/** How long the Undo button shows after a delete, move or archive (the server is told a little later: pending.ts UNDO_MS) */
-const UNDO_SHOWN_MS = 7_000
 /** "3 messages deleted." for each verb removeAndAdvance is given */
 const DONE: Record<string, string> = {
   delete: 'deleted',
@@ -124,7 +122,7 @@ export function App() {
   const [outbox, setOutbox] = useState<OutboxItem[]>([])
   const inOutbox = view.folderId === '*outbox'
   const [imagesRequest, setImagesRequest] = useState(0)
-  const [mode, setMode] = useState<'mail' | 'calendar'>('mail')
+  const [mode, setMode] = useState<'mail' | 'calendar' | 'history'>('mail')
   const [calEditing, setCalEditing] = useState(false)
   const calRef = useRef<CalendarHandle>(null)
   const searchRef = useRef<HTMLInputElement>(null)
@@ -493,6 +491,8 @@ export function App() {
   /** The last delete, move or archive, while it can still be undone */
   const lastUndo = useRef<{ id: string; until: number } | null>(null)
   const offerUndo = (id: string, count: number, verb: string) => {
+    // How long the Undo button shows (Settings → General); the server is told a second later (main's api.ts)
+    const UNDO_SHOWN_MS = (settings?.undoSeconds ?? 7) * 1000
     lastUndo.current = { id, until: Date.now() + UNDO_SHOWN_MS }
     setNotice({
       text: `${count === 1 ? 'Message' : `${count} messages`} ${DONE[verb] ?? 'moved'}.`,
@@ -934,7 +934,7 @@ export function App() {
     <div className="app" onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()} onDrop={dropFiles}>
       <SurpriseLayer />
       <header className="topbar">
-        {layout !== 'wide' && (
+        {layout !== 'wide' && mode !== 'history' && (
           <button
             className="icon-btn menu-btn"
             title={mode === 'mail' ? 'Folders' : 'Calendars'}
@@ -953,6 +953,9 @@ export function App() {
           </button>
           <button className={mode === 'calendar' ? 'active' : ''} onClick={() => setMode('calendar')} title="Calendar (Ctrl+2)">
             📅 <span className="label">Calendar</span>
+          </button>
+          <button className={mode === 'history' ? 'active' : ''} onClick={() => setMode('history')} title="Mail history: what happened to your mail, and why">
+            🕘 <span className="label">History</span>
           </button>
         </div>
         {mode === 'mail' && (
@@ -1082,6 +1085,14 @@ export function App() {
           drawerOpen={drawer}
           onCloseDrawer={() => setDrawer(false)}
         />
+      )}
+      {mode === 'history' && (
+        <main className="history-view" aria-label="Mail history">
+          <div className="history-view-inner">
+            <h2>Mail history</h2>
+            <MailHistory settings={settings} accounts={accounts} onChange={async (patch) => setSettings(await api.saveSettings(patch))} />
+          </div>
+        </main>
       )}
       <div className="body" hidden={mode !== 'mail'}>
         <Sidebar
@@ -1308,6 +1319,9 @@ export function App() {
           onChange={async (patch) => setSettings(await api.saveSettings(patch))}
           onAccountChange={async (id, patch) => {
             await api.updateAccount(id, patch)
+            await loadAccounts()
+          }}
+          onAccountsChanged={async () => {
             await loadAccounts()
           }}
           onRemoveAccount={async (id) => {

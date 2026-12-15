@@ -86,4 +86,24 @@ assert.equal(JSON.parse(r.state).delta, 'https://graph.microsoft.com/v1.0/me/mai
 const before = calls.length
 await assert.rejects(c.call('https://evil.test/steal'), /Refusing to send the Microsoft 365 sign-in to evil\.test/)
 assert.equal(calls.length, before, 'no request was made')
+// ---- A shared mailbox: its own address in every URL; sending as it, or from you on its behalf
+const mime = { mime: async () => Buffer.from('From: support@work.test\r\n\r\nHi'), mimeWithoutAttachments: async () => Buffer.from(''), attachments: [], envelope: { from: 'support@work.test', to: ['x@y.test'] }, options: { important: false, readReceipt: false, deliveryReceipt: false } }
+const shared = { ...account, id: 's', email: 'support@work.test', sharedVia: 'm' } as Account
+globalThis.fetch = (async (url: string, init?: RequestInit) => {
+  calls.push(`${init?.method ?? 'GET'} ${url}`)
+  return init?.method === 'POST' ? new Response(null, { status: 202 }) : new Response(JSON.stringify({ value: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+}) as typeof fetch
+calls.length = 0
+await new GraphConnector(shared, async () => 'token').listFolders()
+assert.ok(calls.length && calls.every((x) => x.includes('/users/support%40work.test/')), `shared folders from the shared mailbox: ${calls.join(', ')}`)
+calls.length = 0
+await new GraphConnector(shared, async () => 'token').send(mime)
+assert.deepEqual(calls, ['POST https://graph.microsoft.com/v1.0/users/support%40work.test/sendMail'], 'send as: from the mailbox itself')
+calls.length = 0
+await new GraphConnector({ ...shared, sendAs: 'behalf' }, async () => 'token').send(mime)
+assert.deepEqual(calls, ['POST https://graph.microsoft.com/v1.0/me/sendMail'], 'on behalf: from your own mailbox')
+calls.length = 0
+await new GraphConnector(account, async () => 'token').send(mime)
+assert.deepEqual(calls, ['POST https://graph.microsoft.com/v1.0/me/sendMail'], 'your own mailbox as before')
+
 console.log('graph tests passed')

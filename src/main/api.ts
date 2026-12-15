@@ -10,11 +10,11 @@ import { connectorFor } from './connectors'
 import type { RemoteSummary } from './connectors/types'
 import * as activity from './activity'
 import * as db from './db'
-import { adminConsentUrl, cancelSignIn, signInAgain, signInAs } from './oauth'
+import { accessToken, adminConsentUrl, cancelSignIn, MICROSOFT_SHARED_SCOPES, NeedsApprovalError, signInAgain, signInAs } from './oauth'
 import * as rules from './rules'
 import { getAutoReplies, setAutoReplies } from './autoReplies'
 import { listCategories } from './categories'
-import { GraphConnector } from './connectors/graph'
+import { GraphConnector, GraphError } from './connectors/graph'
 import * as store from './store'
 import { mailFolder, rememberMailFolder } from './store'
 import * as sync from './sync'
@@ -26,6 +26,8 @@ import { log, logDir, stamp } from './log'
 import { detectProvider } from './signin'
 import { blockEntry, isBlocked } from '@shared/blocking'
 import { flightLog, yearReview } from '@shared/surprises'
+import { readSettingsFile, settingsFile } from './settingsFile'
+import * as directory from './directory'
 import { parseQuery } from '@shared/search'
 import * as sounds from './sounds'
 import { openLink, teamsApps } from './links'
@@ -58,6 +60,9 @@ function followFolder(accountId: string, folderId: string, parentId: string | nu
   const sep = child ? child.id.charAt(after.id.length) : null
   movePrefs(accountId, (id) => (id === folderId ? after.id : sep && id.startsWith(folderId + sep) ? after.id + id.slice(folderId.length) : id))
 }
+
+/** Move, delete or report now on screen; the server is told a second after the Undo bar goes (pending.ts) */
+const later = (keys: string[], plan: Parameters<typeof pending.defer>[1]) => pending.defer(keys, plan, (store.getSettings().undoSeconds + 1) * 1000)
 
 const openMail = (): Electron.OpenDialogOptions => ({
   title: 'Open a saved message',
@@ -102,6 +107,7 @@ export const api: Api = {
     if (patch.keepMail) sync.keepMailChanged()
     if (patch.offlineDays) void prefetchBodies()
     if (patch.icsSubscriptions) void calendar.syncAll()
+    if (patch.updateChannel && s.autoUpdate) void checkForUpdates()
     return s
   },
   async openExternal(url, accountId) {
@@ -189,6 +195,34 @@ export const api: Api = {
   async cancelSignIn() {
     cancelSignIn()
   },
+  async addSharedMailbox(ownerId, mailbox) {
+    const owner = account(ownerId)
+    if (owner.kind !== 'microsoft' || owner.sharedVia) throw new Error('Shared mailboxes are opened with a Microsoft 365 account.')
+    const email = mailbox.email.trim().toLowerCase()
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error(`“${mailbox.email}” isn't an email address.`)
+    if (store.getAccounts().some((a) => a.email.toLowerCase() === email)) throw new Error(`${email} is already in Letterwing.`)
+    // The shared-mailbox permissions: silently if they're approved already, otherwise approved in the browser
+    try {
+      await accessToken(owner, MICROSOFT_SHARED_SCOPES)
+    } catch (e) {
+      if (!(e instanceof NeedsApprovalError)) throw e
+      await signInAgain(owner, MICROSOFT_SHARED_SCOPES)
+    }
+    const acc: Account = { id: randomUUID(), kind: 'microsoft', name: mailbox.name.trim() || email, email, label: mailbox.label, color: mailbox.color, auth: 'oauth', sharedVia: owner.id, sendAs: mailbox.sendAs, tenant: owner.tenant, clientId: owner.clientId }
+    const c = connectorFor(acc)
+    try {
+      await c.verify()
+    } catch (e) {
+      if (e instanceof GraphError && (e.status === 403 || e.status === 404))
+        throw new Error(`${owner.email} can't open ${email}. Whoever runs your Microsoft 365 gives you Full Access to it (and Send As or Send on Behalf, to send from it).`)
+      throw e
+    } finally {
+      await c.close()
+    }
+    store.saveAccounts([...store.getAccounts(), acc])
+    void sync.syncAccount(acc)
+    return acc
+  },
   smimeStatus: async (accountId) => identitySummary(accountId),
   async chooseMailFolder() {
     const r = await dialog.showOpenDialog(here()!, {
@@ -200,7 +234,12 @@ export const api: Api = {
     return r.canceled ? null : (r.filePaths[0] ?? null)
   },
   mailFolder: async () => mailFolder(),
-  surpriseStats: async () => ({ ...flightLog(store.surpriseState(), new Date()), version: app.getVersion(), installed: store.installedAt() }),
+  surpriseStats: async () => {
+    const log = flightLog(store.surpriseState(), new Date())
+    // Mailboxes removed since keep their part of "All mail", but aren't listed on their own
+    const present = new Set(store.getAccounts().map((a) => a.id))
+    return { ...log, boxes: log.boxes.filter((b) => present.has(b.accountId)), version: app.getVersion(), installed: store.installedAt() }
+  },
   /** 31 December: the year's note, once a year (null if it's been shown, or it isn't 31 December) */
   yearReview: async () => {
     const now = new Date()
@@ -208,6 +247,22 @@ export const api: Api = {
     if (now.getMonth() !== 11 || now.getDate() !== 31 || log.yearShown === now.getFullYear()) return null
     store.saveSurpriseState({ ...log, yearShown: now.getFullYear() })
     return yearReview(log, now)
+  },
+  mutedConversations: async () => db.mutedList(),
+  unmuteConversation: async (accountId, threadId) => db.unmuteThread(accountId, threadId),
+  async exportSettings() {
+    const day = new Date().toISOString().slice(0, 10)
+    const r = await dialog.showSaveDialog(here()!, { title: 'Export settings', defaultPath: join(app.getPath('downloads'), `Letterwing settings ${day}.json`), filters: [{ name: 'Letterwing settings', extensions: ['json'] }] })
+    if (r.canceled || !r.filePath) return null
+    await writeFile(r.filePath, JSON.stringify(settingsFile(store.getSettings(), store.getAccounts(), app.getVersion()), null, 2))
+    return r.filePath
+  },
+  async importSettings() {
+    const r = await dialog.showOpenDialog(here()!, { title: 'Import settings', properties: ['openFile'], filters: [{ name: 'Letterwing settings', extensions: ['json'] }] })
+    const path = r.canceled ? null : r.filePaths[0]
+    if (!path) return null
+    if ((await stat(path)).size > 5_000_000) throw new Error("That file is too big to be Letterwing's settings.")
+    return { ...readSettingsFile(await readFile(path, 'utf8'), store.getAccounts()), file: basename(path) }
   },
   downloadsFolder: async () => app.getPath('downloads'),
   async smimeChooseFile() {
@@ -281,7 +336,9 @@ export const api: Api = {
   allowRules: (accountId) => rules.allowRules(account(accountId)),
   async signInAgain(accountId) {
     const acc = account(accountId)
-    await signInAgain(acc)
+    // A shared mailbox signs in with the account it was opened with
+    if (acc.sharedVia) await signInAgain(account(acc.sharedVia), MICROSOFT_SHARED_SCOPES)
+    else await signInAgain(acc)
     void sync.syncAccount(acc).then(() => calendar.syncAll())
   },
   saveRule: (accountId, rule) => rules.saveRule(account(accountId), rule),
@@ -311,12 +368,15 @@ export const api: Api = {
     return next
   },
   async removeAccount(id) {
-    await sync.dropConnector(id)
-    calendar.forget(id)
-    store.saveAccounts(store.getAccounts().filter((a) => a.id !== id))
-    store.setSecret(id, null)
-    db.removeAccountData(id)
-    movePrefs(id, () => null)
+    // Shared mailboxes opened with this account go with it: they can't be opened without it
+    for (const gone of [id, ...store.getAccounts().filter((a) => a.sharedVia === id).map((a) => a.id)]) {
+      await sync.dropConnector(gone)
+      calendar.forget(gone)
+      store.saveAccounts(store.getAccounts().filter((a) => a.id !== gone))
+      store.setSecret(gone, null)
+      db.removeAccountData(gone)
+      movePrefs(gone, () => null)
+    }
   },
 
   async listFolders(accountId) {
@@ -434,8 +494,8 @@ export const api: Api = {
     db.setMuted(keys.filter((k) => !isFileKey(k)), on)
     send('mail:changed', {})
   },
-  // Moves, deletes and reports reach the server after a few seconds, so they can be undone (src/main/pending.ts)
-  moveMessages: async (keys, toFolderId) => pending.defer(keys, () => ({ dest: toFolderId })),
+  // Moves, deletes and reports reach the server after the Undo bar has gone (Settings → General), so they can be undone (src/main/pending.ts)
+  moveMessages: async (keys, toFolderId) => later(keys, () => ({ dest: toFolderId })),
   async deleteMessages(keys) {
     const target = (accountId: string, from: string) => {
       const trash = db.folderByRole(accountId, 'trash')
@@ -447,20 +507,20 @@ export const api: Api = {
       return m && target(m.accountId, m.folderId) === null
     })
     if (forGood.length) await relocate(forGood, target)
-    return pending.defer(
+    return later(
       keys.filter((k) => !forGood.includes(k)),
       (accountId, from) => ({ dest: target(accountId, from) })
     )
   },
   archiveMessages: async (keys) =>
-    pending.defer(keys, (accountId) => {
+    later(keys, (accountId) => {
       const archive = db.folderByRole(accountId, 'archive')
       if (!archive) throw new Error(`${account(accountId).name} has no Archive folder.`)
       return { dest: archive.id }
     }),
-  junkMessages: async (keys) => pending.defer(keys, reportPlan('junk')),
-  notJunkMessages: async (keys) => pending.defer(keys, reportPlan('notJunk')),
-  reportPhishing: async (keys) => pending.defer(keys, reportPlan('phish')),
+  junkMessages: async (keys) => later(keys, reportPlan('junk')),
+  notJunkMessages: async (keys) => later(keys, reportPlan('notJunk')),
+  reportPhishing: async (keys) => later(keys, reportPlan('phish')),
   undoAction: async (id) => pending.undo(id),
   async blockSender(input, fromMessageKey) {
     const entry = blockEntry(input)
@@ -662,6 +722,8 @@ export const api: Api = {
   async suggestContacts(prefix) {
     return db.suggestContacts(prefix, 8)
   },
+  searchDirectory: (text) => directory.searchDirectory(text),
+  allowDirectory: (accountId) => directory.allowDirectory(account(accountId)),
   async pickFiles() {
     const r = await dialog.showOpenDialog(mainWindow()!, { properties: ['openFile', 'multiSelections'], title: 'Attach files' })
     return r.canceled ? [] : Promise.all(r.filePaths.map(fromPath))

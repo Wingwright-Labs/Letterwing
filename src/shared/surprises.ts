@@ -120,9 +120,64 @@ export interface SentLog {
   since: string
   /** The year the year-on-the-wing note was last shown */
   yearShown: number
+  /** Mail received in every mailbox (Junk and Deleted left out), each message once */
+  received: Tally
+  /** The day counting received mail started */
+  receivedSince: string
+  /** Each mailbox's sent and received mail, by account id */
+  boxes: Record<string, { sent: Tally; received: Tally }>
 }
 
-export const emptySentLog = (now: Date): SentLog => ({ sent: 0, milestones: [], days: {}, months: {}, busiest: null, longest: 0, since: dayKey(now), yearShown: 0 })
+/** Mail counted, each message once: the total, the last 400 days, each month and the busiest day */
+export interface Tally {
+  n: number
+  days: Record<string, number>
+  months: Record<string, number>
+  busiest: { day: string; n: number } | null
+}
+
+export const emptyTally = (): Tally => ({ n: 0, days: {}, months: {}, busiest: null })
+
+export const emptySentLog = (now: Date): SentLog => ({
+  sent: 0,
+  milestones: [],
+  days: {},
+  months: {},
+  busiest: null,
+  longest: 0,
+  since: dayKey(now),
+  yearShown: 0,
+  received: emptyTally(),
+  receivedSince: dayKey(now),
+  boxes: {}
+})
+
+/** These mails, on the days they're dated, added to a tally (days older than 400 days are let go) */
+export function addTo(t: Tally, dates: Date[], now: Date): Tally {
+  const cutoff = dayKey(new Date(now.getTime() - 400 * DAY))
+  const days: Record<string, number> = {}
+  for (const [k, v] of Object.entries(t.days)) if (k >= cutoff) days[k] = v
+  const months = { ...t.months }
+  let busiest = t.busiest
+  for (const d of dates) {
+    const at = d.getTime() > now.getTime() ? now : d
+    const day = dayKey(at)
+    if (day < cutoff) continue
+    days[day] = (days[day] ?? 0) + 1
+    months[monthKey(at)] = (months[monthKey(at)] ?? 0) + 1
+    if (!busiest || days[day] > busiest.n) busiest = { day, n: days[day] }
+  }
+  return { n: t.n + dates.length, days, months, busiest }
+}
+
+const box = (log: SentLog, accountId: string) => log.boxes[accountId] ?? { sent: emptyTally(), received: emptyTally() }
+
+/** Mail that just arrived in a mailbox (already checked to be new, and not in Junk or Deleted) */
+export function countReceived(log: SentLog, accountId: string, dates: Date[], now: Date): SentLog {
+  if (!dates.length) return log
+  const b = box(log, accountId)
+  return { ...log, received: addTo(log.received, dates, now), boxes: { ...log.boxes, [accountId]: { ...b, received: addTo(b.received, dates, now) } } }
+}
 
 const pad = (n: number) => String(n).padStart(2, '0')
 export const dayKey = (d: Date): string => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
@@ -145,7 +200,7 @@ export function streak(days: Record<string, number>, now: Date): number {
 }
 
 /** One more mail sent: the new log, and the milestone it reaches (once only), if any */
-export function countSent(log: SentLog, now: Date): { state: SentLog; reached: number | null } {
+export function countSent(log: SentLog, now: Date, accountId?: string): { state: SentLog; reached: number | null } {
   const sent = log.sent + 1
   const reached = MILESTONES.find((n) => n === sent && !log.milestones.includes(n)) ?? null
   const today = dayKey(now)
@@ -157,6 +212,10 @@ export function countSent(log: SentLog, now: Date): { state: SentLog; reached: n
   const months = { ...log.months, [month]: (log.months[month] ?? 0) + 1 }
   const busiest = !log.busiest || days[today] > log.busiest.n ? { day: today, n: days[today] } : log.busiest
   const state = { ...log, sent, days, months, busiest, longest: Math.max(log.longest, streak(days, now)), milestones: reached ? [...log.milestones, reached] : log.milestones }
+  if (accountId) {
+    const b = box(log, accountId)
+    state.boxes = { ...log.boxes, [accountId]: { ...b, sent: addTo(b.sent, [now], now) } }
+  }
   return { state, reached }
 }
 
@@ -170,11 +229,39 @@ export interface FlightLog {
   thisMonth: number
   /** Mails sent each of the last 30 days, oldest first */
   last30: number[]
+  /** Mail received in every mailbox, counted from receivedSince */
+  received: MailCounts
+  receivedSince: string
+  /** Each mailbox's own numbers (mail sent before 0.1.56 isn't in a mailbox's numbers) */
+  boxes: { accountId: string; sent: MailCounts; received: MailCounts }[]
 }
 
+/** A tally as the flight log shows it */
+export interface MailCounts {
+  total: number
+  thisMonth: number
+  busiest: { day: string; n: number } | null
+  /** Each of the last 30 days, oldest first */
+  last30: number[]
+}
+
+const last30 = (days: Record<string, number>, now: Date) => Array.from({ length: 30 }, (_, i) => days[dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29 + i))] ?? 0)
+
+export const mailCounts = (t: Tally, now: Date): MailCounts => ({ total: t.n, thisMonth: t.months[monthKey(now)] ?? 0, busiest: t.busiest, last30: last30(t.days, now) })
+
 export function flightLog(log: SentLog, now: Date): FlightLog {
-  const last30 = Array.from({ length: 30 }, (_, i) => log.days[dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29 + i))] ?? 0)
-  return { sent: log.sent, since: log.since, busiest: log.busiest, longest: log.longest, current: streak(log.days, now), thisMonth: log.months[monthKey(now)] ?? 0, last30 }
+  return {
+    sent: log.sent,
+    since: log.since,
+    busiest: log.busiest,
+    longest: log.longest,
+    current: streak(log.days, now),
+    thisMonth: log.months[monthKey(now)] ?? 0,
+    last30: last30(log.days, now),
+    received: mailCounts(log.received, now),
+    receivedSince: log.receivedSince,
+    boxes: Object.entries(log.boxes).map(([accountId, b]) => ({ accountId, sent: mailCounts(b.sent, now), received: mailCounts(b.received, now) }))
+  }
 }
 
 /** Year on the wing (31 December): the year's mail, from the months counted */

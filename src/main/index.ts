@@ -149,7 +149,7 @@ app.whenReady().then(() => {
   }
   unread()
   setInterval(unread, 5_000)
-  initUpdater((s) => send('update:status', s), () => store.getSettings().autoUpdate)
+  initUpdater((s) => send('update:status', s), () => store.getSettings().autoUpdate, () => store.getSettings().updateChannel === 'beta')
   sync.schedule(store.getSettings().syncInterval)
   // Calendars refresh with the mail, after it so the inbox comes first
   sync.onCycle(() => void calendar.syncAll())

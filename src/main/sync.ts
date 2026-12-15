@@ -1,9 +1,11 @@
-import { keepSince, type Account, type MessageSummary, type SyncStatus } from '@shared/types'
+import { keepSince, type Account, type FolderRole, type MessageSummary, type SyncStatus } from '@shared/types'
+import { countReceived as countReceivedIn } from '@shared/surprises'
 import { connectorFor } from './connectors'
 import type { MailConnector } from './connectors/types'
 import * as db from './db'
 import { NeedsSignInError } from './oauth'
 import { isBlocked } from '@shared/blocking'
+import * as store from './store'
 import { getAccounts, getSettings } from './store'
 import { alertFolders, knownRules } from './rules'
 import { log } from './log'
@@ -56,6 +58,21 @@ export function init(send: Notify, newMail: typeof onNewMail, ruleMail: typeof o
  */
 export function toAnnounce<T extends { remoteId: string; unread: boolean }>(upserts: T[], knewBefore: Set<string>, blocked: Set<string>): T[] {
   return upserts.filter((u) => u.unread && !knewBefore.has(u.remoteId) && !blocked.has(u.remoteId))
+}
+
+/** Folders whose new mail isn't mail received, for the Flight log */
+const NOT_RECEIVED = new Set<FolderRole>(['junk', 'trash', 'sent', 'drafts'])
+/** Older mail turning up in a folder was moved there, not received (it was counted when it came) */
+const COUNT_AGE = 30 * 86_400_000
+
+function countReceived(accountId: string, upserts: { remoteId: string; messageId?: string; date: number }[]): void {
+  const now = Date.now()
+  const recent = upserts.filter((u) => u.date > now - COUNT_AGE)
+  if (!recent.length) return
+  const byMid = new Map(recent.map((u) => [u.messageId || `remote:${u.remoteId}`, u]))
+  const fresh = db.counted(accountId, [...byMid.keys()], now)
+  if (!fresh.length) return
+  store.saveSurpriseState(countReceivedIn(store.surpriseState(), accountId, fresh.map((mid) => new Date(byMid.get(mid)!.date)), new Date(now)))
 }
 
 /** Mail this recent counts as just arrived, for rule alerts (older mail moved there by hand doesn't alert) */
@@ -174,6 +191,9 @@ export function syncAccount(account: Account, onlyFolder?: string, quiet = false
         // Blocked senders: straight to Junk, before anyone is told about it
         let blocked = new Set<string>()
         if (f.role === 'inbox') blocked = await moveBlocked(account, c, f.id, result.upserts)
+        // Flight log: mail received, each message once wherever it's filed (blocked senders' mail goes to Junk,
+        // which doesn't count); not on a folder's first sync
+        if (before !== null && !result.reset && !NOT_RECEIVED.has(f.role) && !/^outbox$/i.test(f.name)) countReceived(account.id, result.upserts.filter((u) => !blocked.has(u.remoteId)))
         if (f.role === 'inbox' && before !== null && !result.reset) {
           const fresh = toAnnounce(result.upserts, knewBefore, blocked).map((u) => db.getMessage(db.messageKey(account.id, f.id, u.remoteId))).filter((m) => m !== null)
           // Muted conversations: their new mail arrives read, and nobody is told

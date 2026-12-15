@@ -18,6 +18,8 @@ export const presetColour = (preset: string | undefined): string => PRESETS[Numb
 export async function listCategories(account: Account): Promise<Category[]> {
   if (account.kind !== 'microsoft') return []
   try {
+    // A shared mailbox's master list can't be read with a delegate's permissions: the ones in use, in grey
+    if (account.sharedVia) throw new Error('shared')
     const r = await graph(account).call<{ value: { displayName: string; color: string }[] }>('/me/outlook/masterCategories')
     return r.value.map((c) => ({ name: c.displayName, color: presetColour(c.color) }))
   } catch {
