@@ -45,6 +45,9 @@ import { applyFonts } from './fonts'
 import { playSound } from './sounds'
 import { Splitter } from './components/Splitter'
 import { SearchBox, type SearchScope } from './components/SearchBox'
+import { SurpriseLayer } from './components/SurpriseLayer'
+import { surprise } from './surprise'
+import { surpriseOn } from '@shared/surprises'
 import { appMenus, UNIFIED } from './appMenus'
 
 export interface View {
@@ -181,6 +184,22 @@ export function App() {
     setFolders(Object.fromEntries(entries))
   }, [])
 
+  // Inbox zero (a little surprise): the Inbox you're looking at goes from some mail to none, once a day
+  const zeroWatch = useRef({ key: '', count: -1 })
+  useEffect(() => {
+    const key = `${view.accountId}|${view.folderId}|${query}|${conversation?.key ?? ''}`
+    const before = zeroWatch.current
+    zeroWatch.current = { key, count: messages.length }
+    if (before.key !== key || before.count <= 0 || messages.length || query.trim() || conversation) return
+    const inbox = view.folderId === '*inbox' || (view.accountId && folders[view.accountId]?.find((f) => f.id === view.folderId)?.role === 'inbox')
+    if (!inbox || !surpriseOn(settings, 'inboxZero')) return
+    const today = new Date().toDateString()
+    if (localStorage.getItem('letterwing.inboxZero') === today) return
+    localStorage.setItem('letterwing.inboxZero', today)
+    surprise({ kind: 'inboxZero' })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages])
+
   /** Reload the list, keeping as many rows as are showing so the scroll position holds */
   const loadMessages = useCallback(async () => {
     if (view.folderId === '*outbox') return setMessages([])
@@ -311,6 +330,8 @@ export function App() {
       void api.getMessage(key).then((m) => m && replyFromWindow.current(kind, m))
     })
     // Clicking a new-mail notification
+    // A milestone of sent mail (main counts them): App's surprise layer shows its note
+    const offMilestone = on('surprise:milestone', (p) => surprise({ kind: 'milestone', n: (p as { n: number }).n }))
     const offSound = on('sound:play', (p) => {
       const { sound, volume } = p as { sound: string; volume: number }
       void playSound(sound, volume).catch(() => {})
@@ -331,6 +352,7 @@ export function App() {
       offFrom()
       offSent()
       offSound()
+      offMilestone()
       offOpen()
       offEvent()
       offCompose()
@@ -884,6 +906,7 @@ export function App() {
 
   return (
     <div className="app" onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()} onDrop={dropFiles}>
+      <SurpriseLayer />
       <header className="topbar">
         {layout !== 'wide' && (
           <button
@@ -927,6 +950,7 @@ export function App() {
               folderName={view.accountId && !view.folderId.startsWith('*') ? (folders[view.accountId]?.find((f) => f.id === view.folderId)?.name ?? null) : null}
               accounts={accounts}
               onSave={settings.savedSearches.some((s) => s.query.trim() === query.trim()) ? undefined : saveSearch}
+              paperPlane={surpriseOn(settings, 'paperPlane')}
             />
           </>
         )}

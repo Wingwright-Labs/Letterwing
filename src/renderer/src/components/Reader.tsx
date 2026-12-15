@@ -101,7 +101,7 @@ export function Reader({ message, selectedCount, accounts, settings, isDraft, im
             ← Back to the list
           </button>
         )}
-        {selectedCount <= 1 && <EmptyLogo />}
+        {selectedCount <= 1 && <EmptyLogo settings={settings} />}
         {selectedCount > 1 ? `${selectedCount} messages selected` : 'Select a message to read it.'}
       </div>
     )

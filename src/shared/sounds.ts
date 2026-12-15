@@ -95,6 +95,17 @@ export const TONES: { id: string; name: string; notes: Note[] }[] = [
     notes: [{ f: 300, f2: 1800, t: 0, d: 0.32, type: 'sawtooth', g: 0.12 }]
   },
   {
+    id: 'flutter',
+    name: 'Wing flutter',
+    notes: [
+      { f: 1400, f2: 700, t: 0, d: 0.07, type: 'triangle', g: 0.22 },
+      { f: 1300, f2: 650, t: 0.075, d: 0.07, type: 'triangle', g: 0.2 },
+      { f: 1200, f2: 600, t: 0.15, d: 0.07, type: 'triangle', g: 0.18 },
+      { f: 1100, f2: 560, t: 0.225, d: 0.07, type: 'triangle', g: 0.15 },
+      { f: 1000, f2: 520, t: 0.3, d: 0.09, type: 'triangle', g: 0.12 }
+    ]
+  },
+  {
     id: 'alarm',
     name: 'Gentle alarm',
     notes: [

@@ -98,3 +98,32 @@ console.log('reader dark mode tests passed')
   assert.deepEqual(findEmoji('  '), [])
   console.log('emoji tests passed')
 }
+
+// Little surprises: switches, seasons, the sent-mail count and its milestones
+{
+  const { countSent, lateNight, MILESTONES, season, surpriseOn } = await import('../src/shared/surprises')
+  assert.equal(surpriseOn({ surprises: { on: true, off: [] } }, 'pet'), true)
+  assert.equal(surpriseOn({ surprises: { on: true, off: ['pet'] } }, 'pet'), false, 'one turned off')
+  assert.equal(surpriseOn({ surprises: { on: true, off: ['pet'] } }, 'night'), true)
+  assert.equal(surpriseOn({ surprises: { on: false, off: [] } }, 'night'), false, 'all turned off')
+  assert.equal(surpriseOn(null, 'night'), false, 'no settings yet')
+  assert.equal(season(new Date(2026, 11, 14)), 'december')
+  assert.equal(season(new Date(2027, 3, 1)), 'april')
+  assert.equal(season(new Date(2027, 3, 2)), null)
+  assert.equal(lateNight(new Date(2026, 11, 15, 0, 42)), true)
+  assert.equal(lateNight(new Date(2026, 11, 15, 4, 0)), false)
+  assert.deepEqual(MILESTONES, [100, 500, 1000, 2500, 5000])
+  let st = { sent: 98, milestones: [] as number[] }
+  let r = countSent(st)
+  assert.equal(r.reached, null)
+  r = countSent(r.state)
+  assert.equal(r.reached, 100, 'the 100th mail')
+  assert.equal(countSent(r.state).reached, null, 'the 101st: nothing')
+  st = { sent: 99, milestones: [100] }
+  assert.equal(countSent(st).reached, null, 'a milestone shows once only')
+  assert.equal(countSent({ sent: 4999, milestones: [] }).reached, 5000)
+  console.log('surprise tests passed')
+}
+
+// Pasted formatted text: structure stays, the source page's colours, background and fonts go
+// (needs a DOM: checked in the screen tests)

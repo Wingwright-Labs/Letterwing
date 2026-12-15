@@ -13,6 +13,7 @@ import { installedFonts } from '../fonts'
 import { SoundSettings } from './SoundSettings'
 import { COLOURS } from './AccountDialog'
 import { AtOnce, Card, Row, Switch } from './settingsUi'
+import { SURPRISES, type SurpriseKey } from '@shared/surprises'
 import { READING_SIZES, ZOOM_STEPS } from '@shared/zoom'
 import { signaturePatch, signaturesOf } from '@shared/signatures'
 
@@ -377,6 +378,7 @@ function AppearanceSection({ settings, onChange }: SectionProps) {
           {rawError && <div className="error">{rawError}</div>}
         </details>
       </Card>
+      <SurprisesCard settings={settings} onChange={onChange} />
     </>
   )
 }
@@ -615,6 +617,30 @@ function StorageSection({ settings, onChange, onApplied }: SectionProps & { onAp
       </Card>
       <Diagnostics />
     </>
+  )
+}
+
+/** Settings → Appearance → Little surprises: all on or off, and each one */
+function SurprisesCard({ settings, onChange }: SectionProps) {
+  const { on, off } = settings.surprises ?? { on: true, off: [] }
+  const set = (key: SurpriseKey, yes: boolean) => void onChange({ surprises: { on, off: yes ? off.filter((k) => k !== key) : [...off.filter((k) => k !== key), key] } })
+  return (
+    <Card title="Little surprises">
+      <Row name="Little surprises" help="Small animations and notes hidden around Letterwing. They never change or send mail.">
+        <Switch label="Little surprises" checked={on} onChange={(yes) => void onChange({ surprises: { on: yes, off } })} />
+      </Row>
+      <div className="surprise-list" role="group" aria-label="Which surprises">
+        {SURPRISES.map((s) => (
+          <label key={s.key} className={on ? '' : 'off'}>
+            <input type="checkbox" checked={!off.includes(s.key)} disabled={!on} onChange={(e) => set(s.key, e.target.checked)} />
+            <span>
+              {s.name}
+              <small className="hint">{s.help}</small>
+            </span>
+          </label>
+        ))}
+      </div>
+    </Card>
   )
 }
 

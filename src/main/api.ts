@@ -36,7 +36,7 @@ import { fileMessage, isFileKey, isMailFileName, openMailData, openMailFilePath 
 import { imageType, previewKind } from '@shared/preview'
 import { account, compiled, deliver, editableFolder, fetchAttachment, fromPath, groupByFolder, materialise, movePrefs, refreshFolders, relocate, reportOrMove, reportPlan, safeName, searchWhere, tempFile, withFlags, withSecurity } from './mail'
 import { saveMessages } from './saveMail'
-import { checkReminders, dropServerDraft, flushOutbox, flushing, playSound, prefetchBodies, snoozedFolder, wakeForScheduled } from './background'
+import { afterSent, checkReminders, dropServerDraft, flushOutbox, flushing, playSound, prefetchBodies, snoozedFolder, wakeForScheduled } from './background'
 import { applyMailEncryption, ensureMailKey } from './mailCrypto'
 import { identitySummary, importIdentity, missingCertificates, removeIdentity } from './smime'
 
@@ -199,6 +199,7 @@ export const api: Api = {
     return r.canceled ? null : (r.filePaths[0] ?? null)
   },
   mailFolder: async () => mailFolder(),
+  surpriseStats: async () => ({ sent: store.surpriseState().sent, version: app.getVersion() }),
   downloadsFolder: async () => app.getPath('downloads'),
   async smimeChooseFile() {
     const r = await dialog.showOpenDialog(mainWindow()!, { title: 'Choose your certificate', properties: ['openFile'], filters: [{ name: 'Certificate with private key', extensions: ['p12', 'pfx'] }] })
@@ -725,7 +726,7 @@ export const api: Api = {
     }
     try {
       await deliver(message)
-      sounds.playFor('sent', message.accountId, playSound)
+      afterSent(message)
       return { result: 'sent' }
     } catch (e) {
       if (!outbox.isConnectionError(e)) throw e

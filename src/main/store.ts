@@ -44,6 +44,7 @@ export const DEFAULT_SETTINGS: Settings = {
   undoSendSeconds: 5,
   composeInWindow: false,
   autoEmoji: true,
+  surprises: { on: true, off: [] },
   templates: [],
   savedSearches: [],
   keepMail: '3m',
@@ -127,6 +128,16 @@ export function mailFolder(): string {
  */
 export function rememberMailFolder(dir: string): void {
   if (dir) writeJson('mail-folder.json', { folder: dir })
+}
+
+/** How many mails were sent with Letterwing on this computer, and which milestones were reached (little surprises) */
+export function surpriseState(): { sent: number; milestones: number[] } {
+  const s = readJson<{ sent?: number; milestones?: number[] }>('surprises.json', {})
+  return { sent: typeof s.sent === 'number' ? s.sent : 0, milestones: Array.isArray(s.milestones) ? s.milestones : [] }
+}
+
+export function saveSurpriseState(s: { sent: number; milestones: number[] }): void {
+  writeJson('surprises.json', s)
 }
 
 export function saveSettings(patch: Partial<Settings>): Settings {

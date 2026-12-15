@@ -210,6 +210,8 @@ export interface Api {
   chooseMailFolder(): Promise<string | null>
   /** The folder saving mail starts in now (the chosen one, or Downloads if it's unset or gone) */
   mailFolder(): Promise<string>
+  /** Little surprises: mails sent with Letterwing on this computer, and the version (for /about) */
+  surpriseStats(): Promise<{ sent: number; version: string }>
   downloadsFolder(): Promise<string>
   /** S/MIME: choose a .p12/.pfx file (its name, or null when cancelled); then smimeImport with its password */
   smimeChooseFile(): Promise<string | null>
@@ -248,5 +250,5 @@ export type ApiMethod = keyof Api
 export type IpcResult<T> = { ok: true; value: T } | { ok: false; error: string }
 
 /** Push events from main to renderer */
-export type EventChannel = 'outbox:changed' | 'compose:mailto' | 'sync:status' | 'mail:changed' | 'mail:error' | 'zoom:changed' | 'open:file' | 'key:forward' | 'open:message' | 'calendar:changed' | 'open:event' | 'update:status' | 'compose:new' | 'compose:from' | 'compose:sent' | 'sound:play'
+export type EventChannel = 'outbox:changed' | 'compose:mailto' | 'sync:status' | 'mail:changed' | 'mail:error' | 'zoom:changed' | 'open:file' | 'key:forward' | 'open:message' | 'calendar:changed' | 'open:event' | 'update:status' | 'compose:new' | 'compose:from' | 'compose:sent' | 'sound:play' | 'surprise:milestone'
 export type SyncEvent = SyncStatus

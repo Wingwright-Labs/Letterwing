@@ -14,6 +14,8 @@ interface Props {
   accounts: Account[]
   /** Keep what's typed as a saved search in the folder list; absent when it already is one */
   onSave?(): void
+  /** Little surprises: a paper plane when the search is "paper plane" */
+  paperPlane?: boolean
 }
 
 const day = (ms?: number) => {
@@ -23,7 +25,7 @@ const day = (ms?: number) => {
 }
 
 /** The search box, with where to look and a panel that writes the search words (from:, has:attachment...) */
-export const SearchBox = forwardRef<HTMLInputElement, Props>(function SearchBox({ query, onQuery, scope, onScope, folderName, accounts, onSave }, ref) {
+export const SearchBox = forwardRef<HTMLInputElement, Props>(function SearchBox({ query, onQuery, scope, onScope, folderName, accounts, onSave, paperPlane = false }, ref) {
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState<SearchQuery>(emptyQuery())
   const panel = useRef<HTMLDivElement>(null)
@@ -50,8 +52,20 @@ export const SearchBox = forwardRef<HTMLInputElement, Props>(function SearchBox(
     setOpen(false)
   }
 
+  // Search for "paper plane" (a little surprise): one flies off the search bar
+  const [flight, setFlight] = useState(0)
+  const planeWord = paperPlane && query.trim().toLowerCase() === 'paper plane'
+  useEffect(() => {
+    if (planeWord) setFlight((n) => n + 1)
+  }, [planeWord])
+
   return (
     <div className="search-wrap">
+      {planeWord && flight > 0 && (
+        <svg key={flight} className="paper-plane" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M2.5 11.2 L21 3 L15.5 21 L11.2 13.4 Z" fill="currentColor" />
+        </svg>
+      )}
       <input
         ref={ref}
         className="search"

@@ -940,24 +940,59 @@ input.switch:disabled { opacity: 0.5; cursor: default; }
 .mention-name { color: var(--text); white-space: nowrap; }
 .mention-address { color: var(--text-dim); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .editor a:is(.lw-mention, [id^='OWAAM' i]) { text-decoration: none; border-radius: 3px; padding: 0 1px; background: color-mix(in srgb, currentColor 12%, transparent); }
-/* The empty reading pane: the logo gliding, in the theme's colours. Dark themes: the envelope in the theme's
-   light text colour; light themes: white with a thin outline. The wing is the accent, lighter at the tip. */
-.empty-logo { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-bottom: 8px; }
-.empty-logo svg { display: block; overflow: visible; }
-.empty-logo .wing-light { stop-color: color-mix(in srgb, var(--accent) 55%, #ffffff); }
-.empty-logo .wing-dark { stop-color: var(--accent); }
-.empty-logo .envelope { fill: var(--text); stroke: var(--text); }
-.empty-logo .flap { stroke: var(--accent); }
-@media (prefers-color-scheme: light) { .empty-logo .envelope { fill: #ffffff; stroke: var(--text-faint); } }
-.empty-logo-fly { animation: empty-glide 4.2s ease-in-out infinite; }
-.empty-logo .feather { transform-box: fill-box; transform-origin: 100% 85%; animation: empty-flap 1.5s ease-in-out infinite; }
-.empty-logo .f2 { animation-delay: 0.12s; }
-.empty-logo .f3 { animation-delay: 0.24s; }
-.empty-logo-shadow { width: 128px; height: 12px; border-radius: 50%; background: var(--accent); opacity: 0.22; animation: empty-shadow 4.2s ease-in-out infinite; }
-@keyframes empty-glide { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-14px); } }
+/* The Letterwing logo in the theme's colours. Dark themes: the envelope in the theme's light text colour;
+   light themes: white with a thin outline. The wing is the accent, lighter at the tip (gold: 5,000 mails). */
+.lw-logo { display: block; overflow: visible; }
+.lw-logo .wing-light { stop-color: color-mix(in srgb, var(--accent) 55%, #ffffff); }
+.lw-logo .wing-dark { stop-color: var(--accent); }
+.lw-logo.gold .wing-light { stop-color: #ffe08a; }
+.lw-logo.gold .wing-dark { stop-color: #d4a017; }
+.lw-logo .envelope { fill: var(--text); stroke: var(--text); }
+.lw-logo .flap { stroke: var(--accent); }
+@media (prefers-color-scheme: light) { .lw-logo .envelope { fill: #ffffff; stroke: var(--text-faint); } }
+.lw-logo .feather { transform-box: fill-box; transform-origin: 100% 85%; animation: empty-flap 1.5s ease-in-out infinite; }
+.lw-logo .f2 { animation-delay: 0.12s; }
+.lw-logo .f3 { animation-delay: 0.24s; }
 @keyframes empty-flap { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(9deg); } }
+
+/* The empty reading pane: the logo gliding, and the little surprises that live there */
+.reader.empty { position: relative; overflow: hidden; }
+.empty-logo { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; margin-bottom: 8px; }
+.empty-logo-fly { animation: empty-glide 4.2s ease-in-out infinite; }
+.empty-logo-shadow { width: 128px; height: 12px; border-radius: 50%; background: var(--accent); opacity: 0.22; animation: empty-shadow 4.2s ease-in-out infinite; }
+.empty-logo-note { margin: 6px 0 0; font-size: 13px; color: var(--text-dim); }
+@keyframes empty-glide { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-14px); } }
 @keyframes empty-shadow { 0%, 100% { transform: scaleX(1); opacity: 0.22; } 50% { transform: scaleX(0.78); opacity: 0.12; } }
-@media (prefers-reduced-motion: reduce) { .empty-logo-fly, .empty-logo .feather, .empty-logo-shadow { animation: none; } }
+/* Pet the envelope: five clicks loop the loop, a sixth sends it off and back */
+.empty-logo-trick { transform-origin: 50% 150%; }
+.trick-loop .empty-logo-trick { animation: empty-loop 1.6s cubic-bezier(.45, 0, .35, 1); }
+@keyframes empty-loop { from { transform: rotate(0); } to { transform: rotate(-360deg); } }
+.trick-away .empty-logo-trick { animation: empty-away 2.6s ease-in-out; }
+@keyframes empty-away { 0% { transform: none; } 40% { transform: translate(60vw, -45vh) rotate(-18deg); opacity: 1; } 41% { transform: translate(-60vw, 30vh); opacity: 0; } 50% { opacity: 1; } 100% { transform: none; } }
+/* Inbox zero: once across the pane */
+.trick-zero .empty-logo-trick { animation: empty-zero 2.4s ease-in-out; }
+@keyframes empty-zero { 0% { transform: none; } 35% { transform: translate(55vw, -30px) rotate(8deg); opacity: 1; } 36% { transform: translate(-55vw, 30px); opacity: 0; } 45% { opacity: 1; } 100% { transform: none; } }
+.trick-zero .empty-logo-note { animation: empty-note 0.5s ease-out 1.6s both; color: var(--text); font-weight: 600; }
+@keyframes empty-note { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+/* Late at night: slower, under a moon */
+.night .empty-logo-fly { animation-duration: 7s; }
+.night .lw-logo .feather { animation-duration: 2.6s; }
+.empty-night { position: absolute; inset: 0; pointer-events: none; }
+.empty-moon { position: absolute; right: -40px; top: -30px; }
+.empty-moon .moon-cut { fill: var(--bg-1); }
+.empty-z { position: absolute; right: -6px; top: 30px; font-weight: 700; color: var(--accent); opacity: 0; animation: empty-z 4.5s ease-out infinite; }
+@keyframes empty-z { 0% { opacity: 0; transform: translate(0, 0) scale(.6); } 20% { opacity: .9; } 100% { opacity: 0; transform: translate(26px, -60px) scale(1.15); } }
+/* December: snow and a Santa hat; 1 April: the wing flaps the wrong way */
+.empty-snow { position: absolute; inset: 0; pointer-events: none; }
+.empty-snow span { position: absolute; top: -10px; width: 5px; height: 5px; border-radius: 50%; background: var(--text); opacity: .5; animation: empty-snow linear infinite; }
+@media (prefers-color-scheme: light) { .empty-snow span { background: #9db4d8; opacity: .8; } }
+@keyframes empty-snow { from { transform: translate(0, 0); } to { transform: translate(18px, 110vh); } }
+.april .lw-logo .feather { animation-name: empty-flap-wrong; }
+@keyframes empty-flap-wrong { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-16deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .lw-logo .feather, .empty-logo *, .empty-snow span, .surprise-layer *, .paper-plane { animation: none !important; }
+  .empty-snow, .empty-z { display: none; }
+}
 /* Settings → Save mail in: the folder, then its buttons */
 .mail-folder { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; min-width: 0; max-width: 340px; }
 .mail-folder-path { font-size: 12.5px; color: var(--text-dim); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
@@ -973,3 +1008,38 @@ input.switch:disabled { opacity: 0.5; cursor: default; }
 .emoji-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; }
 .emoji-cell { height: 34px; padding: 0; font-size: 20px; line-height: 1; background: none; border: 0; border-radius: 6px; cursor: pointer; font-family: 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif; }
 .emoji-cell:hover, .emoji-cell:focus-visible { background: var(--bg-3); }
+/* Little surprises over the main window: milestone notes and Shift + Send feathers */
+.surprise-layer { position: fixed; inset: 0; pointer-events: none; z-index: 70; }
+.milestone { position: absolute; right: 20px; bottom: 20px; width: 340px; box-sizing: border-box; display: flex; gap: 12px; align-items: center; padding: 12px 14px; border-radius: 12px; background: var(--bg-2); border: 1px solid var(--border); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35); pointer-events: auto; animation: milestone-in 0.5s cubic-bezier(.3, 1.3, .5, 1); }
+@keyframes milestone-in { from { opacity: 0; transform: translateX(360px); } to { opacity: 1; transform: none; } }
+.milestone-logo { flex: none; animation: empty-glide 4.2s ease-in-out infinite; }
+.milestone-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; font-size: 12px; line-height: 1.35; color: var(--text-dim); }
+.milestone-text strong { font-size: 13px; color: var(--text); }
+.milestone-close { align-self: flex-start; margin-left: auto; }
+.milestone-show { position: absolute; right: 320px; bottom: 56px; width: 0; height: 0; }
+.milestone-show.milestone-flock { right: 360px; bottom: 70px; }
+.milestone-show .confetti, .milestone-show .spark { position: absolute; width: 8px; height: 11px; border-radius: 2px; opacity: 0; animation: surprise-burst 1.5s cubic-bezier(.2, .7, .3, 1) both; }
+.confetti.c0 { background: var(--accent); } .confetti.c1 { background: color-mix(in srgb, var(--accent) 50%, #ffffff); } .confetti.c2 { background: var(--text); } .confetti.c3 { background: #f3c64a; }
+.milestone-show .spark { width: 6px; height: 6px; border-radius: 50%; background: #f3c64a; box-shadow: 0 0 6px #ffd76a; }
+.spark.s1 { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+@keyframes surprise-burst { 0% { opacity: 1; transform: translate(0, 0) rotate(0) scale(.6); } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--dx), calc(var(--dy) + 30px)) rotate(var(--r)) scale(1); } }
+.milestone-show .flock { position: absolute; left: -60px; opacity: 0; animation: surprise-flock 2.4s ease-in-out both; }
+@keyframes surprise-flock { 0% { opacity: 0; transform: translate(0, 0); } 15% { opacity: 1; } 85% { opacity: 1; } 100% { opacity: 0; transform: translate(380px, -50px); } }
+.milestone-loop .milestone-logo { animation: empty-loop 1.6s cubic-bezier(.45, 0, .35, 1) 0.5s 2; transform-origin: 50% 150%; }
+.flutter { position: fixed; width: 0; height: 0; }
+.flutter .feather-bit { position: absolute; left: -10px; top: -10px; fill: var(--accent); opacity: 0; animation: surprise-burst 1.4s ease-out both; }
+/* Search for "paper plane" */
+.search-wrap { position: relative; }
+.paper-plane { position: absolute; left: 12px; top: 50%; margin-top: -10px; color: var(--accent); pointer-events: none; animation: paper-plane 1.8s cubic-bezier(.45, .05, .35, 1) both; }
+@keyframes paper-plane { 0% { opacity: 0; transform: scale(.5); } 10% { opacity: 1; transform: none; } 45% { transform: translate(160px, -30px) rotate(-12deg) scale(1.4); } 80% { opacity: 1; transform: translate(420px, -60px) rotate(4deg) scale(1.6); } 100% { opacity: 0; transform: translate(560px, -70px) rotate(8deg) scale(1.7); } }
+/* /about as a subject: a note only you see */
+.about-note { display: flex; gap: 14px; align-items: center; margin: 6px 12px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--accent); background: var(--bg-1); font-size: 13px; color: var(--text); }
+.about-note .milestone-logo { animation: empty-glide 4.2s ease-in-out infinite; }
+.about-note small { display: block; color: var(--text-faint); font-size: 12px; margin-top: 2px; }
+/* Settings → Appearance → Little surprises: one tick box each */
+.surprise-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 18px; padding: 4px 0 6px; }
+.dialog .surprise-list label { display: flex; flex-direction: row; gap: 8px; align-items: flex-start; font-size: 13px; color: var(--text); cursor: pointer; }
+.surprise-list label.off { opacity: .5; cursor: default; }
+.surprise-list input { flex: none; width: auto; margin-top: 2px; }
+.surprise-list small { display: block; margin-top: 2px; }
+@media (max-width: 700px) { .surprise-list { grid-template-columns: minmax(0, 1fr); } }

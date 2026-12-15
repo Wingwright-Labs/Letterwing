@@ -11,6 +11,8 @@ import { ruleMatches } from '@shared/ruleMatch'
 import { send, showWindow } from './windows'
 import { account, deliver, relocate, withFlags } from './mail'
 import { log } from './log'
+import { countSent, surpriseOn } from '@shared/surprises'
+import { inQuietHours } from '@shared/sounds'
 
 /** Work that runs by itself: offline downloads, snooze and follow-up, send later and the Outbox, new-mail notifications */
 
@@ -130,7 +132,7 @@ export function flushOutbox(force = false, only?: string): Promise<void> {
       if (!force && !net.isOnline()) break
       try {
         await deliver(message)
-        sounds.playFor('sent', message.accountId, playSound)
+        afterSent(message)
         outbox.remove(id)
         outbox.cleanUp(id)
         // Send later and undo-send messages went when planned: only mail that was stuck waiting is news
@@ -154,6 +156,19 @@ export async function dropServerDraft(out: Outgoing): Promise<void> {
   // Not in the cache yet: the Drafts count still goes down by one
   if (!db.removeLocal([db.messageKey(out.accountId, d.folderId, d.remoteId)]).length) db.adjustTotal(out.accountId, d.folderId, -1)
   send('mail:changed', {})
+}
+
+/**
+ * A mail has gone: the sent sound (or, sent with Shift held, a wing flutter), and the count of mails sent with
+ * Letterwing, which tells the main window when one reaches a milestone (little surprises).
+ */
+export function afterSent(message: Outgoing): void {
+  const s = store.getSettings()
+  if (message.flutter && surpriseOn(s, 'flutter') && !inQuietHours(s, new Date())) playSound('tone:flutter', s.soundVolume)
+  else sounds.playFor('sent', message.accountId, playSound)
+  const { state, reached } = countSent(store.surpriseState())
+  store.saveSurpriseState(state)
+  if (reached && surpriseOn(s, 'milestones')) send('surprise:milestone', { n: reached })
 }
 
 /** Letterwing's own sounds play in the main window's page */

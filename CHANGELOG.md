@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.55
+
+**New**
+- Little surprises: small animations and notes hidden around Letterwing. Turn them all off, or any one, in Settings → Appearance → Little surprises. None of them changes or sends mail, and they stay still if your system is set to reduce motion.
+  - Click the logo in the empty reading pane five times: it loops the loop. Click once more and it flies off and back.
+  - Empty your Inbox and the envelope flies across, with "All clear" (once a day).
+  - Late at night (midnight to 04:00) the logo glides slower, under a moon.
+  - In December the logo wears a Santa hat and it snows; on 1 April the wing flaps the wrong way.
+  - Search for "paper plane".
+  - Type /about as a subject for a note only you see.
+  - Your 100th, 500th, 1,000th, 2,500th and 5,000th mail sent with Letterwing each get a note and a show of their own (counted on this computer from this version on).
+  - Hold Shift while you click Send: a wing flutter plays instead of the sent sound, and feathers drift off the button. "Wing flutter" is also a new sound in Settings → Sounds.
+
+**Fixed**
+- Text pasted into a mail from a dark page (a dark-mode web app or chat window) kept that page's dark background and light text. It looked fine in the dark editor, but recipients saw a dark grey block. Pasted text now keeps its bold, italics, lists, links and code font, but not the colours, background, fonts and sizes of the page it came from, and its paragraphs get a blank line between them so Outlook doesn't run them together.
+
 ## 0.1.54
 
 **New**

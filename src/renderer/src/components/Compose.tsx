@@ -4,6 +4,10 @@ import type { Account, Address, Contact, MailTemplate, Outgoing, OutgoingAttachm
 import { api } from '../api'
 import { FormatBar } from './FormatBar'
 import { autoEmoji, SMILEY_ENDS } from '../emoji'
+import { cleanPastedHtml } from '../paste'
+import { surprise } from '../surprise'
+import { surpriseOn } from '@shared/surprises'
+import { LogoSvg } from './EmptyLogo'
 import { useMentions } from './Mentions'
 import { bytes, whoFull } from '../format'
 import { replySignature, swapSignature } from '../replies'
@@ -158,10 +162,16 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
   const [templateCount, setTemplateCount] = useState(0)
   // Settings → Writing: typed smileys become emoji
   const autoEmojiOn = useRef(true)
+  // Little surprises: /about as a subject, Shift + Send
+  const [aboutOn, setAboutOn] = useState(false)
+  const flutterOn = useRef(false)
+  const sendButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     void api.getSettings().then((s) => {
       setTemplateCount(s.templates.length)
       autoEmojiOn.current = s.autoEmoji !== false
+      setAboutOn(surpriseOn(s, 'about'))
+      flutterOn.current = surpriseOn(s, 'flutter')
     })
   }, [])
 
@@ -206,7 +216,7 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
   /** Send later → Pick a date and time: the picker row under the toolbar */
   const [pickTime, setPickTime] = useState(false)
   const [pickedTime, setPickedTime] = useState('')
-  const send = async (sendAt?: number) => {
+  const send = async (sendAt?: number, shift = false) => {
     if (sending.current) return
     const msg = current()
     if (msg.to.length + msg.cc.length + msg.bcc.length === 0) {
@@ -231,7 +241,13 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
     setState('sending')
     try {
       // Use the latest server draft (an autosave may have just finished) so it gets removed after sending
-      const result = await api.sendMessage({ ...msg, serverDraft: latest.current.serverDraft }, sendAt)
+      // Shift + Send (a little surprise): a wing flutter, and feathers off the button
+      const flutter = shift && flutterOn.current
+      if (flutter && sendButton.current) {
+        const r = sendButton.current.getBoundingClientRect()
+        surprise({ kind: 'flutter', x: r.left + r.width / 2, y: r.top + r.height / 2 })
+      }
+      const result = await api.sendMessage({ ...msg, serverDraft: latest.current.serverDraft, ...(flutter ? { flutter: true } : {}) }, sendAt)
       dirty.current = false
       onSent(result, !!sendAt)
     } catch (e) {
@@ -291,6 +307,14 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
   // Pasted screenshots go into the message as images; compose.ts turns them into proper inline attachments
   const onPaste = (e: React.ClipboardEvent) => {
     const images = [...e.clipboardData.files].filter((f) => f.type.startsWith('image/'))
+    const html = e.clipboardData.getData('text/html')
+    // Formatted text: its structure, without the colours, background and fonts of the page it came from
+    if (!images.length && html) {
+      e.preventDefault()
+      document.execCommand('insertHTML', false, cleanPastedHtml(html))
+      change()
+      return
+    }
     if (!images.length) return
     e.preventDefault()
     for (const f of images) {
@@ -310,7 +334,7 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
     <div className="compose" style={hidden ? { display: 'none' } : undefined} onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()} onDrop={onDrop}>
       <div className="compose-bar">
         <span className="split-button">
-          <button className="primary" onClick={() => void send()} disabled={state === 'sending'} title="Send (Ctrl+Enter)">
+          <button ref={sendButton} className="primary" onClick={(e) => void send(undefined, e.shiftKey)} disabled={state === 'sending'} title="Send (Ctrl+Enter)">
             {state === 'sending' ? 'Sending…' : 'Send'}
           </button>
           <button
@@ -559,6 +583,7 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
         <div className="field">
           <input className="subject-input" aria-label="Subject" placeholder="Add a subject" value={out.subject} onChange={(e) => change({ subject: e.target.value })} />
         </div>
+        {aboutOn && out.subject.trim().toLowerCase() === '/about' && <AboutNote />}
         {out.encrypt && noCert.length > 0 && (
           <div className="hint error smime-missing" role="alert">
             🔒 No certificate yet for {noCert.join(', ')}, so this can't be encrypted to them. Letterwing gets one when they send you a signed message.
@@ -754,4 +779,27 @@ function sameHtml(a: string, b: string): boolean {
     return `${(d.body.textContent ?? '').replace(/\s+/g, ' ').trim()}|${d.querySelectorAll('img').length}`
   }
   return key(a) === key(b)
+}
+
+/** Type /about as a subject (a little surprise): a note only you see. Nothing changes and nothing is sent. */
+function AboutNote() {
+  const [stats, setStats] = useState<{ sent: number; version: string } | null>(null)
+  useEffect(() => {
+    void api.surpriseStats().then(setStats)
+  }, [])
+  return (
+    <div className="about-note" role="note">
+      <div className="milestone-logo">
+        <LogoSvg width={64} />
+      </div>
+      <div>
+        <strong>Letterwing {stats?.version ?? ''}</strong>
+        <div>Built one feather at a time.</div>
+        <small>
+          {stats ? `You've sent ${stats.sent.toLocaleString()} ${stats.sent === 1 ? 'mail' : 'mails'} with Letterwing on this computer. ` : ''}Only you see this note: change
+          the subject before you send.
+        </small>
+      </div>
+    </div>
+  )
 }

@@ -1,3 +1,4 @@
+import type { SurpriseKey } from './surprises'
 import type { Unsubscribe } from './unsubscribe'
 import type { Keymap, PresetId } from './keys'
 
@@ -324,6 +325,8 @@ export interface Outgoing {
   serverDraft?: { folderId: string; remoteId: string } | null
   /** Marked as important (high importance) */
   important?: boolean
+  /** Sent with Shift held (a little surprise): a wing flutter plays instead of the sent sound. Not part of the mail. */
+  flutter?: boolean
   /** Ask for a read report: the recipient's mail program asks them, and may not support it */
   readReceipt?: boolean
   /** Ask the mail servers for a delivery report */
@@ -386,6 +389,8 @@ export interface Settings {
   composeInWindow: boolean
   /** Typed smileys such as :-) become emoji (🙂) as you write */
   autoEmoji: boolean
+  /** Little surprises (shared/surprises.ts): all on or off, and the ones turned off one by one */
+  surprises: { on: boolean; off: SurpriseKey[] }
   /** For markRead 'delay': how many seconds a message stays open before it counts as read */
   markReadAfter: number
   /** Group messages into conversations */
