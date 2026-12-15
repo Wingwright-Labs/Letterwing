@@ -25,6 +25,7 @@ export const SETTINGS_INDEX: { tab: SettingsTab; name: string; find: string; wor
   { tab: 'appearance', name: 'Reading pane', find: 'Reading pane', words: 'preview right bottom off' },
   { tab: 'appearance', name: 'Density', find: 'Density', words: 'compact comfortable spacing rows' },
   { tab: 'appearance', name: 'Zoom', find: 'Zoom', words: 'bigger smaller scale size magnify larger accessibility' },
+  { tab: 'storage', name: 'Save mail in', find: 'Save mail in', words: 'folder downloads documents save as eml msg pdf export location default where files' },
   { tab: 'storage', name: 'Sync every', find: 'Sync every', words: 'refresh check for new mail interval minutes' },
   { tab: 'storage', name: 'Always load remote images', find: 'Always load remote images', words: 'pictures tracking privacy' },
   { tab: 'reading', name: 'Show messages as conversations', find: 'Show messages as conversations', words: 'threads grouping' },

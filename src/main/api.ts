@@ -16,6 +16,7 @@ import { getAutoReplies, setAutoReplies } from './autoReplies'
 import { listCategories } from './categories'
 import { GraphConnector } from './connectors/graph'
 import * as store from './store'
+import { mailFolder } from './store'
 import * as sync from './sync'
 import * as calendar from './calendar'
 import * as outbox from './outbox'
@@ -57,15 +58,15 @@ function followFolder(accountId: string, folderId: string, parentId: string | nu
   movePrefs(accountId, (id) => (id === folderId ? after.id : sep && id.startsWith(folderId + sep) ? after.id + id.slice(folderId.length) : id))
 }
 
-const OPEN_MAIL: Electron.OpenDialogOptions = {
+const openMail = (): Electron.OpenDialogOptions => ({
   title: 'Open a saved message',
-  defaultPath: app.getPath('downloads'),
+  defaultPath: mailFolder(),
   properties: ['openFile', 'multiSelections'],
   filters: [
     { name: 'Email messages', extensions: ['eml', 'msg'] },
     { name: 'All files', extensions: ['*'] }
   ]
-}
+})
 
 export const api: Api = {
   async getSettings() {
@@ -142,7 +143,7 @@ export const api: Api = {
         const fixed = captureMode ? process.env.LETTERWING_PDF_OUT : undefined
         const r = fixed
           ? { canceled: false, filePath: fixed }
-          : await dialog.showSaveDialog(here()!, { title: 'Save as PDF', defaultPath: join(app.getPath('documents'), `${safeName(title)}.pdf`), filters: [{ name: 'PDF', extensions: ['pdf'] }] })
+          : await dialog.showSaveDialog(here()!, { title: 'Save as PDF', defaultPath: join(mailFolder(), `${safeName(title)}.pdf`), filters: [{ name: 'PDF', extensions: ['pdf'] }] })
         if (r.canceled || !r.filePath) return false
         // Letter where that's the norm, A4 everywhere else
         const pageSize = ['US', 'CA', 'MX', 'PH'].includes(app.getLocaleCountryCode()) ? 'Letter' : 'A4'
@@ -187,6 +188,17 @@ export const api: Api = {
     cancelSignIn()
   },
   smimeStatus: async (accountId) => identitySummary(accountId),
+  async chooseMailFolder() {
+    const r = await dialog.showOpenDialog(here()!, {
+      title: 'Save mail in',
+      buttonLabel: 'Use this folder',
+      defaultPath: mailFolder(),
+      properties: ['openDirectory', 'createDirectory']
+    })
+    return r.canceled ? null : (r.filePaths[0] ?? null)
+  },
+  mailFolder: async () => mailFolder(),
+  downloadsFolder: async () => app.getPath('downloads'),
   async smimeChooseFile() {
     const r = await dialog.showOpenDialog(mainWindow()!, { title: 'Choose your certificate', properties: ['openFile'], filters: [{ name: 'Certificate with private key', extensions: ['p12', 'pfx'] }] })
     smimeFile = r.canceled ? null : (r.filePaths[0] ?? null)
@@ -578,7 +590,7 @@ export const api: Api = {
     let list = paths ?? []
     if (!paths) {
       const over = here()
-      const r = await (over ? dialog.showOpenDialog(over, OPEN_MAIL) : dialog.showOpenDialog(OPEN_MAIL))
+      const r = await (over ? dialog.showOpenDialog(over, openMail()) : dialog.showOpenDialog(openMail()))
       if (r.canceled) return 0
       list = r.filePaths
     }

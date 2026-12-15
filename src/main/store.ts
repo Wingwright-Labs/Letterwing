@@ -1,5 +1,5 @@
 import { app, safeStorage } from 'electron'
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PRESETS } from '@shared/keys'
 import type { Account, Settings } from '@shared/types'
@@ -71,6 +71,7 @@ export const DEFAULT_SETTINGS: Settings = {
   quietCalendars: [],
   ruleAlerts: [],
   historyDays: 90,
+  saveMailFolder: '',
   sounds: { newMail: 'system', reminder: 'system', sent: 'none' },
   senderSounds: [],
   soundVolume: 70,
@@ -98,6 +99,22 @@ export function getSettings(): Settings {
   s.zoom = clampPercent(s.zoom, 50, 200)
   s.readingTextSize = clampPercent(s.readingTextSize, 50, 300)
   return s
+}
+
+/**
+ * Where saving mail (EML, MSG, PDF) and opening a saved message start: the folder chosen in Settings, or
+ * Downloads when none is set or the chosen one is gone (a removed USB stick, a deleted folder).
+ */
+export function mailFolder(): string {
+  const chosen = getSettings().saveMailFolder
+  if (chosen) {
+    try {
+      if (statSync(chosen).isDirectory()) return chosen
+    } catch {
+      // gone: Downloads instead
+    }
+  }
+  return app.getPath('downloads')
 }
 
 export function saveSettings(patch: Partial<Settings>): Settings {

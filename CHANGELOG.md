@@ -2,8 +2,8 @@
 
 ## 0.1.53
 
-**Changed**
-- Saving a mail as EML or MSG now starts in your Downloads folder (it was Documents), where attachments already go. Opening a saved message starts there too.
+**New**
+- Settings → Storage and privacy → **Save mail in**: choose the folder that Save as EML, MSG and PDF start in, and Open a saved message too. It's your Downloads folder unless you choose another (it was Documents before), and if the chosen folder is gone, for example a removed USB drive, Downloads is used. You can still pick another folder each time you save.
 
 ## 0.1.52
 

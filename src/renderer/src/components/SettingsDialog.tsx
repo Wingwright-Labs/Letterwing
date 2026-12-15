@@ -579,6 +579,9 @@ function StorageSection({ settings, onChange, onApplied }: SectionProps & { onAp
           </select>
         </Row>
       </Card>
+      <Card title="Saving mail">
+        <MailFolderSetting settings={settings} onChange={onChange} />
+      </Card>
       <Card title="Privacy">
         <Row
           name="Encrypt mail on this computer"
@@ -605,6 +608,54 @@ function StorageSection({ settings, onChange, onApplied }: SectionProps & { onAp
       </Card>
       <Diagnostics />
     </>
+  )
+}
+
+/** Settings → Save mail in: where Save as EML, MSG and PDF, and Open a saved message, start */
+function MailFolderSetting({ settings, onChange }: SectionProps) {
+  const chosen = settings.saveMailFolder
+  const [downloads, setDownloads] = useState('')
+  // The folder saving starts in now: differs from the chosen one when that folder is gone
+  const [inUse, setInUse] = useState<string | null>(null)
+  const [picked, setPicked] = useState(false)
+  useEffect(() => {
+    void api.downloadsFolder().then(setDownloads)
+    void api.mailFolder().then(setInUse)
+  }, [])
+  const gone = !!chosen && !picked && inUse !== null && inUse !== chosen
+  return (
+    <Row
+      name="Save mail in"
+      help={chosen ? 'Save as EML, MSG and PDF start here.' : 'Save as EML, MSG and PDF start in your Downloads folder.'}
+      more="Opening a saved message starts here too. You can still pick another folder each time you save."
+    >
+      <div className="mail-folder">
+        <span className="mail-folder-path" title={chosen || downloads}>
+          {/* Shown right to left so a long path is cut at its start, not its end; the marks keep the slashes in place */}
+          {`\u200e${chosen || (downloads ? `Downloads (${downloads})` : 'Downloads')}\u200e`}
+        </span>
+        {gone && <small className="hint warn">That folder can't be found, so Downloads is used.</small>}
+        <span className="mail-folder-buttons">
+          <button
+            className="ghost small"
+            onClick={() =>
+              void api.chooseMailFolder().then((dir) => {
+                if (!dir) return
+                setPicked(true)
+                void onChange({ saveMailFolder: dir === downloads ? '' : dir })
+              })
+            }
+          >
+            Change…
+          </button>
+          {chosen && (
+            <button className="ghost small" onClick={() => (setPicked(true), void onChange({ saveMailFolder: '' }))}>
+              Use Downloads
+            </button>
+          )}
+        </span>
+      </div>
+    </Row>
   )
 }
 

@@ -206,6 +206,11 @@ export interface Api {
   /** Outlook categories for an account (Microsoft 365), with their colours */
   /** S/MIME: the account's own certificate, if one was added */
   smimeStatus(accountId: string): Promise<SmimeCert | null>
+  /** Settings → Save mail in: pick a folder (null when cancelled); saved with the other settings */
+  chooseMailFolder(): Promise<string | null>
+  /** The folder saving mail starts in now (the chosen one, or Downloads if it's unset or gone) */
+  mailFolder(): Promise<string>
+  downloadsFolder(): Promise<string>
   /** S/MIME: choose a .p12/.pfx file (its name, or null when cancelled); then smimeImport with its password */
   smimeChooseFile(): Promise<string | null>
   smimeImport(accountId: string, password: string): Promise<SmimeCert>

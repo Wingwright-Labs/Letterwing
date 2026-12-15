@@ -6,6 +6,11 @@ import type { MailConnector } from '../src/main/connectors/types'
 import type { MailRule } from '../src/shared/types'
 import { DARK_INK, PRESETS, contrast, inkFor, presetColours } from '../src/shared/themes'
 import { toAnnounce } from '../src/main/sync'
+import { mailFolder, saveSettings } from '../src/main/store'
+import { app } from 'electron'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
 
 // ---- Mail history: what was done to each message, and by what
 
@@ -199,4 +204,18 @@ console.log('mail history: passed')
     'an unread message that only changed on the server (you replied to it) is not announced again'
   )
   console.log('new-mail alerts: passed')
+}
+
+// ---- Settings → Save mail in: where saving mail starts
+{
+  const downloads = app.getPath('downloads')
+  saveSettings({ saveMailFolder: '' })
+  assert.equal(mailFolder(), downloads, 'not set: Downloads')
+  const mine = mkdtempSync(join(tmpdir(), 'lw-save-'))
+  saveSettings({ saveMailFolder: mine })
+  assert.equal(mailFolder(), mine, 'the chosen folder')
+  rmSync(mine, { recursive: true })
+  assert.equal(mailFolder(), downloads, 'the chosen folder is gone: Downloads again')
+  saveSettings({ saveMailFolder: '' })
+  console.log('save mail folder tests passed')
 }

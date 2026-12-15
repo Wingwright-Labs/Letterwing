@@ -1,5 +1,5 @@
 /** Saving messages as files: .eml (the message exactly as the server has it) or Outlook's .msg */
-import { app, dialog } from 'electron'
+import { dialog } from 'electron'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { simpleParser } from 'mailparser'
@@ -10,6 +10,7 @@ import { isSmime, openSmime } from './smimeCore'
 import { identityFor } from './smime'
 import { buildMsg, msgInputFrom } from './msgFile'
 import { here } from './windows'
+import { mailFolder } from './store'
 
 export type MailFileFormat = 'eml' | 'msg'
 
@@ -40,7 +41,7 @@ export async function saveMessages(keys: string[], format: MailFileFormat): Prom
   const kind = format === 'eml' ? { name: 'Email message', extensions: ['eml'] } : { name: 'Outlook message', extensions: ['msg'] }
   if (keys.length === 1) {
     const f = await mailFile(keys[0], format)
-    const r = await dialog.showSaveDialog(here()!, { defaultPath: join(app.getPath('downloads'), f.name), filters: [kind] })
+    const r = await dialog.showSaveDialog(here()!, { defaultPath: join(mailFolder(), f.name), filters: [kind] })
     if (r.canceled || !r.filePath) return 0
     await writeFile(r.filePath, f.data)
     return 1
@@ -48,7 +49,7 @@ export async function saveMessages(keys: string[], format: MailFileFormat): Prom
   const r = await dialog.showOpenDialog(here()!, {
     title: `Save ${keys.length} messages as ${format.toUpperCase()}`,
     buttonLabel: 'Save here',
-    defaultPath: app.getPath('downloads'),
+    defaultPath: mailFolder(),
     properties: ['openDirectory', 'createDirectory']
   })
   if (r.canceled || !r.filePaths[0]) return 0

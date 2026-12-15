@@ -403,6 +403,8 @@ export interface Settings {
   ruleAlerts: RuleAlert[]
   /** Days Mail history keeps what was done to each message */
   historyDays: number
+  /** Where Save as EML, MSG and PDF (and Open a saved message) start; '' is the Downloads folder */
+  saveMailFolder: string
   /** What plays for each event (see shared/sounds.ts for the format) */
   sounds: Record<'newMail' | 'reminder' | 'sent', string>
   /** Sounds for particular senders or domains, first match wins */
