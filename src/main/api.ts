@@ -59,7 +59,7 @@ function followFolder(accountId: string, folderId: string, parentId: string | nu
 
 const OPEN_MAIL: Electron.OpenDialogOptions = {
   title: 'Open a saved message',
-  defaultPath: app.getPath('documents'),
+  defaultPath: app.getPath('downloads'),
   properties: ['openFile', 'multiSelections'],
   filters: [
     { name: 'Email messages', extensions: ['eml', 'msg'] },

@@ -40,7 +40,7 @@ export async function saveMessages(keys: string[], format: MailFileFormat): Prom
   const kind = format === 'eml' ? { name: 'Email message', extensions: ['eml'] } : { name: 'Outlook message', extensions: ['msg'] }
   if (keys.length === 1) {
     const f = await mailFile(keys[0], format)
-    const r = await dialog.showSaveDialog(here()!, { defaultPath: join(app.getPath('documents'), f.name), filters: [kind] })
+    const r = await dialog.showSaveDialog(here()!, { defaultPath: join(app.getPath('downloads'), f.name), filters: [kind] })
     if (r.canceled || !r.filePath) return 0
     await writeFile(r.filePath, f.data)
     return 1
@@ -48,7 +48,7 @@ export async function saveMessages(keys: string[], format: MailFileFormat): Prom
   const r = await dialog.showOpenDialog(here()!, {
     title: `Save ${keys.length} messages as ${format.toUpperCase()}`,
     buttonLabel: 'Save here',
-    defaultPath: app.getPath('documents'),
+    defaultPath: app.getPath('downloads'),
     properties: ['openDirectory', 'createDirectory']
   })
   if (r.canceled || !r.filePaths[0]) return 0

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.53
+
+**Changed**
+- Saving a mail as EML or MSG now starts in your Downloads folder (it was Documents), where attachments already go. Opening a saved message starts there too.
+
 ## 0.1.52
 
 **Fixed**
