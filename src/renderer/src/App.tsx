@@ -15,7 +15,7 @@ import { api, on } from './api'
 import { AccountDialog } from './components/AccountDialog'
 import { CalendarView, type CalendarHandle } from './components/calendar/CalendarView'
 import { Compose, type ComposeHandle } from './components/Compose'
-import { HistoryDialog, MailHistory } from './components/MailHistory'
+import { HistoryDialog } from './components/MailHistory'
 import { MessageList as MessageListPane } from './components/MessageList'
 import { MoveDialog } from './components/MoveDialog'
 import { Reader as ReaderPane } from './components/Reader'
@@ -122,7 +122,7 @@ export function App() {
   const [outbox, setOutbox] = useState<OutboxItem[]>([])
   const inOutbox = view.folderId === '*outbox'
   const [imagesRequest, setImagesRequest] = useState(0)
-  const [mode, setMode] = useState<'mail' | 'calendar' | 'history'>('mail')
+  const [mode, setMode] = useState<'mail' | 'calendar'>('mail')
   const [calEditing, setCalEditing] = useState(false)
   const calRef = useRef<CalendarHandle>(null)
   const searchRef = useRef<HTMLInputElement>(null)
@@ -934,7 +934,7 @@ export function App() {
     <div className="app" onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()} onDrop={dropFiles}>
       <SurpriseLayer />
       <header className="topbar">
-        {layout !== 'wide' && mode !== 'history' && (
+        {layout !== 'wide' && (
           <button
             className="icon-btn menu-btn"
             title={mode === 'mail' ? 'Folders' : 'Calendars'}
@@ -953,9 +953,6 @@ export function App() {
           </button>
           <button className={mode === 'calendar' ? 'active' : ''} onClick={() => setMode('calendar')} title="Calendar (Ctrl+2)">
             📅 <span className="label">Calendar</span>
-          </button>
-          <button className={mode === 'history' ? 'active' : ''} onClick={() => setMode('history')} title="Mail history: what happened to your mail, and why">
-            🕘 <span className="label">History</span>
           </button>
         </div>
         {mode === 'mail' && (
@@ -1085,14 +1082,6 @@ export function App() {
           drawerOpen={drawer}
           onCloseDrawer={() => setDrawer(false)}
         />
-      )}
-      {mode === 'history' && (
-        <main className="history-view" aria-label="Mail history">
-          <div className="history-view-inner">
-            <h2>Mail history</h2>
-            <MailHistory settings={settings} accounts={accounts} onChange={async (patch) => setSettings(await api.saveSettings(patch))} />
-          </div>
-        </main>
       )}
       <div className="body" hidden={mode !== 'mail'}>
         <Sidebar

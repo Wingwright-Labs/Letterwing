@@ -911,9 +911,6 @@ input.switch:disabled { opacity: 0.5; cursor: default; }
 .card-clip { flex: none; }
 
 /* Mail history (Settings) and History of this message */
-.history-view { flex: 1; min-height: 0; overflow-y: auto; background: var(--bg-1); }
-.history-view-inner { max-width: 880px; margin: 0 auto; padding: 16px 20px 32px; display: flex; flex-direction: column; gap: 12px; }
-.history-view-inner > h2 { margin: 0 0 4px; font-size: 18px; }
 .history-chart { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .history-chart li { display: grid; grid-template-columns: minmax(120px, 34%) 1fr 44px; align-items: center; gap: 10px; font-size: 12.5px; }
 .history-bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

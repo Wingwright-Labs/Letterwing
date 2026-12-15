@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.57
+
+**Changed**
+- **Mail history** is back in Settings: Settings → *Mail history*, after Rules. The History tab next to Mail and Calendar is gone. *History of this message…* (right-click a message) works as before.
+
 ## 0.1.56
 
 **New**

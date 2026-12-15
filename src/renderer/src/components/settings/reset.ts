@@ -16,6 +16,7 @@ export const SECTION_KEYS: Partial<Record<SettingsTab, (keyof Settings)[]>> = {
   sounds: ['sounds', 'senderSounds', 'soundVolume', 'quietHours', 'soundWhenFocused'],
   keyboard: ['keymapPreset', 'keybindings'],
   calendars: ['workDayStart', 'workDayEnd', 'calendarColorBy', 'reminderMinutes', 'quietCalendars'],
+  history: ['historyDays'],
   surprises: ['surprises'],
   about: ['autoUpdate', 'updateChannel']
 }

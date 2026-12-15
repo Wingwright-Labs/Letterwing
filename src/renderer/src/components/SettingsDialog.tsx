@@ -5,6 +5,7 @@ import { KeybindingsEditor } from './KeybindingsEditor'
 import { UpdateNav } from './Updates'
 import { RulesSettings, type RuleDraft } from './RulesSettings'
 import { SoundSettings } from './SoundSettings'
+import { MailHistory } from './MailHistory'
 import { AppearanceSection } from './settings/AppearanceSection'
 import { ReadingSection } from './settings/ReadingSection'
 import { WritingSection } from './settings/WritingSection'
@@ -222,6 +223,7 @@ export function SettingsDialog({ settings: saved, accounts: savedAccounts, onCha
                   <AccountsSection {...section} accounts={accounts} unsaved={changed} onAccountChange={stageAccount} onRemoveAccount={onRemoveAccount} onAddAccount={onAddAccount} onAccountsChanged={async () => onAccountsChanged?.()} />
                 )}
                 {tab === 'rules' && <RulesSettings accounts={accounts} draft={ruleDraft} />}
+                {tab === 'history' && <MailHistory {...section} accounts={accounts} />}
                 {tab === 'calendars' && <CalendarSettings {...section} accounts={accounts} />}
                 {tab === 'manage' && <ManageSection {...section} accounts={accounts} />}
                 {tab === 'surprises' && <SurprisesSection {...section} accounts={accounts} />}

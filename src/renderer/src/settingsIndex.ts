@@ -1,4 +1,4 @@
-export type SettingsTab = 'general' | 'appearance' | 'reading' | 'writing' | 'notifications' | 'storage' | 'sounds' | 'keyboard' | 'accounts' | 'rules' | 'calendars' | 'manage' | 'surprises' | 'about'
+export type SettingsTab = 'general' | 'appearance' | 'reading' | 'writing' | 'notifications' | 'storage' | 'sounds' | 'keyboard' | 'accounts' | 'rules' | 'history' | 'calendars' | 'manage' | 'surprises' | 'about'
 
 /** The sidebar, in order */
 export const SETTINGS_TABS: [SettingsTab, string][] = [
@@ -12,6 +12,7 @@ export const SETTINGS_TABS: [SettingsTab, string][] = [
   ['keyboard', 'Keyboard'],
   ['accounts', 'Accounts'],
   ['rules', 'Rules'],
+  ['history', 'Mail history'],
   ['calendars', 'Calendars'],
   ['manage', 'Manage'],
   ['surprises', 'Little surprises'],
@@ -84,6 +85,8 @@ export const SETTINGS_INDEX: { tab: SettingsTab; name: string; find: string; wor
   { tab: 'manage', name: 'Saved searches', find: 'Saved searches', words: 'search saved delete rename' },
   { tab: 'manage', name: 'Hidden folders', find: 'Hidden folders', words: 'hide hidden folder show unhide' },
   { tab: 'manage', name: 'Muted conversations', find: 'Muted conversations', words: 'mute muted unmute silent conversation thread' },
+  { tab: 'history', name: 'Mail history', find: 'What handled your mail', words: 'audit log activity what happened rule moved marked read why folder history' },
+  { tab: 'history', name: 'Keep history for', find: 'Keep history for', words: 'audit log activity days clear' },
   { tab: 'calendars', name: 'Working hours', find: 'Day starts', words: 'day start end' },
   { tab: 'calendars', name: 'Colour events by calendar or mailbox', find: 'Colour events by', words: 'color colour event account mailbox badge calendar' },
   { tab: 'calendars', name: 'Reminders', find: 'Reminders', words: 'minutes before alert default reminder time' },
