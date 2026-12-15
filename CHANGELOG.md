@@ -3,7 +3,7 @@
 ## 0.1.53
 
 **New**
-- Settings → Storage and privacy → **Save mail in**: choose the folder that Save as EML, MSG and PDF start in, and Open a saved message too. It's your Downloads folder unless you choose another (it was Documents before), and if the chosen folder is gone, for example a removed USB drive, Downloads is used. You can still pick another folder each time you save.
+- Settings → Storage and privacy → **Save mail in**: choose the folder that Save as EML, MSG and PDF start in, and Open a saved message too. It's your Downloads folder unless you choose another (it was Documents before), and if the chosen folder is gone, for example a removed USB drive, Downloads is used. You can still pick another folder each time you save, and with **The last folder I saved to** the next save starts wherever you saved last (falling back to your chosen folder if that one is gone).
 
 ## 0.1.52
 

@@ -72,6 +72,7 @@ export const DEFAULT_SETTINGS: Settings = {
   ruleAlerts: [],
   historyDays: 90,
   saveMailFolder: '',
+  saveMailStart: 'chosen',
   sounds: { newMail: 'system', reminder: 'system', sent: 'none' },
   senderSounds: [],
   soundVolume: 70,
@@ -106,15 +107,25 @@ export function getSettings(): Settings {
  * Downloads when none is set or the chosen one is gone (a removed USB stick, a deleted folder).
  */
 export function mailFolder(): string {
-  const chosen = getSettings().saveMailFolder
-  if (chosen) {
+  const s = getSettings()
+  const isFolder = (dir: string | undefined): dir is string => {
     try {
-      if (statSync(chosen).isDirectory()) return chosen
+      return !!dir && statSync(dir).isDirectory()
     } catch {
-      // gone: Downloads instead
+      return false // gone
     }
   }
-  return app.getPath('downloads')
+  const last = readJson<{ folder?: string }>('mail-folder.json', {}).folder
+  if (s.saveMailStart === 'last' && isFolder(last)) return last
+  return isFolder(s.saveMailFolder) ? s.saveMailFolder : app.getPath('downloads')
+}
+
+/**
+ * The folder mail was just saved to (or a saved message opened from), for "start in the last folder".
+ * Kept in a file of its own, so saving Settings (which writes them all) can't put back an older one.
+ */
+export function rememberMailFolder(dir: string): void {
+  if (dir) writeJson('mail-folder.json', { folder: dir })
 }
 
 export function saveSettings(patch: Partial<Settings>): Settings {

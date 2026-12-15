@@ -626,10 +626,20 @@ function MailFolderSetting({ settings, onChange }: SectionProps) {
   return (
     <Row
       name="Save mail in"
-      help={chosen ? 'Save as EML, MSG and PDF start here.' : 'Save as EML, MSG and PDF start in your Downloads folder.'}
-      more="Opening a saved message starts here too. You can still pick another folder each time you save."
+      help={
+        settings.saveMailStart === 'last'
+          ? `Save as EML, MSG and PDF start in the last folder you saved to (at first, ${chosen ? 'this one' : 'Downloads'}).`
+          : chosen
+            ? 'Save as EML, MSG and PDF start here.'
+            : 'Save as EML, MSG and PDF start in your Downloads folder.'
+      }
+      more="Opening a saved message starts here too. You can still pick another folder each time you save; with “The last folder I saved to”, the next save starts there."
     >
       <div className="mail-folder">
+        <select aria-label="Start saving in" value={settings.saveMailStart} onChange={(e) => void onChange({ saveMailStart: e.target.value as Settings['saveMailStart'] })}>
+          <option value="chosen">This folder every time</option>
+          <option value="last">The last folder I saved to</option>
+        </select>
         <span className="mail-folder-path" title={chosen || downloads}>
           {/* Shown right to left so a long path is cut at its start, not its end; the marks keep the slashes in place */}
           {`\u200e${chosen || (downloads ? `Downloads (${downloads})` : 'Downloads')}\u200e`}

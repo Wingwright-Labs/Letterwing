@@ -1,7 +1,7 @@
 import { app, BrowserWindow, clipboard, dialog, net, shell } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { access, mkdir, readFile, stat, writeFile } from 'node:fs/promises'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { detectMimeType } from 'nodemailer/lib/mime-funcs'
 import type { Api } from '@shared/api'
 import { type Account, type MessageBody } from '@shared/types'
@@ -16,7 +16,7 @@ import { getAutoReplies, setAutoReplies } from './autoReplies'
 import { listCategories } from './categories'
 import { GraphConnector } from './connectors/graph'
 import * as store from './store'
-import { mailFolder } from './store'
+import { mailFolder, rememberMailFolder } from './store'
 import * as sync from './sync'
 import * as calendar from './calendar'
 import * as outbox from './outbox'
@@ -145,6 +145,7 @@ export const api: Api = {
           ? { canceled: false, filePath: fixed }
           : await dialog.showSaveDialog(here()!, { title: 'Save as PDF', defaultPath: join(mailFolder(), `${safeName(title)}.pdf`), filters: [{ name: 'PDF', extensions: ['pdf'] }] })
         if (r.canceled || !r.filePath) return false
+        if (!fixed) rememberMailFolder(dirname(r.filePath))
         // Letter where that's the norm, A4 everywhere else
         const pageSize = ['US', 'CA', 'MX', 'PH'].includes(app.getLocaleCountryCode()) ? 'Letter' : 'A4'
         await writeFile(r.filePath, await page.webContents.printToPDF({ printBackground: true, pageSize, generateDocumentOutline: false }))
@@ -593,6 +594,7 @@ export const api: Api = {
       const r = await (over ? dialog.showOpenDialog(over, openMail()) : dialog.showOpenDialog(openMail()))
       if (r.canceled) return 0
       list = r.filePaths
+      if (list[0]) rememberMailFolder(dirname(list[0]))
     }
     let n = 0
     for (const p of list) {

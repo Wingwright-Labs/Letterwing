@@ -405,6 +405,8 @@ export interface Settings {
   historyDays: number
   /** Where Save as EML, MSG and PDF (and Open a saved message) start; '' is the Downloads folder */
   saveMailFolder: string
+  /** Saving starts in that folder every time, or in the last folder mail was saved to (falling back to that folder) */
+  saveMailStart: 'chosen' | 'last'
   /** What plays for each event (see shared/sounds.ts for the format) */
   sounds: Record<'newMail' | 'reminder' | 'sent', string>
   /** Sounds for particular senders or domains, first match wins */

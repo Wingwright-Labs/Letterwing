@@ -1,7 +1,7 @@
 /** Saving messages as files: .eml (the message exactly as the server has it) or Outlook's .msg */
 import { dialog } from 'electron'
 import { writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { simpleParser } from 'mailparser'
 import * as db from './db'
 import * as sync from './sync'
@@ -10,7 +10,7 @@ import { isSmime, openSmime } from './smimeCore'
 import { identityFor } from './smime'
 import { buildMsg, msgInputFrom } from './msgFile'
 import { here } from './windows'
-import { mailFolder } from './store'
+import { mailFolder, rememberMailFolder } from './store'
 
 export type MailFileFormat = 'eml' | 'msg'
 
@@ -44,6 +44,7 @@ export async function saveMessages(keys: string[], format: MailFileFormat): Prom
     const r = await dialog.showSaveDialog(here()!, { defaultPath: join(mailFolder(), f.name), filters: [kind] })
     if (r.canceled || !r.filePath) return 0
     await writeFile(r.filePath, f.data)
+    rememberMailFolder(dirname(r.filePath))
     return 1
   }
   const r = await dialog.showOpenDialog(here()!, {
@@ -53,6 +54,7 @@ export async function saveMessages(keys: string[], format: MailFileFormat): Prom
     properties: ['openDirectory', 'createDirectory']
   })
   if (r.canceled || !r.filePaths[0]) return 0
+  rememberMailFolder(r.filePaths[0])
   const used = new Set<string>()
   let saved = 0
   for (const key of keys) {

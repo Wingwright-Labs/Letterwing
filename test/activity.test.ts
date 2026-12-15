@@ -6,7 +6,7 @@ import type { MailConnector } from '../src/main/connectors/types'
 import type { MailRule } from '../src/shared/types'
 import { DARK_INK, PRESETS, contrast, inkFor, presetColours } from '../src/shared/themes'
 import { toAnnounce } from '../src/main/sync'
-import { mailFolder, saveSettings } from '../src/main/store'
+import { mailFolder, rememberMailFolder, saveSettings } from '../src/main/store'
 import { app } from 'electron'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -216,6 +216,22 @@ console.log('mail history: passed')
   assert.equal(mailFolder(), mine, 'the chosen folder')
   rmSync(mine, { recursive: true })
   assert.equal(mailFolder(), downloads, 'the chosen folder is gone: Downloads again')
-  saveSettings({ saveMailFolder: '' })
+  // Start in the last folder saved to
+  const chosen = mkdtempSync(join(tmpdir(), 'lw-chosen-'))
+  const last = mkdtempSync(join(tmpdir(), 'lw-last-'))
+  saveSettings({ saveMailFolder: chosen, saveMailStart: 'chosen' })
+  rememberMailFolder(last)
+  assert.equal(mailFolder(), chosen, '"this folder every time" ignores the last one')
+  saveSettings({ saveMailStart: 'last' })
+  assert.equal(mailFolder(), last, '"the last folder I saved to"')
+  saveSettings({ saveMailFolder: '', saveMailStart: 'chosen', blockedSenders: [] })
+  saveSettings({ saveMailStart: 'last' })
+  assert.equal(mailFolder(), last, 'saving Settings again keeps the last folder')
+  rmSync(last, { recursive: true })
+  saveSettings({ saveMailFolder: chosen })
+  assert.equal(mailFolder(), chosen, 'the last folder is gone: the chosen one')
+  rmSync(chosen, { recursive: true })
+  assert.equal(mailFolder(), downloads, 'both gone: Downloads')
+  saveSettings({ saveMailFolder: '', saveMailStart: 'chosen' })
   console.log('save mail folder tests passed')
 }
