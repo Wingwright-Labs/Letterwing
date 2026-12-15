@@ -45,8 +45,8 @@ import { applyFonts } from './fonts'
 import { playSound } from './sounds'
 import { Splitter } from './components/Splitter'
 import { SearchBox, type SearchScope } from './components/SearchBox'
-import { SurpriseLayer } from './components/SurpriseLayer'
-import { surprise } from './surprise'
+import { SnoozeCap, SurpriseLayer } from './components/SurpriseLayer'
+import { binOf, reducedMotion, surprise } from './surprise'
 import { surpriseOn } from '@shared/surprises'
 import { appMenus, UNIFIED } from './appMenus'
 
@@ -71,7 +71,7 @@ const DONE: Record<string, string> = {
 }
 
 /** A message in the banner; `action` adds a button (Undo), `ms` how long it shows */
-type Notice = { text: string; error: boolean; action?: { label: string; run(): void }; ms?: number } | null
+type Notice = { text: string; error: boolean; action?: { label: string; run(): void }; ms?: number; art?: 'snooze' } | null
 
 export function App() {
   const [settings, setSettings] = useState<Settings | null>(null)
@@ -165,7 +165,7 @@ export function App() {
     if (!singlePane) setReaderOpen(false)
   }, [layout])
 
-  const say = useCallback((text: string, error = false) => setNotice({ text, error }), [])
+  const say = useCallback((text: string, error = false, art?: 'snooze') => setNotice({ text, error, art }), [])
   const fail = useCallback((e: Error) => say(e.message, true), [say])
 
   // Info messages fade; errors stay until clicked
@@ -183,6 +183,20 @@ export function App() {
     const entries = await Promise.all(accs.map(async (a) => [a.id, await api.listFolders(a.id)] as const))
     setFolders(Object.fromEntries(entries))
   }, [])
+
+  // Year on the wing (a little surprise): on 31 December, once (main remembers it was shown). Nothing is
+  // asked of main on any other day.
+  const yearOn = surpriseOn(settings, 'yearReview')
+  useEffect(() => {
+    if (!yearOn) return
+    const check = () => {
+      const d = new Date()
+      if (d.getMonth() === 11 && d.getDate() === 31) void api.yearReview().then((r) => r && r.sent > 0 && surprise({ kind: 'year', review: r }))
+    }
+    check()
+    window.addEventListener('focus', check)
+    return () => window.removeEventListener('focus', check)
+  }, [yearOn])
 
   // Inbox zero (a little surprise): the Inbox you're looking at goes from some mail to none, once a day
   const zeroWatch = useRef({ key: '', count: -1 })
@@ -533,7 +547,19 @@ export function App() {
       }))
     )
       return
+    crumple(keys)
     await removeAndAdvance((k) => api.deleteMessages(k), 'delete', keys)
+  }
+  /** Crumpled paper (a little surprise): the first deleted row scrunches into a ball and drops into Deleted Items */
+  const crumple = (keys: string[]) => {
+    if (!surpriseOn(settings, 'crumple') || reducedMotion()) return
+    const m = messages.find((x) => x.key === keys[0])
+    // (Keys hold characters a CSS selector can't match, so compare them as they are)
+    const row = [...document.querySelectorAll<HTMLElement>('.message-list .msg')].find((el) => el.dataset.key === keys[0])
+    const r = row?.getBoundingClientRect()
+    if (!m || !r?.height) return
+    const bin = binOf(m.accountId)
+    surprise({ kind: 'crumple', x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width - 16, h: r.height - 8, tx: bin?.x ?? null, ty: bin?.y ?? null })
   }
   const moveTo = (folderId: string) => void removeAndAdvance((k) => api.moveMessages(k, folderId), 'move')
 
@@ -1001,6 +1027,7 @@ export function App() {
           >
             ✕
           </button>
+          {notice?.art === 'snooze' && surpriseOn(settings, 'snooze') && <SnoozeCap />}
           {notice?.text ??
             errors
               .map((s) => {
@@ -1152,6 +1179,7 @@ export function App() {
                 )
               }
               folderOf={conversation ? (m) => folderOf(m)?.name : undefined}
+              noResults={!!query.trim() && !conversation && !serverSearch?.busy && surpriseOn(settings, 'noResults')}
               notice={
                 !query.trim() || !serverSearch
                   ? null

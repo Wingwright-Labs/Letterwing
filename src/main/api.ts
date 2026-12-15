@@ -25,6 +25,7 @@ import { diagnosticsInfo, diagnosticsText } from './diagnostics'
 import { log, logDir, stamp } from './log'
 import { detectProvider } from './signin'
 import { blockEntry, isBlocked } from '@shared/blocking'
+import { flightLog, yearReview } from '@shared/surprises'
 import { parseQuery } from '@shared/search'
 import * as sounds from './sounds'
 import { openLink, teamsApps } from './links'
@@ -199,7 +200,15 @@ export const api: Api = {
     return r.canceled ? null : (r.filePaths[0] ?? null)
   },
   mailFolder: async () => mailFolder(),
-  surpriseStats: async () => ({ sent: store.surpriseState().sent, version: app.getVersion() }),
+  surpriseStats: async () => ({ ...flightLog(store.surpriseState(), new Date()), version: app.getVersion(), installed: store.installedAt() }),
+  /** 31 December: the year's note, once a year (null if it's been shown, or it isn't 31 December) */
+  yearReview: async () => {
+    const now = new Date()
+    const log = store.surpriseState()
+    if (now.getMonth() !== 11 || now.getDate() !== 31 || log.yearShown === now.getFullYear()) return null
+    store.saveSurpriseState({ ...log, yearShown: now.getFullYear() })
+    return yearReview(log, now)
+  },
   downloadsFolder: async () => app.getPath('downloads'),
   async smimeChooseFile() {
     const r = await dialog.showOpenDialog(mainWindow()!, { title: 'Choose your certificate', properties: ['openFile'], filters: [{ name: 'Certificate with private key', extensions: ['p12', 'pfx'] }] })

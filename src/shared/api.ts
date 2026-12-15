@@ -1,4 +1,5 @@
 import type { Account, ActivityEntry, ActivityFilter, MailRule, RuleRunResult, RulesResult, MailtoRequest, OutboxItem, AccountKind, ServerSettings, CalendarEvent, CalendarInfo, Contact, EventInput, Folder, MessageBody, MessageSummary, NewAccount, Outgoing, OutgoingAttachment, Settings, SyncStatus, UpdateStatus, CacheInfo, DiagnosticsInfo, AutoReplies, AutoRepliesResult, Category, SmimeCert, TeamsApp } from './types'
+import type { FlightLog, YearReview } from './surprises'
 
 /** One entry of a right-click menu. The menu is drawn by the OS; the renderer gets back the id that was clicked. */
 export interface MenuItem {
@@ -211,7 +212,8 @@ export interface Api {
   /** The folder saving mail starts in now (the chosen one, or Downloads if it's unset or gone) */
   mailFolder(): Promise<string>
   /** Little surprises: mails sent with Letterwing on this computer, and the version (for /about) */
-  surpriseStats(): Promise<{ sent: number; version: string }>
+  surpriseStats(): Promise<FlightLog & { version: string; installed: number }>
+  yearReview(): Promise<YearReview | null>
   downloadsFolder(): Promise<string>
   /** S/MIME: choose a .p12/.pfx file (its name, or null when cancelled); then smimeImport with its password */
   smimeChooseFile(): Promise<string | null>

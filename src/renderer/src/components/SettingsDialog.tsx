@@ -13,7 +13,7 @@ import { installedFonts } from '../fonts'
 import { SoundSettings } from './SoundSettings'
 import { COLOURS } from './AccountDialog'
 import { AtOnce, Card, Row, Switch } from './settingsUi'
-import { SURPRISES, type SurpriseKey } from '@shared/surprises'
+import { SURPRISE_GROUPS, SURPRISES, surpriseOn, type FlightLog, type SurpriseKey } from '@shared/surprises'
 import { READING_SIZES, ZOOM_STEPS } from '@shared/zoom'
 import { signaturePatch, signaturesOf } from '@shared/signatures'
 
@@ -379,6 +379,7 @@ function AppearanceSection({ settings, onChange }: SectionProps) {
         </details>
       </Card>
       <SurprisesCard settings={settings} onChange={onChange} />
+      {surpriseOn(settings, 'flightLog') && <FlightLogCard />}
     </>
   )
 }
@@ -629,16 +630,64 @@ function SurprisesCard({ settings, onChange }: SectionProps) {
       <Row name="Little surprises" help="Small animations and notes hidden around Letterwing. They never change or send mail.">
         <Switch label="Little surprises" checked={on} onChange={(yes) => void onChange({ surprises: { on: yes, off } })} />
       </Row>
-      <div className="surprise-list" role="group" aria-label="Which surprises">
-        {SURPRISES.map((s) => (
-          <label key={s.key} className={on ? '' : 'off'}>
-            <input type="checkbox" checked={!off.includes(s.key)} disabled={!on} onChange={(e) => set(s.key, e.target.checked)} />
-            <span>
-              {s.name}
-              <small className="hint">{s.help}</small>
-            </span>
-          </label>
-        ))}
+      {SURPRISE_GROUPS.map((group, g) => (
+        <div key={group} className="surprise-group" role="group" aria-label={group}>
+          <h4>{group}</h4>
+          <div className="surprise-list">
+            {SURPRISES.filter((s) => s.group === g).map((s) => (
+              <label key={s.key} className={on ? '' : 'off'}>
+                <input type="checkbox" checked={!off.includes(s.key)} disabled={!on} onChange={(e) => set(s.key, e.target.checked)} />
+                <span>
+                  {s.name}
+                  <small className="hint">{s.help}</small>
+                </span>
+              </label>
+            ))}
+          </div>
+        </div>
+      ))}
+    </Card>
+  )
+}
+
+const dayName = (day: string) => new Date(`${day}T12:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+
+/** Settings → Appearance → Flight log: your mail in numbers, counted on this computer only */
+function FlightLogCard() {
+  const [log, setLog] = useState<FlightLog | null>(null)
+  useEffect(() => {
+    void api.surpriseStats().then(setLog)
+  }, [])
+  if (!log) return null
+  const top = Math.max(1, ...log.last30)
+  const days = (n: number) => `${n} working ${n === 1 ? 'day' : 'days'}`
+  return (
+    <Card title="Flight log">
+      <div className="flight-log">
+        <div className="flight-stats">
+          <div>
+            <b>{log.sent.toLocaleString()}</b>
+            <span>mails sent since {dayName(log.since)}</span>
+          </div>
+          <div>
+            <b>{log.thisMonth.toLocaleString()}</b>
+            <span>this month</span>
+          </div>
+          <div>
+            <b>{log.busiest ? log.busiest.n.toLocaleString() : '–'}</b>
+            <span>{log.busiest ? `on your busiest day, ${dayName(log.busiest.day)}` : 'on your busiest day'}</span>
+          </div>
+          <div>
+            <b>{days(log.longest)}</b>
+            <span>your longest run of mail in a row{log.current ? ` (now: ${days(log.current)})` : ''}</span>
+          </div>
+        </div>
+        <div className="flight-bars" role="img" aria-label={`Mails sent each day for the last 30 days: ${log.last30.join(', ')}`}>
+          {log.last30.map((n, i) => (
+            <span key={i} style={{ height: `${Math.round((n / top) * 100)}%` }} title={`${n}`} />
+          ))}
+        </div>
+        <small className="hint">The last 30 days. Counted on this computer only, from Letterwing 0.1.55 on: nothing about it leaves this computer.</small>
       </div>
     </Card>
   )

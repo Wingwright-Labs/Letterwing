@@ -101,27 +101,74 @@ console.log('reader dark mode tests passed')
 
 // Little surprises: switches, seasons, the sent-mail count and its milestones
 {
-  const { countSent, lateNight, MILESTONES, season, surpriseOn } = await import('../src/shared/surprises')
+  const { birthdayYears, countSent, emptySentLog, flightLog, lateNight, MILESTONES, season, specialDay, streak, surpriseOn, SURPRISES, weekMood, yearReview } =
+    await import('../src/shared/surprises')
   assert.equal(surpriseOn({ surprises: { on: true, off: [] } }, 'pet'), true)
   assert.equal(surpriseOn({ surprises: { on: true, off: ['pet'] } }, 'pet'), false, 'one turned off')
   assert.equal(surpriseOn({ surprises: { on: true, off: ['pet'] } }, 'night'), true)
   assert.equal(surpriseOn({ surprises: { on: false, off: [] } }, 'night'), false, 'all turned off')
   assert.equal(surpriseOn(null, 'night'), false, 'no settings yet')
+  assert.equal(new Set(SURPRISES.map((x) => x.key)).size, 20, 'twenty, each once')
   assert.equal(season(new Date(2026, 11, 14)), 'december')
   assert.equal(season(new Date(2027, 3, 1)), 'april')
   assert.equal(season(new Date(2027, 3, 2)), null)
   assert.equal(lateNight(new Date(2026, 11, 15, 0, 42)), true)
   assert.equal(lateNight(new Date(2026, 11, 15, 4, 0)), false)
+  // Special days and the week
+  assert.equal(specialDay(new Date(2026, 11, 31, 19, 59)), null, "New Year's Eve: from 20:00")
+  assert.equal(specialDay(new Date(2026, 11, 31, 23, 0)), 'newYearsEve')
+  assert.equal(specialDay(new Date(2027, 0, 1, 10)), 'newYear')
+  assert.equal(specialDay(new Date(2027, 1, 14)), 'valentine')
+  assert.equal(specialDay(new Date(2027, 8, 24)), 'heritage')
+  assert.equal(weekMood(new Date(2026, 11, 14, 8, 30)), 'monday', 'Monday 08:30')
+  assert.equal(weekMood(new Date(2026, 11, 14, 9, 0)), null, 'Monday 09:00')
+  assert.equal(weekMood(new Date(2026, 11, 18, 16, 0)), 'friday', 'Friday 16:00')
+  assert.equal(weekMood(new Date(2026, 11, 18, 15, 59)), null)
+  // Letterwing's birthday: the week from each anniversary of the install
+  const installed = new Date(2026, 11, 10, 8, 17).getTime()
+  assert.equal(birthdayYears(new Date(2026, 11, 12), installed), 0, 'not in its first year')
+  assert.equal(birthdayYears(new Date(2027, 11, 9), installed), 0, 'the day before')
+  assert.equal(birthdayYears(new Date(2027, 11, 10, 7), installed), 1, 'the day itself')
+  assert.equal(birthdayYears(new Date(2027, 11, 16, 23), installed), 1, 'a week long')
+  assert.equal(birthdayYears(new Date(2027, 11, 17), installed), 0, 'and then over')
+  assert.equal(birthdayYears(new Date(2029, 0, 2), new Date(2026, 11, 29).getTime()), 2, 'a week across New Year')
+  assert.equal(birthdayYears(new Date(2027, 11, 10), 0), 0, 'install date unknown')
+  // Counting sent mail: milestones once each
   assert.deepEqual(MILESTONES, [100, 500, 1000, 2500, 5000])
-  let st = { sent: 98, milestones: [] as number[] }
-  let r = countSent(st)
+  const now = new Date(2026, 11, 15, 10)
+  let r = countSent({ ...emptySentLog(now), sent: 98 }, now)
   assert.equal(r.reached, null)
-  r = countSent(r.state)
+  r = countSent(r.state, now)
   assert.equal(r.reached, 100, 'the 100th mail')
-  assert.equal(countSent(r.state).reached, null, 'the 101st: nothing')
-  st = { sent: 99, milestones: [100] }
-  assert.equal(countSent(st).reached, null, 'a milestone shows once only')
-  assert.equal(countSent({ sent: 4999, milestones: [] }).reached, 5000)
+  assert.equal(countSent(r.state, now).reached, null, 'the 101st: nothing')
+  assert.equal(countSent({ ...emptySentLog(now), sent: 99, milestones: [100] }, now).reached, null, 'a milestone shows once only')
+  assert.equal(countSent({ ...emptySentLog(now), sent: 4999 }, now).reached, 5000)
+  assert.equal(r.state.days['2026-12-15'], 2)
+  assert.equal(r.state.months['2026-12'], 2)
+  assert.deepEqual(r.state.busiest, { day: '2026-12-15', n: 2 })
+  // Runs of working days: weekends don't break them, and today isn't over yet
+  const days = { '2026-12-10': 1, '2026-12-11': 3, '2026-12-14': 2 } // Thu, Fri, (weekend), Mon
+  assert.equal(streak(days, new Date(2026, 11, 14, 12)), 3, 'Thu, Fri, Mon')
+  assert.equal(streak(days, new Date(2026, 11, 15, 8)), 3, 'Tuesday morning, nothing sent yet: still running')
+  assert.equal(streak(days, new Date(2026, 11, 16, 8)), 0, 'a working day missed')
+  let log = emptySentLog(new Date(2026, 11, 10))
+  for (const [d, n] of [[10, 1], [11, 3], [14, 2]]) for (let i = 0; i < n; i++) log = countSent(log, new Date(2026, 11, d, 9)).state
+  assert.equal(log.longest, 3)
+  assert.deepEqual(log.busiest, { day: '2026-12-11', n: 3 })
+  const fl = flightLog(log, new Date(2026, 11, 15, 8))
+  assert.equal(fl.sent, 6)
+  assert.equal(fl.current, 3)
+  assert.equal(fl.thisMonth, 6)
+  assert.equal(fl.last30.length, 30)
+  assert.equal(fl.last30[28], 2, 'Monday the 14th: the 29th of the 30 days')
+  assert.equal(fl.last30.reduce((a, b) => a + b, 0), 6)
+  // Old days are let go (400 days), months kept
+  const later = countSent(log, new Date(2028, 0, 20)).state
+  assert.equal(Object.keys(later.days).length, 1)
+  assert.equal(later.months['2026-12'], 6)
+  // Year on the wing
+  const yr = yearReview({ ...log, months: { ...log.months, '2026-03': 40, '2025-12': 99 } }, new Date(2026, 11, 31, 9))
+  assert.deepEqual([yr.year, yr.sent, yr.busiestMonth], [2026, 46, { month: 2, n: 40 }])
   console.log('surprise tests passed')
 }
 

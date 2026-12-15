@@ -165,6 +165,7 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
   // Little surprises: /about as a subject, Shift + Send
   const [aboutOn, setAboutOn] = useState(false)
   const flutterOn = useRef(false)
+  const thanksOn = useRef(false)
   const sendButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     void api.getSettings().then((s) => {
@@ -172,6 +173,7 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
       autoEmojiOn.current = s.autoEmoji !== false
       setAboutOn(surpriseOn(s, 'about'))
       flutterOn.current = surpriseOn(s, 'flutter')
+      thanksOn.current = surpriseOn(s, 'thanks')
     })
   }, [])
 
@@ -243,10 +245,10 @@ export const Compose = forwardRef<ComposeHandle, Props>(function Compose({ initi
       // Use the latest server draft (an autosave may have just finished) so it gets removed after sending
       // Shift + Send (a little surprise): a wing flutter, and feathers off the button
       const flutter = shift && flutterOn.current
-      if (flutter && sendButton.current) {
-        const r = sendButton.current.getBoundingClientRect()
-        surprise({ kind: 'flutter', x: r.left + r.width / 2, y: r.top + r.height / 2 })
-      }
+      const r = sendButton.current?.getBoundingClientRect()
+      if (flutter && r) surprise({ kind: 'flutter', x: r.left + r.width / 2, y: r.top + r.height / 2 })
+      // Thank-you heart (a little surprise): your own words say thanks
+      if (thanksOn.current && r && /\b(thank\s*you|thanks|thanx|thx)\b/i.test(ownWords())) surprise({ kind: 'heart', x: r.left + r.width / 2, y: r.top })
       const result = await api.sendMessage({ ...msg, serverDraft: latest.current.serverDraft, ...(flutter ? { flutter: true } : {}) }, sendAt)
       dirty.current = false
       onSent(result, !!sendAt)
@@ -783,7 +785,7 @@ function sameHtml(a: string, b: string): boolean {
 
 /** Type /about as a subject (a little surprise): a note only you see. Nothing changes and nothing is sent. */
 function AboutNote() {
-  const [stats, setStats] = useState<{ sent: number; version: string } | null>(null)
+  const [stats, setStats] = useState<{ sent: number; version: string; longest: number } | null>(null)
   useEffect(() => {
     void api.surpriseStats().then(setStats)
   }, [])
@@ -796,7 +798,7 @@ function AboutNote() {
         <strong>Letterwing {stats?.version ?? ''}</strong>
         <div>Built one feather at a time.</div>
         <small>
-          {stats ? `You've sent ${stats.sent.toLocaleString()} ${stats.sent === 1 ? 'mail' : 'mails'} with Letterwing on this computer. ` : ''}Only you see this note: change
+          {stats ? `You've sent ${stats.sent.toLocaleString()} ${stats.sent === 1 ? 'mail' : 'mails'} with Letterwing on this computer${stats.longest > 1 ? `, ${stats.longest} working days in a row at most` : ''}. ` : ''}Only you see this note: change
           the subject before you send.
         </small>
       </div>

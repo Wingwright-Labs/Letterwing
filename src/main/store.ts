@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSyn
 import { join } from 'node:path'
 import { PRESETS } from '@shared/keys'
 import type { Account, Settings } from '@shared/types'
+import { emptySentLog, type SentLog } from '@shared/surprises'
 
 const dir = (): string => {
   const d = app.getPath('userData')
@@ -131,13 +132,35 @@ export function rememberMailFolder(dir: string): void {
 }
 
 /** How many mails were sent with Letterwing on this computer, and which milestones were reached (little surprises) */
-export function surpriseState(): { sent: number; milestones: number[] } {
-  const s = readJson<{ sent?: number; milestones?: number[] }>('surprises.json', {})
-  return { sent: typeof s.sent === 'number' ? s.sent : 0, milestones: Array.isArray(s.milestones) ? s.milestones : [] }
+/** Sent mail counted on this computer (milestones, the flight log), with anything missing filled in */
+export function surpriseState(): SentLog {
+  const s = readJson<Partial<SentLog>>('surprises.json', {})
+  const base = emptySentLog(new Date())
+  const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, number>) : {})
+  return {
+    sent: typeof s.sent === 'number' ? s.sent : 0,
+    milestones: Array.isArray(s.milestones) ? s.milestones : [],
+    days: obj(s.days),
+    months: obj(s.months),
+    busiest: s.busiest && typeof s.busiest.n === 'number' ? s.busiest : null,
+    longest: typeof s.longest === 'number' ? s.longest : 0,
+    since: typeof s.since === 'string' ? s.since : base.since,
+    yearShown: typeof s.yearShown === 'number' ? s.yearShown : 0
+  }
 }
 
-export function saveSurpriseState(s: { sent: number; milestones: number[] }): void {
+export function saveSurpriseState(s: SentLog): void {
   writeJson('surprises.json', s)
+}
+
+/** When Letterwing was installed on this computer: when its profile folder was made (Letterwing's birthday) */
+export function installedAt(): number {
+  try {
+    const st = statSync(dir())
+    return st.birthtimeMs || st.ctimeMs
+  } catch {
+    return 0
+  }
 }
 
 export function saveSettings(patch: Partial<Settings>): Settings {

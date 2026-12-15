@@ -27,6 +27,8 @@ interface Props {
   banner?: React.ReactNode
   /** Each row's folder name, when the list mixes folders (Show conversation) */
   folderOf?: (m: MessageSummary) => string | undefined
+  /** A search that found nothing gets the binoculars (a little surprise) */
+  noResults?: boolean
 }
 
 /** Date groups the user collapsed ("Today", "This week", "March 2026"...), remembered on this computer */
@@ -50,7 +52,7 @@ const OVERSCAN = 800
  * loaded messages scrolls as easily as a short one. Row heights are measured as they're drawn.
  */
 export function MessageList(props: Props) {
-  const { messages, primary, selected, accounts, showAccount, loadingMore, onEndReached, notice, categoryColors, banner, folderOf } = props
+  const { messages, primary, selected, accounts, showAccount, loadingMore, onEndReached, notice, categoryColors, banner, folderOf, noResults } = props
   const listRef = useRef<HTMLDivElement>(null)
   const innerRef = useRef<HTMLDivElement>(null)
   const [shut, setShut] = useState(loadGroups)
@@ -197,7 +199,7 @@ export function MessageList(props: Props) {
       <div className="message-list empty">
         {banner}
         {notice ? <div className="list-notice">{notice}</div> : null}
-        {loadingMore ? 'Loading…' : notice?.startsWith('Searching') ? '' : 'Nothing here.'}
+        {loadingMore ? 'Loading…' : notice?.startsWith('Searching') ? '' : noResults ? <NoResults /> : 'Nothing here.'}
       </div>
     )
 
@@ -407,4 +409,24 @@ function groupByDay(messages: MessageSummary[], pinGroup = true): [string, Messa
     else out.push([l, [m]])
   }
   return out
+}
+
+/** No results (a little surprise): the envelope looks for it through binoculars */
+function NoResults() {
+  return (
+    <div className="no-results">
+      <svg width="84" height="64" viewBox="0 0 84 64" aria-hidden="true">
+        <rect className="env" x="14" y="26" width="56" height="36" rx="6" />
+        <path className="env-flap" d="M17 29 L 42 46 L 67 29" />
+        <g className="look">
+          <rect className="bino" x="22" y="6" width="17" height="22" rx="6" />
+          <rect className="bino" x="45" y="6" width="17" height="22" rx="6" />
+          <rect className="bino" x="37" y="12" width="10" height="8" rx="2" />
+          <circle className="lens" cx="30.5" cy="11" r="5" />
+          <circle className="lens" cx="53.5" cy="11" r="5" />
+        </g>
+      </svg>
+      <span>No letters found. Maybe they're still on the wing.</span>
+    </div>
+  )
 }

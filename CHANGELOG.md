@@ -3,15 +3,27 @@
 ## 0.1.55
 
 **New**
-- Little surprises: small animations and notes hidden around Letterwing. Turn them all off, or any one, in Settings → Appearance → Little surprises. None of them changes or sends mail, and they stay still if your system is set to reduce motion.
-  - Click the logo in the empty reading pane five times: it loops the loop. Click once more and it flies off and back.
-  - Empty your Inbox and the envelope flies across, with "All clear" (once a day).
-  - Late at night (midnight to 04:00) the logo glides slower, under a moon.
-  - In December the logo wears a Santa hat and it snows; on 1 April the wing flaps the wrong way.
-  - Search for "paper plane".
-  - Type /about as a subject for a note only you see.
-  - Your 100th, 500th, 1,000th, 2,500th and 5,000th mail sent with Letterwing each get a note and a show of their own (counted on this computer from this version on).
-  - Hold Shift while you click Send: a wing flutter plays instead of the sent sound, and feathers drift off the button. "Wing flutter" is also a new sound in Settings → Sounds.
+- Little surprises: small animations and notes hidden around Letterwing. Turn them all off, or any one, in Settings → Appearance → Little surprises. None of them changes or sends mail, they stay still if your system is set to reduce motion, and they're light: drawn with a little SVG and CSS (no pictures, sounds or libraries), only when they're due, with nothing running in the background.
+  - In the empty reading pane:
+    - Click the logo five times: it loops the loop. Click once more and it flies off and back.
+    - It leans towards your pointer.
+    - Late at night (midnight to 04:00) it glides slower, under a moon.
+    - In December it wears a Santa hat and it snows; on 1 April the wing flaps the wrong way.
+    - Fireworks for New Year's Eve (from 20:00) and New Year's Day, a pink wing on 14 February, and braai tongs on Heritage Day (24 September).
+    - A candle on the envelope for a week each year, from the day you installed Letterwing.
+    - Coffee before 09:00 on a Monday; sunglasses from 16:00 on a Friday.
+  - As you work:
+    - Empty your Inbox and the envelope flies across, with "All clear" (once a day).
+    - Search for "paper plane". A search that finds nothing gets the envelope's binoculars.
+    - Type /about as a subject for a note only you see.
+    - Hold Shift while you click Send: a wing flutter plays instead of the sent sound, and feathers drift off the button ("Wing flutter" is also a new sound in Settings → Sounds).
+    - Send a mail that says thank you or thanks: a heart floats off Send.
+    - Delete a mail: it scrunches into a ball and drops into Deleted Items. Empty Deleted Items: the bin lid flaps shut with a puff.
+    - Snooze a mail: an envelope in a nightcap waves from the note.
+  - Your numbers (counted on this computer only, from this version on):
+    - Your 100th, 500th, 1,000th, 2,500th and 5,000th mail sent with Letterwing each get a note and a show of their own.
+    - Flight log, in Settings → Appearance and /about: mails sent, this month, your busiest day, your longest run of working days with mail sent, and the last 30 days.
+    - On 31 December, a note with your year on the wing.
 
 **Fixed**
 - Text pasted into a mail from a dark page (a dark-mode web app or chat window) kept that page's dark background and light text. It looked fine in the dark editor, but recipients saw a dark grey block. Pasted text now keeps its bold, italics, lists, links and code font, but not the colours, background, fonts and sizes of the page it came from, and its paragraphs get a blank line between them so Outlook doesn't run them together.

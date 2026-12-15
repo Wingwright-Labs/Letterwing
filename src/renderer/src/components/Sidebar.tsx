@@ -93,6 +93,8 @@ export function Sidebar({ accounts, folders, status, prefs, drawerOpen, outboxCo
         }}
         className={`folder ${view.accountId === a.id && view.folderId === f.id ? 'active' : ''} ${dropTarget === id ? (dragging && !dropInto ? 'drop-place' : 'drop') : ''} ${color ? 'colored' : ''} ${tree?.hidden ? 'is-hidden' : ''}`}
         style={{ paddingLeft: 14 + depth * 14, ...(color ? { ['--fc' as string]: color } : {}) }}
+        data-role={f.role}
+        data-account={a.id}
         title={where === 'fav' ? `${a.name} (${a.email}) · ${f.name}` : undefined}
         onClick={() => onView({ accountId: a.id, folderId: f.id })}
         onContextMenu={(e) => onFolderMenu(e, a, f)}

@@ -989,9 +989,30 @@ input.switch:disabled { opacity: 0.5; cursor: default; }
 @keyframes empty-snow { from { transform: translate(0, 0); } to { transform: translate(18px, 110vh); } }
 .april .lw-logo .feather { animation-name: empty-flap-wrong; }
 @keyframes empty-flap-wrong { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-16deg); } }
+/* 14 February: a pink wing; a birthday candle; Heritage Day tongs; Friday sunglasses; Monday coffee */
+.lw-logo.pink .wing-light { stop-color: #ffc2d6; }
+.lw-logo.pink .wing-dark { stop-color: #e0457b; }
+.lw-logo .flame { transform-box: fill-box; transform-origin: 50% 100%; animation: empty-flame 0.9s ease-in-out infinite alternate; }
+@keyframes empty-flame { from { transform: scale(1, 1) rotate(-3deg); } to { transform: scale(0.88, 1.08) rotate(3deg); } }
+.empty-coffee { position: absolute; left: calc(50% + 104px); top: 112px; }
+.empty-coffee .cup { fill: var(--text-dim); }
+.empty-coffee .cup-handle { stroke: var(--text-dim); }
+.empty-coffee .steam { fill: none; stroke: var(--text-faint); stroke-width: 2.5; stroke-linecap: round; opacity: 0; animation: empty-steam 2.8s ease-out infinite; }
+.empty-coffee .s2 { animation-delay: 0.9s; } .empty-coffee .s3 { animation-delay: 1.8s; }
+@keyframes empty-steam { 0% { opacity: 0; transform: translateY(4px); } 30% { opacity: .9; } 100% { opacity: 0; transform: translateY(-8px); } }
+/* Follows the pointer: the lean is set as you move (EmptyLogo); this eases it */
+.empty-logo-lean { transition: transform 0.6s cubic-bezier(.2, .8, .3, 1); }
+/* New Year: fireworks, a few times over, then still */
+.empty-fireworks { position: absolute; inset: 0; pointer-events: none; }
+.firework { position: absolute; width: 0; height: 0; }
+.firework .spark { position: absolute; width: 7px; height: 7px; border-radius: 50%; opacity: 0; background: #f3c64a; box-shadow: 0 0 6px #ffd76a; animation: empty-firework 2.4s ease-out 6 both; }
+.firework .spark.s1 { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+.firework .spark.s2 { background: #ff7aa2; box-shadow: 0 0 6px #ff7aa2; }
+@keyframes empty-firework { 0% { opacity: 0; transform: translate(0, 0) scale(.4); } 8% { opacity: 1; } 60% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--dx), calc(var(--dy) + 24px)) scale(1); } }
 @media (prefers-reduced-motion: reduce) {
-  .lw-logo .feather, .empty-logo *, .empty-snow span, .surprise-layer *, .paper-plane { animation: none !important; }
-  .empty-snow, .empty-z { display: none; }
+  .lw-logo .feather, .lw-logo .flame, .empty-logo *, .empty-snow span, .surprise-layer *, .paper-plane, .snooze-cap * { animation: none !important; }
+  .empty-snow, .empty-z, .empty-fireworks, .empty-coffee .steam { display: none; }
+  .empty-logo-lean { transition: none; }
 }
 /* Settings → Save mail in: the folder, then its buttons */
 .mail-folder { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; min-width: 0; max-width: 340px; }
@@ -1026,8 +1047,24 @@ input.switch:disabled { opacity: 0.5; cursor: default; }
 .milestone-show .flock { position: absolute; left: -60px; opacity: 0; animation: surprise-flock 2.4s ease-in-out both; }
 @keyframes surprise-flock { 0% { opacity: 0; transform: translate(0, 0); } 15% { opacity: 1; } 85% { opacity: 1; } 100% { opacity: 0; transform: translate(380px, -50px); } }
 .milestone-loop .milestone-logo { animation: empty-loop 1.6s cubic-bezier(.45, 0, .35, 1) 0.5s 2; transform-origin: 50% 150%; }
-.flutter { position: fixed; width: 0; height: 0; }
-.flutter .feather-bit { position: absolute; left: -10px; top: -10px; fill: var(--accent); opacity: 0; animation: surprise-burst 1.4s ease-out both; }
+.fx { position: fixed; width: 0; height: 0; }
+/* Send a thank-you: a heart floats up off Send */
+.fx-heart .heart { position: absolute; left: -11px; top: -10px; fill: #ff6b8b; animation: fx-heart 1.8s ease-out both; }
+@keyframes fx-heart { 0% { opacity: 0; transform: scale(.4); } 15% { opacity: 1; transform: scale(1.15); } 30% { transform: scale(1); } 100% { opacity: 0; transform: translate(14px, -90px) scale(1.3) rotate(10deg); } }
+/* Delete: the row's paper scrunches into a ball, which drops into Deleted Items */
+.fx-crumple .paper { position: absolute; left: calc(var(--w) / -2); top: calc(var(--h) / -2); width: var(--w); height: var(--h); border-radius: 4px; background: var(--bg-2); border: 1px solid var(--border); display: grid; place-items: center; animation: fx-scrunch 0.3s ease-in both, fx-drop 0.65s cubic-bezier(.5, 0, .7, .4) 0.3s both; }
+.fx-crumple .ball { opacity: 0; fill: var(--text-dim); animation: fx-ball 0.3s ease-in both; }
+.fx-crumple .crease { fill: none; stroke: var(--bg-1); stroke-width: 1.4; }
+@keyframes fx-scrunch { to { width: 28px; height: 28px; left: -14px; top: -14px; border-radius: 50%; background: transparent; border-color: transparent; } }
+@keyframes fx-ball { to { opacity: 1; transform: rotate(140deg); } }
+@keyframes fx-drop { from { transform: none; } to { transform: translate(var(--tx), var(--ty)) rotate(320deg) scale(.45); opacity: .2; } }
+/* Empty Deleted Items: the bin lid flaps shut, with a puff */
+.fx-bin .bin { position: absolute; left: -13px; top: -16px; fill: none; stroke: var(--text); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; animation: fx-fade 1.2s ease-in both; }
+.fx-bin .lid { transform-box: fill-box; transform-origin: 0% 100%; animation: fx-lid 0.6s cubic-bezier(.3, 1.6, .5, 1) both; }
+@keyframes fx-lid { 0% { transform: rotate(-55deg); } 100% { transform: none; } }
+@keyframes fx-fade { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+.fx-bin .puff { position: absolute; left: -5px; top: -16px; width: 10px; height: 10px; border-radius: 50%; background: var(--text-faint); opacity: 0; animation: surprise-burst 0.9s ease-out 0.35s both; }
+.fx-flutter .feather-bit { position: absolute; left: -10px; top: -10px; fill: var(--accent); opacity: 0; animation: surprise-burst 1.4s ease-out both; }
 /* Search for "paper plane" */
 .search-wrap { position: relative; }
 .paper-plane { position: absolute; left: 12px; top: 50%; margin-top: -10px; color: var(--accent); pointer-events: none; animation: paper-plane 1.8s cubic-bezier(.45, .05, .35, 1) both; }
@@ -1043,3 +1080,29 @@ input.switch:disabled { opacity: 0.5; cursor: default; }
 .surprise-list input { flex: none; width: auto; margin-top: 2px; }
 .surprise-list small { display: block; margin-top: 2px; }
 @media (max-width: 700px) { .surprise-list { grid-template-columns: minmax(0, 1fr); } }
+/* Snooze nightcap: in the snooze note */
+.snooze-cap { flex: none; vertical-align: -7px; margin-right: 8px; overflow: visible; }
+.snooze-cap .env { fill: var(--text); }
+.snooze-cap .env-flap { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.snooze-cap .cap { fill: #5b6ee1; }
+.snooze-cap .bobble { fill: #ffffff; }
+.snooze-cap .wave { fill: none; stroke: var(--text); stroke-width: 2.4; stroke-linecap: round; transform-box: fill-box; transform-origin: 0% 100%; animation: snooze-wave 0.5s ease-in-out 6 alternate; }
+@keyframes snooze-wave { from { transform: rotate(-20deg); } to { transform: rotate(25deg); } }
+/* No results: the envelope looks through binoculars */
+.no-results { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 40px 16px; text-align: center; color: var(--text-dim); }
+.no-results svg { overflow: visible; }
+.no-results .env { fill: var(--text); }
+.no-results .env-flap { fill: none; stroke: var(--accent); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.no-results .bino { fill: #2b2f3a; stroke: var(--text-dim); stroke-width: 1.5; }
+.no-results .lens { fill: var(--accent); opacity: .55; }
+.no-results .look { transform-box: fill-box; transform-origin: 50% 100%; animation: no-results-look 3.2s ease-in-out 2; }
+@keyframes no-results-look { 0%, 100% { transform: none; } 30% { transform: rotate(-8deg) translateX(-3px); } 70% { transform: rotate(8deg) translateX(3px); } }
+@media (prefers-reduced-motion: reduce) { .no-results .look { animation: none; } }
+/* Settings → Little surprises in groups; Flight log */
+.surprise-group h4 { margin: 12px 0 6px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-faint); }
+.flight-log { display: flex; flex-direction: column; gap: 10px; padding: 4px 0; }
+.flight-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 18px; }
+.flight-stats div { display: flex; flex-direction: column; gap: 1px; font-size: 12.5px; color: var(--text-dim); }
+.flight-stats b { font-size: 17px; color: var(--text); }
+.flight-bars { display: flex; align-items: flex-end; gap: 3px; height: 48px; padding-bottom: 1px; border-bottom: 1px solid var(--border); }
+.flight-bars span { flex: 1; min-height: 2px; border-radius: 2px 2px 0 0; background: var(--accent); opacity: .8; }

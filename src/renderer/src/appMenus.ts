@@ -12,6 +12,8 @@ import { type ReplyKind } from './replies'
 import { folderKey, parentsOf, setCollapsed } from './folderTree'
 import { sendLaterChoices } from './sendLater'
 import type { View } from './App'
+import { surpriseOn } from '@shared/surprises'
+import { binOf, reducedMotion, surprise } from './surprise'
 
 export const FREE_MAIL = new Set(['gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'live.com', 'msn.com', 'yahoo.com', 'icloud.com', 'me.com', 'aol.com', 'proton.me', 'protonmail.com', 'gmx.com', 'gmx.net', 'mail.com', 'zoho.com', 'yandex.com', 'webmail.co.za', 'vodamail.co.za', 'mweb.co.za', 'telkomsa.net'])
 export const UNIFIED: View = { accountId: null, folderId: '*inbox' }
@@ -38,7 +40,7 @@ export type MenuContext = {
   removeAndAdvance: (run: (keys: string[]) => Promise<unknown>, verb: string, keys?: string[]) => Promise<boolean>
   reply: (kind: ReplyKind, m?: MessageSummary | null) => Promise<void>
   report: (verb: string) => (e: Error) => void
-  say: (text: string, error?: boolean) => void
+  say: (text: string, error?: boolean, art?: 'snooze') => void
   sc: (id: ActionId) => string | undefined
   selected: Set<string>
   setColorPick: React.Dispatch<React.SetStateAction<{ title: string; initial?: string; onPick(color: string): void; } | null>>
@@ -245,7 +247,7 @@ export function appMenus(ctx: MenuContext) {
     if (pick.startsWith('snooze:')) {
       const until = Number(pick.slice(7))
       const when = new Date(until).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-      return void removeAndAdvance((k) => api.snooze(k, until), 'snooze', keys).then((ok) => ok && say(`Snoozed until ${when}. It's in the Snoozed folder until then.`))
+      return void removeAndAdvance((k) => api.snooze(k, until), 'snooze', keys).then((ok) => ok && say(`Snoozed until ${when}. It's in the Snoozed folder until then.`, false, 'snooze'))
     }
     if (pick.startsWith('follow:')) {
       const due = pick === 'follow:clear' ? null : Number(pick.slice(7))
@@ -547,7 +549,12 @@ export function appMenus(ctx: MenuContext) {
           return
         return void api
           .emptyFolder(a.id, f.id)
-          .then(() => say(`${f.name} emptied.`))
+          .then(() => {
+            say(`${f.name} emptied.`)
+            // Bin lid (a little surprise): it flaps shut on the folder
+            const bin = f.role === 'trash' && surpriseOn(settings, 'bin') && !reducedMotion() && binOf(a.id)
+            if (bin) surprise({ kind: 'bin', ...bin })
+          })
           .catch(report(`empty ${f.name}`))
       case 'new':
         return newFolderPrompt(a, f)
