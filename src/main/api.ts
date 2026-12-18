@@ -33,7 +33,7 @@ import * as sounds from './sounds'
 import { openLink, teamsApps } from './links'
 import { checkForUpdates, getUpdateStatus, installUpdate, openReleasePage, showUpdateFile } from './updater'
 import { captureConfirm, captureMode } from './devcapture'
-import { applyTheme, applyZoom, here, mainWindow, openComposeWindow, composeSeed, openMessageWindow, openPdfWindow, send, showMenu, showWindow, takePendingMailto } from './windows'
+import { applyTheme, applyZoom, here, mainWindow, openComposeWindow, composeInMessageWindow, composeSeed, caller, openMessageWindow, openPdfWindow, send, showMenu, showWindow, takePendingMailto } from './windows'
 import { applyAutostart } from './autostart'
 import { fileMessage, isFileKey, isMailFileName, openMailData, openMailFilePath } from './mailFiles'
 import { imageType, previewKind } from '@shared/preview'
@@ -429,6 +429,10 @@ export const api: Api = {
   },
   async openComposeWindow(out) {
     openComposeWindow(out)
+  },
+  async composeHere(out) {
+    const w = caller.getStore()
+    if (!w || !composeInMessageWindow(w, out)) openComposeWindow(out)
   },
   async composeSeed(id) {
     return composeSeed(id)

@@ -88,6 +88,8 @@ export interface Api {
   openActivity(accountId: string, messageId: string): Promise<boolean>
   /** Write this mail in a window of its own */
   openComposeWindow(out: Outgoing): Promise<void>
+  /** From a message window: write this mail in that window (a new writing window from anywhere else) */
+  composeHere(out: Outgoing): Promise<void>
   /** A writing window's mail, by the id in its address */
   composeSeed(id: string): Promise<Outgoing | null>
   /** A writing window sent its mail: the main window shows "Sent" (and Undo) */

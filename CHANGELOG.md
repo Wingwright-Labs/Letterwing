@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.58
+
+**Fixed**
+- **Pasting text no longer leaves big gaps.** Text from Word, Outlook or a web page often has empty paragraphs and paragraph spacing between its lines; together with Letterwing's own blank line that made two or three empty lines. Now there's one blank line between paragraphs, never more.
+- **Reply in a message window is written there.** Reply, Reply all, Forward and Resend in a message opened in its own window (double-click) now write the mail in that window instead of the main one.
+- **A long mail scrolls in a writing window.** Pasting a lot of text into a mail in its own window ran off the bottom of the window; the editor now scrolls.
+
 ## 0.1.57
 
 **Changed**

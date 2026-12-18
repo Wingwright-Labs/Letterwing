@@ -214,7 +214,7 @@ export function openMessageWindow(key: string): void {
   })
   popouts.set(key, w)
   if (!captureMode) w.once('ready-to-show', () => w.show())
-  w.on('closed', () => popouts.delete(key))
+  w.on('closed', () => popouts.get(key) === w && popouts.delete(key))
   guardWindow(w)
   keepZoom(w)
   w.webContents.on('before-input-event', (e, input) => {
@@ -238,8 +238,6 @@ export function composeSeed(id: string): Outgoing | null {
 
 /** Write a mail in a window of its own (Settings → Writing, or Pop out in the editor) */
 export function openComposeWindow(out: Outgoing): void {
-  const id = randomUUID()
-  composeSeeds.set(id, out)
   const w = new BrowserWindow({
     width: 900,
     height: 820,
@@ -252,8 +250,35 @@ export function openComposeWindow(out: Outgoing): void {
     ...(process.platform === 'linux' && iconPath(256) ? { icon: iconPath(256) } : {}),
     webPreferences: { preload: join(__dirname, '../preload/index.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, offscreen: captureMode, devTools: !app.isPackaged }
   })
-  composeWindows.add(w)
   if (!captureMode) w.once('ready-to-show', () => w.show())
+  guardWindow(w)
+  keepZoom(w)
+  w.webContents.on('before-input-event', (e, input) => {
+    if (input.type !== 'keyDown') return
+    if (input.key === 'F12' && !app.isPackaged) w.webContents.toggleDevTools()
+    else if (zoomKey(input)) e.preventDefault()
+  })
+  writeIn(w, out)
+}
+
+/**
+ * Reply, forward or resend from a message window: the mail is written in that window, which becomes a writing
+ * window (opening the message again gives it a new window).
+ */
+export function composeInMessageWindow(w: BrowserWindow, out: Outgoing): boolean {
+  const key = [...popouts].find(([, x]) => x === w)?.[0]
+  if (key === undefined) return false
+  popouts.delete(key)
+  w.setTitle(out.subject || 'New message')
+  writeIn(w, out)
+  return true
+}
+
+/** Load the editor for this mail into the window */
+function writeIn(w: BrowserWindow, out: Outgoing): void {
+  const id = randomUUID()
+  composeSeeds.set(id, out)
+  composeWindows.add(w)
   // Closing with unsaved changes: the page saves the draft first and closes itself after
   w.webContents.on('will-prevent-unload', () => {
     if (quitting) quitHeld = true
@@ -265,13 +290,6 @@ export function openComposeWindow(out: Outgoing): void {
       quitHeld = false
       app.quit()
     }
-  })
-  guardWindow(w)
-  keepZoom(w)
-  w.webContents.on('before-input-event', (e, input) => {
-    if (input.type !== 'keyDown') return
-    if (input.key === 'F12' && !app.isPackaged) w.webContents.toggleDevTools()
-    else if (zoomKey(input)) e.preventDefault()
   })
   if (devServerUrl) void w.loadURL(`${devServerUrl}?compose=${id}`)
   else void w.loadFile(join(__dirname, '../renderer/index.html'), { query: { compose: id } })

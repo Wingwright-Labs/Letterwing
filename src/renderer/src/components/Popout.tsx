@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react'
 import type { Account, Folder, MessageSummary, Settings } from '@shared/types'
 import { api } from '../api'
 import { useWindowLook } from '../windowLook'
+import { buildReply, type ReplyKind } from '../replies'
 import { Reader } from './Reader'
 
 /**
  * A message in its own window (double-click in the list). Reading, printing, attachments and the toolbar work
- * here; replying, forwarding and resending are written in the main window, or in a window of their own (Settings → Writing).
+ * here. Replying, forwarding and resending are written in this window: it becomes the writing window.
  */
 export function Popout({ messageKey }: { messageKey: string }) {
   const [settings, setSettings] = useState<Settings | null>(null)
@@ -58,6 +59,13 @@ export function Popout({ messageKey }: { messageKey: string }) {
     if (pick) thenClose(api.moveMessages([m.key], pick))
   }
 
+  const reply = async (kind: ReplyKind, m: MessageSummary) => {
+    const acc = accounts[m.accountId]
+    // A message opened from a file has no mailbox: the main window answers from the one you'd write new mail from
+    if (!acc) return api.composeFrom(kind, m.key)
+    await api.composeHere(buildReply(kind, m, await api.getBody(m.key), acc))
+  }
+
   if (gone) return <div className="reader empty">This message has been moved or deleted.</div>
   if (!settings || !message) return <div className="reader empty">Loading…</div>
   return (
@@ -76,7 +84,7 @@ export function Popout({ messageKey }: { messageKey: string }) {
         isDraft={false}
         imagesRequest={0}
         actions={{
-          reply: (kind, m) => void api.composeFrom(kind, m.key).catch(fail),
+          reply: (kind, m) => void reply(kind, m).catch(fail),
           archive: () => thenClose(api.archiveMessages([message.key])),
           remove: () => thenClose(api.deleteMessages([message.key])),
           move: () => void move(message).catch(fail),
